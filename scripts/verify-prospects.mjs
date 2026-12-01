@@ -31,7 +31,8 @@ test('CEP exige rua e cidade exatas e usa número, lado e bairro para escolher s
   const row = (cep, properties = {}) => ({
     cep, logradouro: 'Rua Jatobá', bairro: 'Jardim Teste', localidade: 'Sumaré', uf: 'SP', complemento: '', ...properties,
   });
-  const resolved = (postalCode) => ({ postalCode, status: 'found' });
+  const resolved = (postalCode, neighborhood = 'Jardim Teste') => ({ postalCode, status: 'found', neighborhood });
+  const ambiguous = { postalCode: null, status: 'ambiguous', neighborhood: 'Jardim Teste' };
   const west = row('13170-321', { complemento: 'até 119/120' });
   const east = row('13170-322', { complemento: 'de 121/122 ao fim' });
   assert.deepEqual(selectProspectPostalCode([west, east], address), resolved('13170321'));
@@ -42,18 +43,27 @@ test('CEP exige rua e cidade exatas e usa número, lado e bairro para escolher s
   ], address), resolved('13170400'));
   assert.deepEqual(selectProspectPostalCode([
     row('13170-400', { complemento: 'lado par' }), row('13170-901', { complemento: '120' }),
-  ], address), { postalCode: null, status: 'ambiguous' });
-  assert.deepEqual(selectProspectPostalCode([row('13170-321'), row('13170-322')], address), { postalCode: null, status: 'ambiguous' });
-  assert.deepEqual(selectProspectPostalCode([row('13170-321', { complemento: 'trecho desconhecido' })], address), { postalCode: null, status: 'ambiguous' });
+  ], address), ambiguous);
+  assert.deepEqual(selectProspectPostalCode([row('13170-321'), row('13170-322')], address), ambiguous);
+  assert.deepEqual(selectProspectPostalCode([row('13170-321', { complemento: 'trecho desconhecido' })], address), ambiguous);
   assert.deepEqual(selectProspectPostalCode([
     row('13170-321'), row('13170-322', { bairro: 'Outro bairro' }),
   ], { ...address, neighborhood: 'Jardim teste' }), resolved('13170321'));
   assert.deepEqual(selectProspectPostalCode([
     row('13170-321', { logradouro: 'Rua Jatobá do Sul' }), row('13170-322', { localidade: 'Hortolândia' }),
-  ], address), { postalCode: null, status: 'not_found' });
+  ], address), { postalCode: null, status: 'not_found', neighborhood: null });
   const sameName = [row('13170-201'), row('13170-202', { logradouro: 'Avenida Jatobá' })];
   assert.deepEqual(selectProspectPostalCode(sameName, { ...address, street: 'Av. Jatobá' }), resolved('13170202'));
-  assert.deepEqual(selectProspectPostalCode(sameName, { ...address, street: 'Jatobá' }), { postalCode: null, status: 'ambiguous' });
+  assert.deepEqual(selectProspectPostalCode(sameName, { ...address, street: 'Jatobá' }), ambiguous);
+
+  const otherNeighborhood = { ...east, bairro: 'Outro bairro' };
+  assert.deepEqual(selectProspectPostalCode([west, east], { ...address, number: null }), {
+    postalCode: null, status: 'idle', neighborhood: 'Jardim Teste',
+  });
+  assert.deepEqual(selectProspectPostalCode([west, otherNeighborhood], { ...address, number: null }), {
+    postalCode: null, status: 'idle', neighborhood: null,
+  });
+  assert.deepEqual(selectProspectPostalCode([west, otherNeighborhood], { ...address, number: '122' }), resolved('13170322', 'Outro bairro'));
 });
 
 test('matrícula automática exige endereço único e exato; ambiguidade, unidade e ausência ficam manuais', () => {
@@ -103,7 +113,7 @@ test('API e PostgreSQL locais: cadastro, imagem privada, concorrência, busca, d
       req.user = { id: Number(req.headers['x-qa-user']) }; next();
     }, {
       registrationIndex: () => search([record('12345')]),
-      postalCodeLookup: address => ({ postalCode: address.number === '120' ? '13170123' : null, status: 'found' }),
+      postalCodeLookup: address => ({ postalCode: address.number === '120' ? '13170123' : null, status: address.number ? 'found' : 'idle', neighborhood: 'Jardim Teste' }),
     }));
     server = app.listen(0, '127.0.0.1');
     await new Promise((resolve, reject) => { server.once('listening', resolve); server.once('error', reject); });
@@ -124,6 +134,9 @@ test('API e PostgreSQL locais: cadastro, imagem privada, concorrência, busca, d
     const cepResponse = await request('/lookup-postal-code', { method: 'POST', body: address });
     assert.equal(cepResponse.status, 200);
     assert.equal((await cepResponse.json()).postalCode, '13170123');
+    const neighborhoodResponse = await request('/lookup-postal-code', { method: 'POST', body: { street: address.street, city: address.city } });
+    assert.equal(neighborhoodResponse.status, 200);
+    assert.deepEqual(await neighborhoodResponse.json(), { postalCode: null, status: 'idle', neighborhood: 'Jardim Teste' });
     assert.equal((await request('/lookup-postal-code', { method: 'POST', body: { ...address, state: 'RJ' } })).status, 400);
     assert.equal((await request(`/${item.id}/favorite`, { method: 'PATCH', body: { isFavorite: 'true' } })).status, 400);
     const favorited = await request(`/${item.id}/favorite`, { method: 'PATCH', user: userIds[1], body: { isFavorite: true } });
@@ -132,7 +145,18 @@ test('API e PostgreSQL locais: cadastro, imagem privada, concorrência, busca, d
     const favorites = await (await request(`?q=${suffix}&favorites=1`)).json();
     assert.equal(favorites.items[0].id, item.id);
     assert.equal(favorites.items[0].version, item.version, 'Favoritar não invalida o formulário que outra pessoa está editando.');
+    const newer = await prisma.propertyProspect.createManyAndReturn({
+      data: Array.from({ length: 24 }, () => ({ ...address, notes: suffix, createdByName: 'QA', createdAt: new Date(Date.now() + 1000) })),
+      select: { id: true },
+    });
+    ids.push(...newer.map(record => record.id));
+    const firstPage = await (await request(`?q=${suffix}`)).json();
+    assert.equal(firstPage.total, 25);
+    assert.equal(firstPage.items[0].id, item.id, 'Favoritas ficam no topo antes da paginação, mesmo quando mais antigas.');
     assert.equal((await request(`/${item.id}/favorite`, { method: 'PATCH', body: { isFavorite: false } })).status, 200);
+    const nextPage = await (await request(`?q=${suffix}&page=2`)).json();
+    assert.equal(nextPage.items[0].id, item.id, 'Ao desfavoritar, a ficha volta à posição cronológica.');
+    await prisma.propertyProspect.deleteMany({ where: { id: { in: newer.map(record => record.id) } } });
     assert.equal((await (await request(`?q=${suffix}&favorites=1`)).json()).total, 0);
     const storedPhoto = (await prisma.propertyProspect.findUnique({ where: { id: item.id } })).photo;
     assert.ok(storedPhoto.length <= MAX_PROSPECT_PHOTO_BYTES);
@@ -153,6 +177,18 @@ test('API e PostgreSQL locais: cadastro, imagem privada, concorrência, busca, d
     assert.equal(listing.items.length, 1); assert.equal(Object.hasOwn(listing.items[0], 'photo'), false);
     const fullAddress = await (await request(`?q=${encodeURIComponent('Rua Jatobá, 120 · Sumaré / SP')}`)).json();
     assert.ok(fullAddress.items.some(record => record.id === item.id), 'Buscar o endereço completo funciona com número, cidade e pontuação.');
+    const captured = await request(`/${item.id}`, { method: 'PATCH', body: { version: item.version, stage: 'CAPTURED' } });
+    assert.equal(captured.status, 200);
+    item = await captured.json();
+    assert.equal((await (await request(`?q=${suffix}`)).json()).total, 0, 'Captado sai das ativas.');
+    const capturedList = await (await request(`?q=${suffix}&stage=CAPTURED`)).json();
+    assert.equal(capturedList.items[0].id, item.id);
+    assert.equal(capturedList.items[0].hasPhoto, true, 'Arquivar mantém a foto e a ficha.');
+    assert.equal((await request(`/${item.id}/photo`)).status, 200);
+    const reopened = await request(`/${item.id}`, { method: 'PATCH', body: { version: item.version, stage: 'IN_CONTACT' } });
+    assert.equal(reopened.status, 200);
+    item = await reopened.json();
+    assert.equal((await (await request(`?q=${suffix}`)).json()).items[0].id, item.id, 'Mudar para uma etapa ativa reabre a ficha.');
     const archived = await request(`/${item.id}`, { method: 'PATCH', body: { version: item.version, stage: 'DISCARDED' } });
     assert.equal(archived.status, 200); item = await archived.json();
     assert.equal((await (await request(`?q=${suffix}`)).json()).items.length, 0);

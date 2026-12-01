@@ -49,6 +49,7 @@ function matchNumber(complement, houseNumber) {
 
 export function selectProspectPostalCode(results, address) {
   const candidates = new Map();
+  const neighborhoods = new Map();
   const street = streetParts(address.street);
   const city = normalize(address.city);
   const neighborhood = normalize(address.neighborhood);
@@ -57,17 +58,20 @@ export function selectProspectPostalCode(results, address) {
     const candidate = streetParts(result.logradouro);
     if (candidate.name !== street.name || (street.type && candidate.type !== street.type)) continue;
     if (neighborhood && normalize(result.bairro) !== neighborhood) continue;
-    if (!/^\d{5}-?\d{3}$/.test(result.cep || '')) continue;
-    const matches = matchNumber(result.complemento, address.number);
+    const matches = address.number ? matchNumber(result.complemento, address.number) : null;
     if (matches === false) continue;
+    neighborhoods.set(normalize(result.bairro), typeof result.bairro === 'string' ? result.bairro.trim() : '');
+    if (typeof result.cep !== 'string' || !/^\d{5}-?\d{3}$/.test(result.cep)) continue;
     const code = result.cep.replace('-', '');
     candidates.set(code, candidates.get(code) === true || matches === true);
   }
+  const foundNeighborhood = neighborhoods.size === 1 ? neighborhoods.values().next().value || null : null;
+  if (!address.number) return { postalCode: null, status: 'idle', neighborhood: foundNeighborhood };
   if (candidates.size === 1) {
     const [postalCode, matches] = candidates.entries().next().value;
-    if (matches) return { postalCode, status: 'found' };
+    if (matches) return { postalCode, status: 'found', neighborhood: foundNeighborhood };
   }
-  return { postalCode: null, status: candidates.size ? 'ambiguous' : 'not_found' };
+  return { postalCode: null, status: candidates.size ? 'ambiguous' : 'not_found', neighborhood: foundNeighborhood };
 }
 
 export async function lookupProspectPostalCode(address) {

@@ -1,14 +1,17 @@
 import { useEffect, useMemo, useState } from 'react';
 import { prospectApi } from '../../services/prospectApi';
 
-export default function useProspectPostalCode({ street, number, city, neighborhood }, enabled) {
+export default function useProspectAddress({ street, number, city, neighborhood, postalCode }, enabled) {
   const address = useMemo(() => {
-    if (!enabled || street.trim().length < 3 || !number.trim() || city.trim().length < 3) return null;
+    const needsNeighborhood = neighborhood === null;
+    const needsPostalCode = postalCode === null && Boolean(number.trim());
+    if (!enabled || (!needsNeighborhood && !needsPostalCode) || street.trim().length < 3 || city.trim().length < 3) return null;
     return {
-      street: street.trim(), number: number.trim(), city: city.trim(),
-      neighborhood: neighborhood.trim(), state: 'SP',
+      street: street.trim(), city: city.trim(), state: 'SP',
+      ...(number.trim() ? { number: number.trim() } : {}),
+      ...(neighborhood?.trim() ? { neighborhood: neighborhood.trim() } : {}),
     };
-  }, [enabled, street, number, city, neighborhood]);
+  }, [enabled, street, number, city, neighborhood, postalCode]);
   const [result, setResult] = useState(null);
 
   useEffect(() => {

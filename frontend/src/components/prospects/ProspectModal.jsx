@@ -10,11 +10,11 @@ import { prospectApi } from '../../services/prospectApi';
 import { formatProspectPostalCode, prospectStages } from './prospectFields';
 import ProspectPhotoInput from './ProspectPhotoInput';
 import useProspectDialog from './useProspectDialog';
-import useProspectPostalCode from './useProspectPostalCode';
+import useProspectAddress from './useProspectAddress';
 
 const postalAddressKeys = new Set(['street', 'number', 'neighborhood', 'city']);
 const addressKeys = new Set([...postalAddressKeys, 'complement']);
-const empty = { street: '', number: '', complement: '', neighborhood: '', city: '', postalCode: null, stage: 'SEARCHING', registration: '', ownerName: '', ownerPhone: '', notes: '' };
+const empty = { street: '', number: '', complement: '', neighborhood: null, city: '', postalCode: null, stage: 'SEARCHING', registration: '', ownerName: '', ownerPhone: '', notes: '' };
 const emptyStreets = [];
 const postalHints = {
   loading: 'Buscando CEP pelo endereço…',
@@ -43,8 +43,9 @@ export default function ProspectModal({ item, focusContact = false, onClose, onS
   const [notice, setNotice] = useState('');
   const [looking, setLooking] = useState(false);
   const legacyState = item?.state && item.state !== 'SP' ? item.state : null;
-  const postalLookup = useProspectPostalCode(form, form.postalCode === null && !legacyState);
-  const postalCode = formatProspectPostalCode(form.postalCode ?? postalLookup.postalCode);
+  const addressLookup = useProspectAddress(form, !legacyState);
+  const neighborhood = form.neighborhood ?? addressLookup.neighborhood ?? '';
+  const postalCode = formatProspectPostalCode(form.postalCode ?? addressLookup.postalCode);
   const addressReady = [form.street, form.number, form.city].every(value => value.trim());
   const dialogRef = useRef(null), requestRef = useRef(null), automaticRef = useRef(null), savingRef = useRef(false);
   const close = useCallback(() => { if (saving || processing) return; if (dirty) setConfirmDiscard(true); else onClose(); }, [dirty, saving, processing, onClose]);
@@ -64,7 +65,7 @@ export default function ProspectModal({ item, focusContact = false, onClose, onS
     setForm(current => ({
       ...current, [key]: value,
       ...(clearAutomatic ? { registration: '' } : {}),
-      ...(postalAddressKeys.has(key) && current[key].trim() !== value.trim() ? { postalCode: null } : {}),
+      ...(postalAddressKeys.has(key) && (current[key] ?? '').trim() !== value.trim() ? { postalCode: null } : {}),
     }));
   };
   const searchRegistration = async (page = 1) => {
@@ -93,6 +94,7 @@ export default function ProspectModal({ item, focusContact = false, onClose, onS
     setError(''); savingRef.current = true; setSaving(true);
     try {
       const body = Object.fromEntries(Object.entries(form).map(([key, value]) => [key, typeof value === 'string' ? value.trim() : value]));
+      body.neighborhood = neighborhood.trim();
       body.postalCode = postalCode;
       if (!legacyState) body.state = 'SP';
       if (item) body.version = item.version;
@@ -116,7 +118,21 @@ export default function ProspectModal({ item, focusContact = false, onClose, onS
               <h3 className="flex items-center gap-2 text-sm font-bold text-slate-800"><MapPin size={16} />Onde fica o imóvel</h3>
               <div className="grid gap-4 sm:grid-cols-[1fr_120px]"><MatriculaStreetInput inputId={`${formId}-street`} value={form.street} city={form.city} streets={metadata?.streets || emptyStreets} onChange={value => change('street', value)} inputClass={`${controlClass} mt-1.5`} required hint="Digite o nome da rua ou escolha uma sugestão. Informe o número no campo ao lado." />{field('number', 'Número', 40, { required: true, placeholder: '123 ou s/n' })}</div>
               {metadataError && <p className="text-xs text-slate-500">As sugestões não carregaram. Você pode digitar o endereço normalmente.</p>}
-              <div className="grid gap-4 sm:grid-cols-2">{field('neighborhood', 'Bairro', 160, { placeholder: 'Bairro ou loteamento' })}{field('complement', 'Complemento', 120, { placeholder: 'Casa, apartamento, bloco…' })}</div>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div>
+                  {field('neighborhood', 'Bairro', 160, {
+                    value: neighborhood,
+                    placeholder: 'Identificado pela rua e cidade',
+                    'aria-describedby': `${formId}-neighborhood-hint`,
+                  })}
+                  <p id={`${formId}-neighborhood-hint`} role="status" className="mt-1.5 text-xs text-slate-500">
+                    {form.neighborhood === null && addressLookup.neighborhood
+                      ? 'Bairro encontrado automaticamente.'
+                      : 'Você pode informar ou corrigir o bairro aqui.'}
+                  </p>
+                </div>
+                {field('complement', 'Complemento', 120, { placeholder: 'Casa, apartamento, bloco…' })}
+              </div>
               <div className="grid grid-cols-[minmax(0,1fr)_64px] gap-4 sm:grid-cols-[minmax(0,1fr)_64px_160px]">
                 {field('city', 'Cidade', 120, { required: true, placeholder: 'Ex.: Sumaré', list: `${formId}-cities` })}
                 <div>
@@ -130,7 +146,10 @@ export default function ProspectModal({ item, focusContact = false, onClose, onS
                 </div>
               </div>
               <p id={`${formId}-postal-hint`} role="status" className="text-xs leading-5 text-slate-500">
-                {legacyState ? 'Cadastro anterior de outra UF. As consultas automáticas cobrem SP.' : postalHints[postalLookup.status] || 'O CEP é buscado ao preencher rua, número e cidade.'}
+                {legacyState ? 'Cadastro anterior de outra UF. As consultas automáticas cobrem SP.'
+                  : form.postalCode === null && form.number.trim() && postalHints[addressLookup.status]
+                    ? postalHints[addressLookup.status]
+                    : 'O CEP é buscado ao preencher rua, número e cidade.'}
               </p>
               <datalist id={`${formId}-cities`}>{(metadata?.cities || []).map(city => <option key={city.value} value={city.label} />)}</datalist>
             </section>
@@ -149,8 +168,23 @@ export default function ProspectModal({ item, focusContact = false, onClose, onS
                 {lookup.pages > 1 && <div className="flex items-center justify-end gap-2 text-xs text-slate-500"><span>Página {lookup.page} de {lookup.pages}</span><Button size="icon" variant="secondary" aria-label="Matrículas anteriores" disabled={looking || lookup.page <= 1} onClick={() => searchRegistration(lookup.page - 1)}><ChevronLeft size={16} /></Button><Button size="icon" variant="secondary" aria-label="Próximas matrículas" disabled={looking || lookup.page >= lookup.pages} onClick={() => searchRegistration(lookup.page + 1)}><ChevronRight size={16} /></Button></div>}
               </div>}
             </section>
-            <section aria-label="Contato do proprietário" className="space-y-4"><div><h3 className="text-sm font-bold text-slate-800">Contato do proprietário</h3><p className="mt-1 text-xs text-slate-500">Pode deixar em branco enquanto procura o contato.</p></div><div className="grid gap-4 sm:grid-cols-2">{field('ownerName', 'Nome do proprietário', 160, { placeholder: 'Preencher quando localizar' })}{field('ownerPhone', 'Telefone / WhatsApp', 30, { placeholder: '(19) 99999-9999', type: 'tel', autoComplete: 'off' })}</div><div><label className={formLabelClass} htmlFor={`${formId}-stage`}>Etapa da captação</label><select id={`${formId}-stage`} className={controlClass} value={form.stage} onChange={event => change('stage', event.target.value)}>{prospectStages.map(stage => <option key={stage.value} value={stage.value}>{stage.label}</option>)}</select></div></section>
-            <div><label htmlFor={`${formId}-notes`} className={formLabelClass}>Observações</label><textarea id={`${formId}-notes`} className={textAreaClass} rows={3} maxLength={4000} value={form.notes} onChange={event => change('notes', event.target.value)} placeholder="Como reconhecer a casa, conversas com vizinhos, próximas tentativas…" /></div>
+            <section aria-label="Contato do proprietário" className="space-y-4">
+              <div><h3 className="text-sm font-bold text-slate-800">Contato do proprietário</h3><p className="mt-1 text-xs text-slate-500">Pode deixar em branco enquanto procura o contato.</p></div>
+              <div className="grid gap-4 sm:grid-cols-2">{field('ownerName', 'Nome do proprietário', 160, { placeholder: 'Preencher quando localizar' })}{field('ownerPhone', 'Telefone / WhatsApp', 30, { placeholder: '(19) 99999-9999', type: 'tel', autoComplete: 'off' })}</div>
+              <div>
+                <label className={formLabelClass} htmlFor={`${formId}-stage`}>Etapa da captação</label>
+                <select id={`${formId}-stage`} className={controlClass} value={form.stage} onChange={event => change('stage', event.target.value)}
+                  aria-describedby={form.stage === 'CAPTURED' ? `${formId}-archive-hint` : undefined}>
+                  {prospectStages.map(stage => <option key={stage.value} value={stage.value}>{stage.label}</option>)}
+                </select>
+                {form.stage === 'CAPTURED' && <p id={`${formId}-archive-hint`} className="mt-2 text-xs text-slate-500">Captações concluídas ficam disponíveis em Arquivadas.</p>}
+              </div>
+            </section>
+            <div>
+              <label htmlFor={`${formId}-notes`} className={formLabelClass}>Observações</label>
+              <textarea id={`${formId}-notes`} className={textAreaClass} rows={7} maxLength={4000} value={form.notes}
+                onChange={event => change('notes', event.target.value)} placeholder="Como reconhecer a casa, conversas com vizinhos, próximas tentativas…" />
+            </div>
           </fieldset>
         </form>
         <footer className="flex shrink-0 justify-end gap-2 border-t border-slate-100 bg-slate-50 px-5 py-4 sm:px-6"><Button variant="secondary" onClick={close} disabled={saving || processing}>Cancelar</Button><Button type="submit" form={formId} loading={saving} loadingLabel="Salvando…" disabled={processing || looking}><Save size={16} />Salvar captação</Button></footer>

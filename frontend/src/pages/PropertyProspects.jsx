@@ -13,7 +13,7 @@ import { prospectApi, prospectPhotoUrl } from '../services/prospectApi';
 
 const initial = { items: [], total: 0, page: 1, pageSize: 24, cities: [], summary: {} };
 const shortDate = value => new Date(value).toLocaleDateString('pt-BR');
-const filterLabels = { SEARCHING: 'A localizar', CONTACT_FOUND: 'Localizados', IN_CONTACT: 'Em contato', CAPTURED: 'Captados', DISCARDED: 'Descartados' };
+const filterLabels = { SEARCHING: 'A localizar', CONTACT_FOUND: 'Localizados', IN_CONTACT: 'Em contato', CAPTURED: 'Arquivadas', DISCARDED: 'Descartadas' };
 
 function PhotoPreview({ item, onClose }) {
   const id = useId(), ref = useRef(null);
@@ -63,7 +63,7 @@ export default function PropertyProspects({ active = true, toolbarTarget }) {
   const [favoritesOnly, setFavoritesOnly] = useState(false);
   const [favoritePending, setFavoritePending] = useState(() => new Set());
   const [favoriteRevision, setFavoriteRevision] = useState(0);
-  const requestKey = JSON.stringify([search, stage, city, page, revision, favoritesOnly, favoritesOnly ? favoriteRevision : 0]);
+  const requestKey = JSON.stringify([search, stage, city, page, revision, favoritesOnly]);
   const loading = request.key !== requestKey;
   const error = loading ? '' : request.error;
   useEffect(() => { const timer = setTimeout(() => { setSearch(query.trim()); setPage(1); }, 250); return () => clearTimeout(timer); }, [query]);
@@ -79,12 +79,18 @@ export default function PropertyProspects({ active = true, toolbarTarget }) {
       setRequest({ key: requestKey, error: '' });
     }).catch(reason => { if (!controller.signal.aborted) setRequest({ key: requestKey, error: reason.message }); });
     return () => controller.abort();
-  }, [active, search, stage, city, page, favoritesOnly, requestKey]);
+  }, [active, search, stage, city, page, favoritesOnly, favoriteRevision, requestKey]);
   const closeEditor = useCallback(() => setEditor(null), []);
   const closePreview = useCallback(() => setPreview(null), []);
   const closeDelete = useCallback(() => setDeleting(null), []);
   const edit = (item, focusContact = false) => setEditor({ item, focusContact });
   const add = () => setEditor({ item: null, focusContact: false });
+  const save = item => {
+    const justArchived = item.stage === 'CAPTURED' && editor?.item?.stage !== 'CAPTURED';
+    setEditor(null);
+    setRevision(value => value + 1);
+    toast.success(justArchived ? 'Captação arquivada. Consulte em Arquivadas.' : 'Captação salva.');
+  };
   const toggleFavorite = async item => {
     if (favoritePending.has(item.id)) return;
     setFavoritePending(current => new Set(current).add(item.id));
@@ -113,7 +119,7 @@ export default function PropertyProspects({ active = true, toolbarTarget }) {
     {active && toolbarTarget && createPortal(actions, toolbarTarget)}
     <div><div className="flex items-center justify-between gap-3"><h2 className="flex items-center gap-2 text-lg font-bold text-slate-900"><ClipboardList size={20} className="text-primary" />Captação</h2><div className={toolbarTarget ? 'shrink-0 lg:hidden' : 'shrink-0'}>{actions}</div></div><p className="mt-1 text-sm leading-5 text-slate-500">Guarde a fachada e acompanhe a busca pelo proprietário.</p></div>
     <div aria-label="Panorama das captações" className="flex flex-wrap items-center gap-x-1 gap-y-1 text-xs text-slate-500 sm:gap-x-5">
-      {[['SEARCHING', 'Buscando proprietário'], ['CONTACT_FOUND', 'Contatos localizados'], ['CAPTURED', 'Captados']].map(([value, label]) => <button key={value} type="button" onClick={() => { setStage(current => current === value ? 'active' : value); setPage(1); }} aria-label={`${response.summary[value] || 0} ${label}`} aria-pressed={stage === value} className={`min-h-9 rounded-lg px-2 py-1 transition hover:bg-primary/5 ${stage === value ? 'bg-primary/10 text-primary' : ''}`}><strong className="mr-1.5 text-base font-bold text-slate-800">{response.summary[value] || 0}</strong><span className="sm:hidden">{filterLabels[value]}</span><span className="hidden sm:inline">{label}</span></button>)}
+      {[['SEARCHING', 'Buscando proprietário'], ['CONTACT_FOUND', 'Contatos localizados'], ['CAPTURED', 'Arquivadas']].map(([value, label]) => <button key={value} type="button" onClick={() => { setStage(current => current === value ? 'active' : value); setPage(1); }} aria-label={`${response.summary[value] || 0} ${label}`} aria-pressed={stage === value} className={`min-h-9 rounded-lg px-2 py-1 transition hover:bg-primary/5 ${stage === value ? 'bg-primary/10 text-primary' : ''}`}><strong className="mr-1.5 text-base font-bold text-slate-800">{response.summary[value] || 0}</strong><span className="sm:hidden">{filterLabels[value]}</span><span className="hidden sm:inline">{label}</span></button>)}
       <Button size="sm" variant={favoritesOnly ? 'primarySoft' : 'secondary'} className="sm:ml-auto"
         aria-pressed={favoritesOnly} onClick={() => { setFavoritesOnly(value => !value); setPage(1); }}>
         <Star size={15} fill={favoritesOnly ? 'currentColor' : 'none'} aria-hidden="true" />Favoritas
@@ -121,7 +127,7 @@ export default function PropertyProspects({ active = true, toolbarTarget }) {
     </div>
     <section aria-label="Filtros de captação" className="app-card grid grid-cols-2 gap-3 rounded-2xl border border-slate-200 bg-white p-3 sm:grid-cols-[minmax(0,1fr)_200px_180px]">
       <label className="relative col-span-2 min-w-0 sm:col-span-1"><span className="sr-only">Pesquisar captações</span><Search size={17} className="absolute left-3 top-3 text-slate-400" aria-hidden="true" /><input className={`${controlClass} !pl-10`} value={query} onChange={event => setQuery(event.target.value)} placeholder="Buscar endereço, CEP, matrícula ou proprietário…" maxLength={200} /></label>
-      <label className="min-w-0"><span className="sr-only">Etapa das captações</span><select className={controlClass} value={stage} onChange={event => { setStage(event.target.value); setPage(1); }}><option value="active">Não descartadas</option>{prospectStages.map(option => <option value={option.value} key={option.value}>{filterLabels[option.value]}</option>)}<option value="all">Todas as etapas</option></select></label>
+      <label className="min-w-0"><span className="sr-only">Etapa das captações</span><select className={controlClass} value={stage} onChange={event => { setStage(event.target.value); setPage(1); }}><option value="active">Ativas</option>{prospectStages.map(option => <option value={option.value} key={option.value}>{filterLabels[option.value]}</option>)}<option value="all">Todas as etapas</option></select></label>
       <label><span className="sr-only">Cidade das captações</span><select className={controlClass} value={city} onChange={event => { setCity(event.target.value); setPage(1); }}><option value="">Todas as cidades</option>{response.cities.map(value => <option key={value}>{value}</option>)}</select></label>
     </section>
     {error && <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700"><p>{error}</p><Button size="sm" variant="secondary" onClick={() => setRevision(value => value + 1)}>Tentar novamente</Button></div>}
@@ -135,16 +141,16 @@ export default function PropertyProspects({ active = true, toolbarTarget }) {
       ) : !error && (
         <div className="rounded-2xl border border-dashed border-slate-300 bg-white px-5 py-12 text-center">
           {favoritesOnly ? <Star size={30} className="mx-auto text-primary" /> : <MapPin size={30} className="mx-auto text-primary" />}
-          <h3 className="mt-3 font-bold text-slate-800">{favoritesOnly ? 'Nenhuma favorita nesta seleção' : search || city || stage !== 'active' ? 'Nenhuma captação com esses filtros' : 'Uma fachada pode ser sua próxima captação'}</h3>
+          <h3 className="mt-3 font-bold text-slate-800">{favoritesOnly ? 'Nenhuma favorita nesta seleção' : stage === 'CAPTURED' && !search && !city ? 'Nenhuma captação arquivada' : search || city || stage !== 'active' ? 'Nenhuma captação com esses filtros' : 'Uma fachada pode ser sua próxima captação'}</h3>
           <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-slate-500">
-            {favoritesOnly ? 'Use a estrela nos cartões para guardar as captações mais interessantes.' : search || city || stage !== 'active' ? 'Ajuste a busca ou a etapa para encontrar o registro.' : 'Cadastre o endereço e uma foto. Depois, complete a matrícula e o contato do proprietário.'}
+            {favoritesOnly ? 'Use a estrela nos cartões para guardar as captações mais interessantes.' : stage === 'CAPTURED' && !search && !city ? 'As fichas marcadas como Captado aparecem aqui.' : search || city || stage !== 'active' ? 'Ajuste a busca ou a etapa para encontrar o registro.' : 'Cadastre o endereço e uma foto. Depois, complete a matrícula e o contato do proprietário.'}
           </p>
           {!favoritesOnly && !search && !city && stage === 'active' && <Button variant="primarySoft" className="mt-5" onClick={add}><Plus size={16} />Registrar primeira captação</Button>}
         </div>
       )}
     </section>
     {!loading && !error && response.total > 0 && <footer className="flex items-center justify-between gap-3 text-xs text-slate-500"><span>{response.total} registro(s) · Página {page} de {pages}</span><div className="flex gap-2"><Button size="icon" variant="secondary" aria-label="Captações anteriores" disabled={page <= 1} onClick={() => setPage(value => value - 1)}><ChevronLeft size={17} /></Button><Button size="icon" variant="secondary" aria-label="Próximas captações" disabled={page >= pages} onClick={() => setPage(value => value + 1)}><ChevronRight size={17} /></Button></div></footer>}
-    {editor && <ProspectModal key={editor.item?.id || 'new'} item={editor.item} focusContact={editor.focusContact} onClose={closeEditor} onSaved={() => { setEditor(null); setRevision(value => value + 1); toast.success('Captação salva.'); }} />}
+    {editor && <ProspectModal key={editor.item?.id || 'new'} item={editor.item} focusContact={editor.focusContact} onClose={closeEditor} onSaved={save} />}
     {preview && <PhotoPreview item={preview} onClose={closePreview} />}
     {deleting && <DeleteProspectDialog item={deleting} onClose={closeDelete} onDeleted={() => { setDeleting(null); setRevision(value => value + 1); toast.success('Captação excluída.'); }} />}
   </div>;

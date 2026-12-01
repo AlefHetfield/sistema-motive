@@ -73,12 +73,15 @@ export function createProspectRouter(prisma, requireAuth, {
       const page = query('page') ? positiveId(query('page')) : 1;
       if (page > 100000 || !['active', 'all', ...PROSPECT_STAGES].includes(stage) || !['', '1'].includes(favorites)) throw fail('Filtro inválido.');
       const terms = q ? (/^[\d\s()+.\-]+$/.test(q) ? [q.replace(/\D/g, '')].filter(Boolean) : q.replace(/[,;·/]+/g, ' ').split(/\s+/).filter(Boolean).slice(0, 12)) : [];
-      const where = { ...(stage === 'active' ? { stage: { not: 'DISCARDED' } } : stage === 'all' ? {} : { stage }),
+      const where = { ...(stage === 'active' ? { stage: { notIn: ['CAPTURED', 'DISCARDED'] } } : stage === 'all' ? {} : { stage }),
         ...(city ? { city: { equals: city, mode: 'insensitive' } } : {}),
         ...(favorites ? { isFavorite: true } : {}),
         ...(terms.length ? { AND: terms.map(term => ({ OR: ['street', 'number', 'neighborhood', 'city', 'state', 'postalCode', 'registration', 'ownerName', 'ownerPhone', 'notes'].map(key => ({ [key]: { contains: term, mode: 'insensitive' } })) })) } : {}) };
       const [items, total, groups, cities] = await Promise.all([
-        prisma.propertyProspect.findMany({ where, select, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], skip: (page - 1) * 24, take: 24 }),
+        prisma.propertyProspect.findMany({
+          where, select, orderBy: [{ isFavorite: 'desc' }, { createdAt: 'desc' }, { id: 'desc' }],
+          skip: (page - 1) * 24, take: 24,
+        }),
         prisma.propertyProspect.count({ where }),
         prisma.propertyProspect.groupBy({ by: ['stage'], _count: { _all: true } }),
         prisma.propertyProspect.findMany({ select: { city: true }, distinct: ['city'], orderBy: { city: 'asc' } }),
@@ -91,13 +94,13 @@ export function createProspectRouter(prisma, requireAuth, {
       const body = req.body;
       if (!body || typeof body !== 'object' || Array.isArray(body)) throw fail('Informe o endereço.');
       const address = prospectData({
-        street: body.street, number: body.number, city: body.city,
+        street: body.street, number: body.number ?? 's/n', city: body.city,
         neighborhood: body.neighborhood ?? null, state: body.state,
       }, true);
       if (normalize(address.city).length < 3 || normalize(address.street).length < 3) {
         throw fail('Informe a rua e a cidade completas para buscar o CEP.');
       }
-      res.json(await postalCodeLookup(address));
+      res.json(await postalCodeLookup({ ...address, number: body.number == null ? null : address.number }));
     } catch (error) {
       next(error.status ? error : fail('Consulta de CEP indisponível. Você pode preencher o CEP manualmente.', 503));
     }
