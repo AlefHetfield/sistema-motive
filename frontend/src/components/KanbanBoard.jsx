@@ -18,36 +18,15 @@ import ConfirmModal from './ConfirmModal';
 import FancySelect from './FancySelect';
 import { saveClient, deleteClient } from '../services/api';
 import useActivityLog from '../hooks/useActivityLog';
-import { useAuth } from '../context/AuthContext';
 import KanbanCard from './KanbanCard';
 import KanbanColumn from './KanbanColumn';
 import { useToast } from '../hooks/useToast';
 import useMobileLayout from '../hooks/useMobileLayout';
+import { ACTIVE_CLIENT_STATUSES, CLIENT_STATUS_PHASES } from '../utils/clientStatus';
 
-const STATUS_OPTIONS = [
-  "Documentação Recebida",
-  "Aprovado",
-  "Solicitando Engenharia",
-  "Engenharia Solicitada",
-  "Baixando FGTS",
-  "Preenchendo Fichas",
-  "Assinando Fichas",
-  "Finalizando",
-  "Aguardando Reserva",
-  "Enviando para Conformidade",
-  "Aguardando Conformidade",
-  "Inconforme",
-  "Conforme - Ag. Contrato",
-  "Assinando Contrato",
-];
-
-const KANBAN_PHASES = [
-  { label: 'Cadastro', statuses: ['Documentação Recebida', 'Aprovado'] },
-  { label: 'Engenharia', statuses: ['Solicitando Engenharia', 'Engenharia Solicitada'] },
-  { label: 'FGTS e fichas', statuses: ['Baixando FGTS', 'Preenchendo Fichas', 'Assinando Fichas', 'Finalizando'] },
-  { label: 'Conformidade', statuses: ['Aguardando Reserva', 'Enviando para Conformidade', 'Aguardando Conformidade', 'Inconforme'] },
-  { label: 'Contrato', statuses: ['Conforme - Ag. Contrato', 'Assinando Contrato'] },
-];
+// Fases e etapas compartilhadas com o seletor de status da lista.
+const STATUS_OPTIONS = ACTIVE_CLIENT_STATUSES;
+const KANBAN_PHASES = CLIENT_STATUS_PHASES;
 
 const statusConfig = {
   'Documentação Recebida': { 
@@ -125,10 +104,8 @@ const statusConfig = {
 export default function KanbanBoard({ clients, brokerSuggestions = [], onUpdate, onRequestCompletion, onPauseClient, onResumeClient }) {
   const mobile = useMobileLayout();
   const [mobileStatus, setMobileStatus] = useState(() => STATUS_OPTIONS.find(status => clients.some(client => client.status === status)) || STATUS_OPTIONS[0]);
-  const [showMobileStats, setShowMobileStats] = useState(false);
   const notify = useToast();
   const { logActivity } = useActivityLog();
-  const { user } = useAuth();
   const [activeId, setActiveId] = useState(null);
   const [editingClient, setEditingClient] = useState(null);
   const [deletingClient, setDeletingClient] = useState(null);
@@ -136,10 +113,8 @@ export default function KanbanBoard({ clients, brokerSuggestions = [], onUpdate,
   const [targetStatus, setTargetStatus] = useState(null);
   const [activePhase, setActivePhase] = useState(0);
   const boardRef = useRef(null);
-  
-  // Verifica se o usuário é assistente (não vê dados de financiamento)
-  const isAssistant = user?.role === 'ASSISTENTE';
-  
+
+  // Os números do quadro ficam no resumo compartilhado com a lista (ClientSummaryStrip).
   // Estado local otimista para atualizações instantâneas
   const [optimisticClients, setOptimisticClients] = useState(clients);
   
@@ -314,47 +289,6 @@ export default function KanbanBoard({ clients, brokerSuggestions = [], onUpdate,
     }
   };
 
-  // Calcular totais usando dados otimistas
-  const stats = useMemo(() => {
-    const financiamentoTotal = optimisticClients.reduce((sum, client) => {
-      const valor = Number(client.valorFinanciado) || 0;
-      
-      // Debug: log valores anormais
-      if (valor > 10000000) { // Maior que 10 milhões
-        console.warn('Valor financiado anormal detectado:', {
-          cliente: client.nome,
-          valor: valor,
-          valorOriginal: client.valorFinanciado
-        });
-      }
-      
-      return sum + valor;
-    }, 0);
-
-    const remuneracao = optimisticClients.reduce((sum, client) => {
-      const valor = Number(client.valorFinanciado) || 0;
-      let valorConsiderado = valor;
-      
-      // Se for FGTS, trava em 200.000
-      if (client.modalidade?.toUpperCase() === 'FGTS' && valor > 200000) {
-        valorConsiderado = 200000;
-      }
-      
-      // 0,8% do valor considerado
-      return sum + (valorConsiderado * 0.008);
-    }, 0);
-
-    return {
-      total: optimisticClients.length,
-      aprovados: clientsByStatus['Aprovado']?.length || 0,
-      engenhariaSolicitada: clientsByStatus['Engenharia Solicitada']?.length || 0,
-      aguardandoReserva: clientsByStatus['Aguardando Reserva']?.length || 0,
-      aguardandoConformidade: clientsByStatus['Aguardando Conformidade']?.length || 0,
-      financiamentoTotal,
-      remuneracao,
-    };
-  }, [optimisticClients, clientsByStatus]);
-
   const scrollToPhase = (phaseIndex) => {
     const board = boardRef.current;
     if (!board) return;
@@ -381,52 +315,6 @@ export default function KanbanBoard({ clients, brokerSuggestions = [], onUpdate,
 
   return (
     <div className="w-full h-full">
-      {/* Header com estatísticas */}
-      <div className="mb-3 lg:hidden">
-        <div className="grid grid-cols-3 gap-2">
-          <div className="rounded-xl border border-blue-100 bg-blue-50 p-2.5">
-            <p className="text-[10px] font-bold uppercase tracking-wide text-blue-600">Clientes</p>
-            <p className="mt-1 text-xl font-bold text-blue-950">{stats.total}</p>
-          </div>
-          <div className="rounded-xl border border-emerald-100 bg-emerald-50 p-2.5">
-            <p className="text-[10px] font-bold uppercase tracking-wide text-emerald-600">Aprovados</p>
-            <p className="mt-1 text-xl font-bold text-emerald-950">{stats.aprovados}</p>
-          </div>
-          <div className="rounded-xl border border-amber-100 bg-amber-50 p-2.5">
-            <p className="text-[10px] font-bold uppercase tracking-wide text-amber-700">Em andamento</p>
-            <p className="mt-1 text-xl font-bold text-amber-950">{Math.max(0, stats.total - stats.aprovados)}</p>
-          </div>
-        </div>
-        <button
-          type="button"
-          aria-expanded={showMobileStats}
-          onClick={() => setShowMobileStats(value => !value)}
-          className="mt-1.5 flex min-h-9 w-full items-center justify-center gap-1 text-xs font-semibold text-primary"
-        >
-          {showMobileStats ? 'Ocultar indicadores' : 'Ver indicadores'}
-          <span aria-hidden="true">{showMobileStats ? '−' : '+'}</span>
-        </button>
-        {showMobileStats && (
-          <div className="grid grid-cols-2 gap-2 rounded-xl border border-gray-200 bg-white p-2.5">
-            <div><p className="text-[10px] text-gray-500">Engenharia</p><p className="font-bold text-orange-700">{stats.engenhariaSolicitada}</p></div>
-            <div><p className="text-[10px] text-gray-500">Aguardando reserva</p><p className="font-bold text-blue-700">{stats.aguardandoReserva}</p></div>
-            <div><p className="text-[10px] text-gray-500">Aguardando conformidade</p><p className="font-bold text-rose-700">{stats.aguardandoConformidade}</p></div>
-            {!isAssistant && <div className="min-w-0"><p className="text-[10px] text-gray-500">Financiamento</p><p className="truncate font-bold text-indigo-800" title={new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(stats.financiamentoTotal)}>{new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', notation: 'compact' }).format(stats.financiamentoTotal)}</p></div>}
-          </div>
-        )}
-      </div>
-
-      <div className="app-card mb-4 hidden overflow-hidden lg:grid lg:grid-cols-5 xl:grid-cols-7">
-        {[
-          ['Total', stats.total, 'text-primary'],
-          ['Aprovados', stats.aprovados, 'text-emerald-700'],
-          ['Engenharia', stats.engenhariaSolicitada, 'text-amber-700'],
-          ['Ag. reserva', stats.aguardandoReserva, 'text-sky-700'],
-          ['Ag. conformidade', stats.aguardandoConformidade, 'text-rose-700'],
-        ].map(([label, value, tone]) => <div key={label} className="border-b border-r border-slate-100 bg-white px-4 py-3 xl:border-b-0"><p className="text-[10px] font-bold uppercase tracking-[0.08em] text-slate-400">{label}</p><p className={`mt-1 text-xl font-bold ${tone}`}>{value}</p></div>)}
-        {!isAssistant && <><div className="min-w-0 border-r border-slate-100 bg-white px-4 py-3"><p className="text-[10px] font-bold uppercase tracking-[0.08em] text-slate-400">Financiamento</p><p className="mt-1 truncate text-lg font-bold text-indigo-800" title={new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(stats.financiamentoTotal)}>{new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', notation: 'compact', maximumFractionDigits: 1 }).format(stats.financiamentoTotal)}</p></div><div className="min-w-0 bg-white px-4 py-3"><p className="text-[10px] font-bold uppercase tracking-[0.08em] text-slate-400">Remuneração</p><p className="mt-1 truncate text-lg font-bold text-purple-800" title={new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(stats.remuneracao)}>{new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', notation: 'compact', maximumFractionDigits: 1 }).format(stats.remuneracao)}</p></div></>}
-      </div>
-
       <label className="mb-3 block lg:hidden">
         <span className="mb-1.5 block text-sm font-semibold text-gray-700">Etapa exibida</span>
         <FancySelect ariaLabel="Etapa exibida" value={mobileStatus} onChange={setMobileStatus} options={STATUS_OPTIONS.map(status => ({ value: status, label: `${status} (${clientsByStatus[status]?.length || 0})` }))} />
@@ -452,9 +340,10 @@ export default function KanbanBoard({ clients, brokerSuggestions = [], onUpdate,
       >
         <div ref={boardRef} onScroll={trackVisiblePhase} className="kanban-scroll flex w-full gap-3 overflow-x-auto pb-4 lg:snap-x lg:snap-mandatory">
           {STATUS_OPTIONS.filter((status) => !mobile || status === mobileStatus).map((status) => (
-            <div key={status} data-kanban-status={status} className="w-full flex-shrink-0 lg:w-[300px] lg:snap-start">
+            <div key={status} data-kanban-status={status} className={`w-full flex-shrink-0 lg:snap-start ${clientsByStatus[status].length ? 'lg:w-[300px]' : 'lg:w-[76px]'}`}>
               <KanbanColumn
                 status={status}
+                compact={!mobile && clientsByStatus[status].length === 0}
                 config={statusConfig[status]}
                 clients={clientsByStatus[status]}
                 onEditClient={handleEditClient}

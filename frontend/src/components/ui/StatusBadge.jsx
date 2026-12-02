@@ -1,16 +1,5 @@
-import {
-  AlertTriangle,
-  Archive,
-  CheckCircle2,
-  CircleDot,
-  Clock3,
-  FileCheck2,
-  Loader2,
-  PauseCircle,
-  ShieldCheck,
-  UserRound,
-  XCircle,
-} from 'lucide-react';
+import { Loader2 } from 'lucide-react';
+import { getStatusDefinition } from './statusDefinitions';
 
 const toneClasses = {
   blue: 'border-blue-200 bg-blue-50 text-blue-700',
@@ -37,48 +26,6 @@ const sizes = {
   sm: 'gap-1.5 px-2.5 py-1 text-xs',
   md: 'gap-1.5 px-3 py-1.5 text-xs',
 };
-
-const exactDefinitions = {
-  'Documentação Recebida': { tone: 'blue', icon: FileCheck2 },
-  Aprovado: { tone: 'green', icon: CheckCircle2 },
-  'Solicitando Engenharia': { tone: 'amber', icon: Clock3 },
-  'Engenharia Solicitada': { tone: 'amber', icon: Clock3 },
-  'Baixando FGTS': { tone: 'blue', icon: Clock3 },
-  'Preenchendo Fichas': { tone: 'blue', icon: FileCheck2 },
-  'Assinando Fichas': { tone: 'purple', icon: FileCheck2 },
-  Finalizando: { tone: 'purple', icon: FileCheck2 },
-  'Aguardando Reserva': { tone: 'amber', icon: Clock3 },
-  'Enviando para Conformidade': { tone: 'blue', icon: FileCheck2 },
-  'Aguardando Conformidade': { tone: 'amber', icon: Clock3 },
-  Inconforme: { tone: 'red', icon: AlertTriangle },
-  'Conforme - Ag. Contrato': { tone: 'green', icon: CheckCircle2 },
-  'Assinando Contrato': { tone: 'blue', icon: FileCheck2 },
-  Assinado: { tone: 'green', icon: CheckCircle2 },
-  'Assinado-Movido': { tone: 'green', icon: CheckCircle2, label: 'Assinado' },
-  Arquivado: { tone: 'gray', icon: Archive },
-  'Em espera': { tone: 'amber', icon: PauseCircle },
-  Disponível: { tone: 'blue', icon: CircleDot },
-  'Com engenharia': { tone: 'brown', icon: Clock3 },
-  'Em negociação': { tone: 'amber', icon: Clock3 },
-  Indisponível: { tone: 'gray', icon: XCircle },
-  'Confirmando disponibilidade': { tone: 'purple', icon: AlertTriangle },
-  Ativo: { tone: 'green', icon: CheckCircle2 },
-  Inativo: { tone: 'gray', icon: XCircle },
-  Administrador: { tone: 'purple', icon: ShieldCheck },
-  Assistente: { tone: 'amber', icon: UserRound },
-  Corretor: { tone: 'blue', icon: UserRound },
-};
-
-function getStatusDefinition(status) {
-  if (exactDefinitions[status]) return exactDefinitions[status];
-  const normalized = String(status || '').toLocaleLowerCase('pt-BR');
-  if (/erro|falha|inconform/.test(normalized)) return { tone: 'red', icon: AlertTriangle };
-  if (/conclu|aprova|assina|conforme|vendido|ativo/.test(normalized)) return { tone: 'green', icon: CheckCircle2 };
-  if (/aguard|pendente|reserva|espera/.test(normalized)) return { tone: 'amber', icon: Clock3 };
-  if (/arquiv|inativ|indispon/.test(normalized)) return { tone: 'gray', icon: Archive };
-  if (/admin|finaliz/.test(normalized)) return { tone: 'purple', icon: ShieldCheck };
-  return { tone: 'blue', icon: CircleDot };
-}
 
 export default function StatusBadge({ status, label, tone, icon, loading = false, size = 'sm', solid = false, className = '' }) {
   const definition = getStatusDefinition(status || label);

@@ -29,6 +29,7 @@ import { deleteClientSimulation, downloadContractDocx, fetchClientActivities, fe
 import DeleteSimulationModal from './DeleteSimulationModal';
 import StatusBadge from './ui/StatusBadge';
 import ClientTasks from './ClientTasks';
+import { clientCreatedLabel } from '../utils/clientAvatar';
 import { formatClientCommission, getClientCommissionBreakdown } from '../utils/clientCommission';
 
 const SIGNED_STATUSES = ['Assinado', 'Assinado-Movido'];
@@ -210,6 +211,7 @@ export default function ClientDetailsDrawer({
                             </div>
                             <h2 id="client-details-title" className="truncate text-xl font-bold text-gray-900">{client.nome}</h2>
                             <p className="mt-1 text-sm text-gray-500">CPF {formatCpf(client.cpf)}</p>
+                            {clientCreatedLabel(client.createdAt) && <p className="mt-0.5 text-xs text-gray-400">{clientCreatedLabel(client.createdAt)}</p>}
                         </div>
                         <button type="button" onClick={onClose} className="rounded-lg p-2 text-gray-400 hover:bg-gray-100 hover:text-gray-700" aria-label="Fechar painel">
                             <X size={20} />

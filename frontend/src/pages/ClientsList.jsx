@@ -6,7 +6,7 @@ import FancySelect from '../components/FancySelect';
 import { fetchClients, deleteClient, saveClient } from '../services/api';
 import useActivityLog from '../hooks/useActivityLog';
 import { useAuth } from '../context/AuthContext';
-import { FilePenLine, Trash2, PlusCircle, List, Building, User, MoreHorizontal, Home, Search, AlertTriangle, Calendar, CheckCircle2, Check, X, Archive, RotateCcw, Filter, ChevronDown, Sparkles, ArrowUpDown, ArrowUp, ArrowDown, LayoutGrid, PauseCircle, PlayCircle, ClipboardList, LockKeyhole } from 'lucide-react';
+import { FilePenLine, Trash2, PlusCircle, List, User, MoreHorizontal, Home, Search, AlertTriangle, Calendar, CheckCircle2, Check, Clock, X, Archive, RotateCcw, Filter, ChevronDown, Hourglass, ArrowUpDown, ArrowUp, ArrowDown, LayoutGrid, PauseCircle, PlayCircle } from 'lucide-react';
 import KanbanBoard from '../components/KanbanBoard';
 import LoadingAnimation from '../components/LoadingAnimation';
 import ClientModal from '../components/ClientModal';
@@ -18,61 +18,43 @@ import SearchInput from '../components/SearchInput';
 import StatusBadge from '../components/ui/StatusBadge';
 import useMobileLayout from '../hooks/useMobileLayout';
 import ClientStatusAge from '../components/ClientStatusAge';
-import ClientAgeAvatar from '../components/ClientAgeAvatar';
+import ClientAvatar from '../components/ClientAvatar';
+import ClientSummaryStrip from '../components/ClientSummaryStrip';
 import ClientCommissionReport from '../components/ClientCommissionReport';
-import Button from '../components/ui/Button';
 import { formatClientCommission, getClientCommissionBreakdown, summarizeClientCommissions } from '../utils/clientCommission';
 import { isStalledClient, STALLED_CLIENT_DAYS } from '../utils/clientStatusAge';
 import { formatCPF } from '../utils/cpf';
+import { ACTIVE_CLIENT_STATUSES, CLIENT_STATUS_PHASES } from '../utils/clientStatus';
+import { getStatusDefinition, statusToneIconClasses } from '../components/ui/statusDefinitions';
 
-// Constantes e helpers replicados do main.js
-const STATUS_OPTIONS = [
-    "Documentação Recebida",
-    "Aprovado",
-    "Solicitando Engenharia",
-    "Engenharia Solicitada",
-    "Baixando FGTS",
-    "Preenchendo Fichas",
-    "Assinando Fichas",
-    "Finalizando",
-    "Aguardando Reserva",
-    "Enviando para Conformidade",
-    "Aguardando Conformidade",
-    "Inconforme",
-    "Conforme - Ag. Contrato",
-    "Assinando Contrato",
-];
+// Status dos ativos na ordem do processo (fases compartilhadas com o Kanban).
+const STATUS_OPTIONS = ACTIVE_CLIENT_STATUSES;
 const SIGNED_STATUSES = ["Assinado-Movido", "Assinado"];
 const FINAL_STATUSES = [...SIGNED_STATUSES, "Arquivado"];
 
-const AVATAR_PALETTES = [
-    'bg-indigo-50 text-indigo-700',
-    'bg-green-50 text-green-700',
-    'bg-rose-50 text-rose-700',
-    'bg-amber-50 text-amber-700',
-    'bg-sky-50 text-sky-700',
+// Clientes ativos que dependem de uma ação da equipe (fora de espera).
+const ATTENTION_STATUSES = ['Inconforme', 'Aguardando Reserva'];
+const needsAttention = client => !client.emEspera && ATTENTION_STATUSES.includes(client.status);
+
+// Atalhos de filtro dos ativos; um por vez, ligados pelo resumo e pela folha de filtros.
+const QUICK_FILTERS = [
+    { key: 'attention', label: 'Aguardando ação', icon: AlertTriangle, tone: 'text-amber-700', match: needsAttention, title: 'Mostrar só clientes inconformes ou aguardando reserva' },
+    { key: 'stalled', label: `Parados ${STALLED_CLIENT_DAYS}+ dias`, icon: Hourglass, tone: 'text-orange-700', match: client => isStalledClient(client), title: `Mostrar só clientes há ${STALLED_CLIENT_DAYS} dias ou mais na mesma etapa, fora de espera` },
+    { key: 'waiting', label: 'Em espera', icon: PauseCircle, tone: 'text-slate-600', match: client => Boolean(client.emEspera), title: 'Mostrar só clientes em espera' },
 ];
+const quickFilterByKey = Object.fromEntries(QUICK_FILTERS.map(filter => [filter.key, filter]));
 
-const getInitials = (name) => {
-    if (!name) return '';
-    const parts = name.trim().split(/\s+/);
-    if (parts.length === 1) return parts[0].slice(0,2).toUpperCase();
-    return (parts[0][0] + parts[parts.length-1][0]).toUpperCase();
-};
+const compactMoney = value => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', notation: 'compact', maximumFractionDigits: 1 }).format(value);
 
-const pickAvatarPalette = (name) => {
-    if (!name) return AVATAR_PALETTES[0];
-    // deterministic index from name
-    let hash = 0;
-    for (let i = 0; i < name.length; i++) {
-        hash = (hash << 5) - hash + name.charCodeAt(i);
-        hash |= 0;
-    }
-    return AVATAR_PALETTES[Math.abs(hash) % AVATAR_PALETTES.length];
+// Comissão da venda numa etiqueta curta; o valor exato fica na dica.
+const CommissionTag = ({ commission }) => {
+    if (commission.requiresReview) return <span className="rounded-full bg-amber-50 px-1.5 py-px font-semibold text-amber-700" title="Os descontos superam a comissão estimada">Comissão: revisar</span>;
+    if (commission.net === null || commission.net === undefined) return <span className="rounded-full bg-gray-100 px-1.5 py-px font-semibold text-gray-500" title="Comissão estimada não informada">Comissão a informar</span>;
+    return <span className="rounded-full bg-primary/10 px-1.5 py-px font-semibold text-primary" title={`Comissão líquida estimada: ${formatClientCommission(commission.net)}`}>Comissão {compactMoney(Number(commission.net))}</span>;
 };
 
 // Busca sem diferenciar acentos nem maiúsculas ("joao" encontra "João").
-const searchable = value => String(value || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLocaleLowerCase('pt-BR');
+const searchable = value => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('pt-BR');
 
 const clientCountLabel = count => `${count} ${count === 1 ? 'cliente' : 'clientes'}`;
 
@@ -106,15 +88,46 @@ const isNewClient = (creationDate) => {
     return diffHours < 24;
 };
 
-// Badge "Novo" que aparece por 24h
+// Selo discreto "Novo" nas primeiras 24h, sem competir com as cores de status.
 const NewBadge = ({ creationDate }) => {
     if (!isNewClient(creationDate)) return null;
-    
     return (
-        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold bg-gradient-to-r from-red-500 to-pink-500 text-white shadow-lg shadow-red-500/30 animate-pulse">
-            <Sparkles size={10} className="animate-spin" />
-            NOVO
+        <span className="inline-flex shrink-0 items-center rounded-full border border-blue-200 bg-blue-50 px-1.5 py-px text-[10px] font-semibold text-blue-700" title="Cadastrado nas últimas 24 horas">
+            Novo
         </span>
+    );
+};
+
+const PAYMENT_LABELS = { remuneracaoPaga: 'Remuneração', comissaoPaga: 'Comissão' };
+const PAYMENT_SHORT_LABELS = { remuneracaoPaga: 'Rem.', comissaoPaga: 'Com.' };
+
+// Liga/desliga "paga" com área de clique confortável; o aviso depois traz "Desfazer".
+const PaymentToggle = ({ client, field, onToggle, large = false, className = '' }) => {
+    const label = PAYMENT_LABELS[field];
+    const paid = Boolean(client[field]);
+    const unavailable = field === 'comissaoPaga' && !client.venda;
+    const state = unavailable ? 'Sem venda' : paid ? 'Paga' : 'Pendente';
+    const Icon = paid ? CheckCircle2 : Clock;
+    const tone = unavailable ? 'cursor-not-allowed border-dashed border-gray-200 text-gray-400' : paid ? 'border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100' : 'border-gray-200 bg-white text-gray-600 hover:bg-gray-50';
+    return (
+        <button
+            type="button"
+            role="switch"
+            aria-checked={paid}
+            aria-label={`${label} paga`}
+            disabled={unavailable}
+            onClick={() => onToggle(client, field, !paid)}
+            title={unavailable ? 'Comissão só existe em clientes com venda' : `${label} ${paid ? 'paga' : 'pendente'}. Clique para marcar como ${paid ? 'pendente' : 'paga'}.`}
+            className={`items-center border transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 ${large ? 'flex min-h-11 min-w-0 gap-2.5 rounded-xl px-3 py-1.5 text-left' : 'inline-flex min-h-7 shrink-0 gap-1.5 whitespace-nowrap rounded-full px-2.5 text-[11px] font-semibold'} ${className} ${tone}`}
+        >
+            {!unavailable && <Icon size={large ? 16 : 13} className="shrink-0" aria-hidden="true" />}
+            {large ? (
+                <span className="min-w-0 leading-tight">
+                    <span className="block truncate text-[11px] font-medium opacity-80">{label}</span>
+                    <span className="block text-sm font-semibold">{state}</span>
+                </span>
+            ) : unavailable ? 'Sem comissão' : `${PAYMENT_SHORT_LABELS[field]} ${state.toLocaleLowerCase('pt-BR')}`}
+        </button>
     );
 };
 
@@ -129,105 +142,156 @@ const SkeletonRow = ({ columns }) => (
     </tr>
 );
 
-// Sub-componente StatusSelect — versão moderna com popover customizado usando Portal
-const StatusSelect = ({ currentStatus, clientId, onChange, disabled = false, loading = false }) => {
+// Seletor de status com as etapas agrupadas pelas fases do processo, como no Kanban.
+// No computador as fases ficam em duas colunas; no celular, numa coluna com rolagem.
+const STATUS_PHASE_COLUMNS = [CLIENT_STATUS_PHASES.slice(0, 3), CLIENT_STATUS_PHASES.slice(3)];
+
+const StatusSelect = ({ currentStatus, clientName, onChange, disabled = false, loading = false }) => {
     const [open, setOpen] = useState(false);
-    const [position, setPosition] = useState({ top: 0, left: 0, openUpwards: false });
     const buttonRef = useRef(null);
     const popoverRef = useRef(null);
 
-    const toggle = () => !disabled && setOpen(o => !o);
-
     const handleSelect = (status) => {
         if (disabled) return;
-        if (onChange) onChange(status);
         setOpen(false);
+        buttonRef.current?.focus();
+        if (status !== currentStatus) onChange?.(status);
     };
 
-    // Calcula posição do popover
-    useEffect(() => {
-        if (!open || !buttonRef.current) return;
-        
-        const updatePosition = () => {
-            const rect = buttonRef.current.getBoundingClientRect();
-            const spaceBelow = window.innerHeight - rect.bottom;
-            const spaceAbove = rect.top;
-            const popoverHeight = popoverRef.current?.offsetHeight || 280;
-            const openUpwards = spaceBelow < popoverHeight && spaceAbove > spaceBelow;
-            
-            let top = openUpwards ? rect.top - popoverHeight - 8 : rect.bottom + 8;
-            // Garante que não sai da tela
-            top = Math.max(8, Math.min(top, window.innerHeight - popoverHeight - 8));
-            
-            setPosition({
-                top,
-                left: rect.left,
-                openUpwards
-            });
+    // Posiciona junto ao botão, dentro da tela, e leva o foco à etapa atual.
+    useLayoutEffect(() => {
+        if (!open) return;
+        const updatePosition = (event) => {
+            const popover = popoverRef.current;
+            const button = buttonRef.current;
+            if (!popover || !button || (event?.type === 'scroll' && popover.contains(event.target))) return;
+            const margin = 8;
+            const gap = 6;
+            const rect = button.getBoundingClientRect();
+            popover.style.maxHeight = `${window.innerHeight - margin * 2}px`;
+            const box = popover.getBoundingClientRect();
+            const spaceBelow = window.innerHeight - rect.bottom - gap - margin;
+            const spaceAbove = rect.top - gap - margin;
+            const openUpwards = spaceBelow < box.height && spaceAbove > spaceBelow;
+            const preferredTop = openUpwards ? rect.top - box.height - gap : rect.bottom + gap;
+            popover.style.top = `${Math.max(margin, Math.min(preferredTop, window.innerHeight - box.height - margin))}px`;
+            popover.style.left = `${Math.max(margin, Math.min(rect.left, window.innerWidth - box.width - margin))}px`;
+            popover.style.visibility = 'visible';
         };
-        
-        // Pequeno delay para garantir que o popover foi renderizado
-        const timer = setTimeout(updatePosition, 0);
-        return () => clearTimeout(timer);
+
+        updatePosition();
+        const popover = popoverRef.current;
+        const activeOption = popover?.querySelector('[aria-selected="true"] button') || popover?.querySelector('[role="option"] button');
+        if (activeOption) {
+            if (popover.scrollHeight > popover.clientHeight) popover.scrollTop = Math.max(0, activeOption.offsetTop - popover.clientHeight / 2);
+            activeOption.focus({ preventScroll: true });
+        }
+        window.addEventListener('resize', updatePosition);
+        window.addEventListener('scroll', updatePosition, true);
+        return () => {
+            window.removeEventListener('resize', updatePosition);
+            window.removeEventListener('scroll', updatePosition, true);
+        };
     }, [open]);
 
-    // Fecha ao clicar fora
+    // Fecha ao clicar fora ou com Esc.
     useEffect(() => {
         if (!open) return;
-        const handler = (e) => {
-            if (buttonRef.current && !buttonRef.current.contains(e.target) &&
-                popoverRef.current && !popoverRef.current.contains(e.target)) {
-                setOpen(false);
-            }
+        const handleMouseDown = (event) => {
+            if (!buttonRef.current?.contains(event.target) && !popoverRef.current?.contains(event.target)) setOpen(false);
         };
-        const keyHandler = (e) => {
-            if (e.key === 'Escape') setOpen(false);
+        const handleEscape = (event) => {
+            if (event.key !== 'Escape') return;
+            setOpen(false);
+            buttonRef.current?.focus();
         };
-        document.addEventListener('mousedown', handler);
-        document.addEventListener('keydown', keyHandler);
+        document.addEventListener('mousedown', handleMouseDown);
+        document.addEventListener('keydown', handleEscape);
         return () => {
-            document.removeEventListener('mousedown', handler);
-            document.removeEventListener('keydown', keyHandler);
+            document.removeEventListener('mousedown', handleMouseDown);
+            document.removeEventListener('keydown', handleEscape);
         };
     }, [open]);
+
+    // Setas percorrem as etapas na ordem do processo.
+    const handleKeyDown = (event) => {
+        if (event.key === 'Tab') {
+            setOpen(false);
+            return;
+        }
+        const options = [...popoverRef.current.querySelectorAll('[role="option"] button')];
+        const index = options.indexOf(document.activeElement);
+        const next = {
+            ArrowDown: options[Math.min(options.length - 1, index + 1)],
+            ArrowUp: options[Math.max(0, index - 1)],
+            Home: options[0],
+            End: options[options.length - 1],
+        }[event.key];
+        if (next) {
+            event.preventDefault();
+            next.focus();
+        }
+    };
 
     return (
         <>
             <button
                 ref={buttonRef}
                 type="button"
-                onClick={toggle}
+                onClick={() => !disabled && setOpen(value => !value)}
                 disabled={disabled}
                 aria-haspopup="listbox"
                 aria-expanded={open}
-                className={`group flex items-center gap-1 rounded-full transition-all ${disabled ? 'cursor-not-allowed opacity-50' : 'hover:shadow-sm active:scale-[0.97]'}`}
+                title={disabled ? undefined : 'Alterar status'}
+                className={`group flex max-w-full items-center gap-1 rounded-full transition-all ${disabled ? 'cursor-not-allowed opacity-50' : 'hover:shadow-sm active:scale-[0.97]'}`}
             >
                 <StatusBadge status={currentStatus} loading={loading} />
-                <ChevronDown size={14} className={`transition-transform duration-200 ${open ? 'rotate-180' : ''}`} />
+                <ChevronDown size={14} className={`shrink-0 transition-transform duration-200 ${open ? 'rotate-180' : ''}`} />
             </button>
             {open && !disabled && createPortal(
                 <div
                     ref={popoverRef}
-                    style={{ top: `${position.top}px`, left: `${position.left}px` }}
-                    className="fixed z-[9999] w-48 rounded-xl border border-gray-200 bg-white shadow-xl backdrop-blur-sm ring-1 ring-black/5 animate-in fade-in zoom-in"
+                    role="listbox"
+                    aria-label={clientName ? `Alterar status de ${clientName}` : 'Alterar status'}
+                    onKeyDown={handleKeyDown}
+                    style={{ visibility: 'hidden', width: 'min(32rem, calc(100vw - 16px))' }}
+                    className="fixed z-[9999] overflow-y-auto overscroll-contain rounded-2xl border border-gray-200 bg-white p-2 shadow-xl ring-1 ring-black/5"
                 >
-                    <ul role="listbox" aria-label={`Status do cliente ${clientId}`} className="py-2">
-                        {STATUS_OPTIONS.map(opt => {
-                            const active = opt === currentStatus;
-                            return (
-                                <li key={opt} role="option" aria-selected={active}>
-                                    <button
-                                        type="button"
-                                        onClick={() => handleSelect(opt)}
-                                        className={`w-full flex items-center gap-3 px-3 py-2.5 mx-1 text-left text-sm font-medium transition rounded-lg ${active ? 'bg-primary/10 text-primary' : 'hover:bg-gray-50 text-gray-700'} focus:outline-none focus:ring-2 focus:ring-primary/30`}
-                                    >
-                                        <span className="flex-1"><StatusBadge status={opt} size="xs" /></span>
-                                        {active && <Check size={16} className="text-primary font-bold" />}
-                                    </button>
-                                </li>
-                            );
-                        })}
-                    </ul>
+                    <div className="grid gap-x-2 sm:grid-cols-2">
+                        {STATUS_PHASE_COLUMNS.map(phases => (
+                            <div key={phases[0].label}>
+                                {phases.map(phase => {
+                                    const phaseNumber = CLIENT_STATUS_PHASES.indexOf(phase) + 1;
+                                    const currentPhase = phase.statuses.includes(currentStatus);
+                                    return (
+                                        <div key={phase.label} role="group" aria-label={`Fase ${phaseNumber}: ${phase.label}`} className="pb-1">
+                                            <p aria-hidden="true" className={`flex items-center gap-1.5 px-2.5 pb-1 pt-2 text-[11px] font-bold uppercase tracking-wide ${currentPhase ? 'text-primary' : 'text-gray-400'}`}>
+                                                {phaseNumber}. {phase.label}
+                                                {currentPhase && <span className="font-semibold normal-case tracking-normal">· fase atual</span>}
+                                            </p>
+                                            {phase.statuses.map(status => {
+                                                const { icon: Icon, tone } = getStatusDefinition(status);
+                                                const active = status === currentStatus;
+                                                return (
+                                                    <div key={status} role="option" aria-selected={active}>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => handleSelect(status)}
+                                                            className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/40 ${active ? 'bg-primary/10 font-semibold text-primary' : 'font-medium text-gray-700 hover:bg-gray-50 focus-visible:bg-gray-50'}`}
+                                                        >
+                                                            <Icon size={16} className={`shrink-0 ${statusToneIconClasses[tone] || 'text-gray-500'}`} aria-hidden="true" />
+                                                            <span className="min-w-0 flex-1 leading-5">{status}</span>
+                                                            {active && <Check size={16} className="shrink-0 text-primary" aria-hidden="true" />}
+                                                        </button>
+                                                    </div>
+                                                );
+                                            })}
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                        ))}
+                    </div>
                 </div>,
                 document.body
             )}
@@ -240,7 +304,7 @@ const SortableHeader = ({ label, column, sortDescriptor, onSort, align = 'left' 
     return (
         <th
             aria-sort={active ? sortDescriptor.direction : undefined}
-            className={`px-3 py-3 text-[11px] font-semibold uppercase tracking-wider text-gray-500 ${align === 'right' ? 'text-right' : 'text-left'}`}
+            className={`px-2.5 py-3 text-[11px] font-semibold uppercase tracking-wider text-gray-500 ${align === 'right' ? 'text-right' : 'text-left'}`}
         >
             <button
                 type="button"
@@ -394,14 +458,10 @@ const ClientsList = () => {
     const [monthYearFilter, setMonthYearFilter] = useState('');
     const [sortDescriptor, setSortDescriptor] = useState({ column: null, direction: null });
     const [viewMode, setViewMode] = useState('table'); // 'table' ou 'kanban'
-    const [showAllStats, setShowAllStats] = useState(false);
-    const [showMobileStats, setShowMobileStats] = useState(false);
-    const [expandedMobileCards, setExpandedMobileCards] = useState({});
     const [completionClient, setCompletionClient] = useState(null);
     const [detailsClientId, setDetailsClientId] = useState(null);
     const [pauseClient, setPauseClient] = useState(null);
-    const [waitingOnly, setWaitingOnly] = useState(false);
-    const [stalledOnly, setStalledOnly] = useState(false);
+    const [quickFilter, setQuickFilter] = useState(''); // '', 'attention', 'stalled' ou 'waiting' (só nos ativos)
     const [commissionReportSelection, setCommissionReportSelection] = useState(null);
     const { logActivity } = useActivityLog();
     const filterDropdownRef = useRef(null);
@@ -502,6 +562,15 @@ const ClientsList = () => {
             setSearchParams(nextParams, { replace: true });
         }
     }, [allClients, isLoading, searchParams, setSearchParams]);
+
+    // A linha inteira abre o painel do cliente. Não abre ao clicar em controles da linha,
+    // em menus abertos a partir dela (renderizados fora, em portal) nem ao selecionar texto.
+    const openDetailsFromRow = (event, clientId) => {
+        if (!event.currentTarget.contains(event.target)) return;
+        if (event.target.closest('button, a, input, select, textarea, label, [role="menu"], [role="listbox"]')) return;
+        if (window.getSelection?.()?.toString()) return;
+        setDetailsClientId(clientId);
+    };
 
     const handleOpenModal = (client = null) => {
         setEditingClient(client);
@@ -700,37 +769,26 @@ const ClientsList = () => {
         });
     };
 
-    const handleToggleRemuneracaoPaga = async (clientId, currentValue) => {
-        const prevClients = allClients;
-        
-        // Atualização otimista
-        setAllClients(list => list.map(c => c.id === clientId ? { ...c, remuneracaoPaga: !currentValue } : c));
-        
+    // Remuneração e comissão pagas: muda na hora e o aviso oferece "Desfazer".
+    const setPaymentStatus = async (client, field, paid, { undoing = false } = {}) => {
+        const label = PAYMENT_LABELS[field];
+        setAllClients(list => list.map(c => c.id === client.id ? { ...c, [field]: paid } : c));
         try {
-            await saveClient({ id: clientId, remuneracaoPaga: !currentValue });
-            logActivity && logActivity(`Remuneração Paga ${!currentValue ? 'marcada' : 'desmarcada'} para cliente ${clientId}`);
-            toast.success(`Remuneração Paga ${!currentValue ? 'marcada' : 'desmarcada'}`);
+            await saveClient({ id: client.id, [field]: paid });
+            logActivity?.(`${label} marcada como ${paid ? 'paga' : 'pendente'} para ${client.nome}`);
+            const what = label.toLocaleLowerCase('pt-BR');
+            toast.success(undoing
+                ? `Desfeito: ${what} de ${client.nome} voltou para ${paid ? 'paga' : 'pendente'}`
+                : `${label} de ${client.nome} marcada como ${paid ? 'paga' : 'pendente'}`, {
+                id: `payment-${client.id}-${field}`,
+                duration: undoing ? 3000 : 6000,
+                action: undoing ? undefined : { label: 'Desfazer', onClick: () => setPaymentStatus(client, field, !paid, { undoing: true }) },
+            });
         } catch (error) {
-            console.error('Erro ao atualizar remuneração paga:', error);
-            setAllClients(prevClients);
-            toast.error('Erro ao atualizar remuneração paga');
-        }
-    };
-
-    const handleToggleComissaoPaga = async (clientId, currentValue) => {
-        const prevClients = allClients;
-        
-        // Atualização otimista
-        setAllClients(list => list.map(c => c.id === clientId ? { ...c, comissaoPaga: !currentValue } : c));
-        
-        try {
-            await saveClient({ id: clientId, comissaoPaga: !currentValue });
-            logActivity && logActivity(`Comissão Paga ${!currentValue ? 'marcada' : 'desmarcada'} para cliente ${clientId}`);
-            toast.success(`Comissão Paga ${!currentValue ? 'marcada' : 'desmarcada'}`);
-        } catch (error) {
-            console.error('Erro ao atualizar comissão paga:', error);
-            setAllClients(prevClients);
-            toast.error('Erro ao atualizar comissão paga');
+            const what = label.toLocaleLowerCase('pt-BR');
+            console.error(`Erro ao atualizar ${what} paga:`, error);
+            setAllClients(list => list.map(c => c.id === client.id ? { ...c, [field]: !paid } : c));
+            toast.error(`Erro ao atualizar ${what} paga`);
         }
     };
 
@@ -782,15 +840,14 @@ const ClientsList = () => {
 
     const handleClearFilters = () => {
         setFilters({ agencia: '', responsavel: '', status: '', venda: '', modalidade: '' });
-        setWaitingOnly(false);
-        setStalledOnly(false);
+        setQuickFilter('');
         setMonthYearFilter('');
     };
 
+    const activeQuickFilter = activeTab === 'active' ? quickFilterByKey[quickFilter] : null;
     const activeFiltersCount = Object.values(filters).filter(v => v !== '').length
         + (monthYearFilter && activeTab !== 'active' ? 1 : 0)
-        + (waitingOnly && activeTab === 'active' ? 1 : 0)
-        + (stalledOnly && activeTab === 'active' ? 1 : 0);
+        + (activeQuickFilter ? 1 : 0);
 
     const activeFilterChips = useMemo(() => {
         const labels = {
@@ -814,27 +871,20 @@ const ClientsList = () => {
             chips.push({ key: 'monthYear', label: 'Período', value: period?.label || monthYearFilter });
         }
 
-        if (waitingOnly && activeTab === 'active') {
-            chips.push({ key: 'waiting', label: 'Situação', value: 'Em espera' });
-        }
-        if (stalledOnly && activeTab === 'active') {
-            chips.push({ key: 'stalled', label: 'Sem mudança de status', value: `${STALLED_CLIENT_DAYS}+ dias` });
+        if (activeQuickFilter) {
+            chips.push({ key: 'quick', label: 'Situação', value: activeQuickFilter.label });
         }
 
         return chips;
-    }, [activeTab, filters, monthYearFilter, uniqueMonthYears, waitingOnly, stalledOnly]);
+    }, [activeTab, filters, monthYearFilter, uniqueMonthYears, activeQuickFilter]);
 
     const handleRemoveFilter = (key) => {
-        if (key === 'stalled') {
-            setStalledOnly(false);
+        if (key === 'quick') {
+            setQuickFilter('');
             return;
         }
         if (key === 'monthYear') {
             setMonthYearFilter('');
-            return;
-        }
-        if (key === 'waiting') {
-            setWaitingOnly(false);
             return;
         }
         setFilters(current => ({ ...current, [key]: '' }));
@@ -847,11 +897,13 @@ const ClientsList = () => {
         }));
     };
 
-    const filteredClients = useMemo(() => {
+    // Seleção da aba, busca e filtros avançados, ainda sem o atalho do resumo: é dela
+    // que saem as contagens dos atalhos, para não mudarem ao ligar um deles.
+    const baseClients = useMemo(() => {
         const search = searchable(appliedSearchTerm);
         const searchDigits = search.replace(/\D/g, '');
 
-        const filtered = allClients.filter(client => {
+        return allClients.filter(client => {
             // tab filtering
             let tabMatch = true;
             if (activeTab === 'active') {
@@ -869,9 +921,7 @@ const ClientsList = () => {
             const statusMatch = filters.status === '' || client.status === filters.status;
             const vendaMatch = filters.venda === '' || (filters.venda === 'sim' ? client.venda : !client.venda);
             const modalidadeMatch = filters.modalidade === '' || client.modalidade === filters.modalidade;
-            const waitingMatch = !waitingOnly || client.emEspera;
-            const stalledMatch = activeTab !== 'active' || !stalledOnly || isStalledClient(client);
-            
+
             // Filtro de mês/ano de assinatura (apenas para abas signed e archived)
             let monthYearMatch = true;
             if (monthYearFilter && (activeTab === 'signed' || activeTab === 'archived') && client.dataAssinaturaContrato) {
@@ -886,7 +936,7 @@ const ClientsList = () => {
             
             // Se não há busca, retorna apenas filtros
             if (search === '') {
-                return tabMatch && agenciaMatch && responsavelMatch && statusMatch && vendaMatch && modalidadeMatch && waitingMatch && stalledMatch && monthYearMatch;
+                return tabMatch && agenciaMatch && responsavelMatch && statusMatch && vendaMatch && modalidadeMatch && monthYearMatch;
             }
             
             // Nome, imóvel, cidade e atendimento, sem diferenciar acentos.
@@ -898,8 +948,22 @@ const ClientsList = () => {
 
             const textMatch = fieldMatch || cpfMatch;
 
-            return tabMatch && agenciaMatch && responsavelMatch && statusMatch && vendaMatch && modalidadeMatch && waitingMatch && stalledMatch && monthYearMatch && textMatch;
+            return tabMatch && agenciaMatch && responsavelMatch && statusMatch && vendaMatch && modalidadeMatch && monthYearMatch && textMatch;
         });
+    }, [allClients, appliedSearchTerm, filters, activeTab, monthYearFilter]);
+
+    const quickFilterItems = useMemo(() => {
+        if (activeTab !== 'active') return null;
+        const inconformes = baseClients.filter(client => needsAttention(client) && client.status === 'Inconforme').length;
+        return QUICK_FILTERS.map(({ match, ...filter }) => {
+            const count = baseClients.filter(match).length;
+            const note = filter.key === 'attention' && count ? `${inconformes} ${inconformes === 1 ? 'inconforme' : 'inconformes'} · ${count - inconformes} ag. reserva` : null;
+            return { ...filter, count, note };
+        });
+    }, [activeTab, baseClients]);
+
+    const filteredClients = useMemo(() => {
+        const filtered = activeQuickFilter ? baseClients.filter(activeQuickFilter.match) : [...baseClients];
 
         // Aplicar ordenação se sortDescriptor estiver definido
         if (sortDescriptor.column && sortDescriptor.direction) {
@@ -943,7 +1007,7 @@ const ClientsList = () => {
         }
 
         return filtered;
-    }, [allClients, appliedSearchTerm, filters, activeTab, sortDescriptor, monthYearFilter, waitingOnly, stalledOnly]);
+    }, [baseClients, activeQuickFilter, activeTab, sortDescriptor]);
 
     const commissionSummary = useMemo(
         () => summarizeClientCommissions(isAdmin ? filteredClients : [], { excludePaid: true }),
@@ -979,27 +1043,7 @@ const ClientsList = () => {
             return sum + (valorConsiderado * 0.008);
         }, 0);
 
-        // Contadores por status
-        const total = filteredClients.length;
-        const waiting = filteredClients.filter(c => c.emEspera).length;
-        const operationalClients = filteredClients.filter(c => !c.emEspera);
-        const aprovados = operationalClients.filter(c => c.status === 'Aprovado').length;
-        const engenhariaSolicitada = operationalClients.filter(c => c.status === 'Engenharia Solicitada').length;
-        const aguardandoReserva = operationalClients.filter(c => c.status === 'Aguardando Reserva').length;
-        const aguardandoConformidade = operationalClients.filter(c => c.status === 'Aguardando Conformidade').length;
-        const inconformes = operationalClients.filter(c => c.status === 'Inconforme').length;
-
-        return {
-            total,
-            aprovados,
-            engenhariaSolicitada,
-            aguardandoReserva,
-            aguardandoConformidade,
-            inconformes,
-            waiting,
-            financiamentoTotal,
-            remuneracao,
-        };
+        return { total: filteredClients.length, financiamentoTotal, remuneracao };
     }, [filteredClients]);
 
     // Portal do dropdown de filtros calculado fora do JSX para evitar parsing estranho
@@ -1057,9 +1101,11 @@ const ClientsList = () => {
                             {[[ 'table', 'Lista', List ], [ 'kanban', 'Kanban', LayoutGrid ]].map(([value, label, icon]) => { const Icon = icon; return <button key={value} type="button" aria-pressed={viewMode === value} onClick={() => setViewMode(value)} className={`flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl border text-sm font-semibold ${viewMode === value ? 'border-primary bg-primary/10 text-primary' : 'border-gray-200 text-gray-600'}`}><Icon size={17} />{label}</button>; })}
                         </div>
                     </div>
-                    {activeTab === 'active' && <div className="flex flex-wrap gap-2" aria-label="Filtros rápidos">
-                        <button type="button" aria-pressed={stalledOnly} onClick={() => { setStalledOnly(current => !current); setWaitingOnly(false); }} className={`min-h-11 rounded-xl border px-3 text-sm font-semibold ${stalledOnly ? 'border-amber-300 bg-amber-50 text-amber-700' : 'border-gray-200 text-gray-600'}`}>Parados {STALLED_CLIENT_DAYS}+ dias</button>
-                        <button type="button" aria-pressed={waitingOnly} onClick={() => { setWaitingOnly(current => !current); setStalledOnly(false); }} className={`min-h-11 rounded-xl border px-3 text-sm font-semibold ${waitingOnly ? 'border-amber-300 bg-amber-50 text-amber-700' : 'border-gray-200 text-gray-600'}`}>Em espera</button>
+                    {quickFilterItems && <div className="flex flex-wrap gap-2" role="group" aria-label="Filtros rápidos">
+                        {quickFilterItems.map(item => {
+                            const pressed = quickFilter === item.key;
+                            return <button key={item.key} type="button" aria-pressed={pressed} onClick={() => setQuickFilter(pressed ? '' : item.key)} className={`min-h-11 rounded-xl border px-3 text-sm font-semibold ${pressed ? 'border-amber-300 bg-amber-50 text-amber-700' : 'border-gray-200 text-gray-600'}`}>{item.label} <span className="tabular-nums opacity-70">{item.count}</span></button>;
+                        })}
                     </div>}
                     {activeTab !== 'active' && uniqueMonthYears.length > 0 && <div>
                         <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-gray-600">Período</p>
@@ -1191,46 +1237,54 @@ const ClientsList = () => {
         return <LoadingAnimation fullScreen size="lg" message="Carregando clientes..." />;
     }
 
+    const tabList = (
+        <div className={`no-scrollbar flex overflow-x-auto rounded-xl bg-slate-100 p-1 ${mobile ? 'w-full' : ''}`} role="tablist" aria-label="Situação dos clientes">
+            {[
+                { id: 'active', label: 'Ativos' },
+                { id: 'signed', label: 'Assinados' },
+                { id: 'archived', label: 'Arquivados' },
+            ].map(tab => (
+                <button
+                    key={tab.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={activeTab === tab.id}
+                    onClick={() => {
+                        setActiveTab(tab.id);
+                        if (tab.id !== 'active') setQuickFilter('');
+                    }}
+                    className={`shrink-0 whitespace-nowrap rounded-lg py-2 text-sm font-semibold transition-all ${mobile ? 'flex-1 px-3' : 'px-5'} ${
+                        activeTab === tab.id
+                            ? 'bg-white text-primary shadow-[0_1px_3px_rgba(23,47,67,0.12)]'
+                            : 'text-gray-500 hover:text-gray-800'
+                    }`}
+                >
+                    {tab.label}
+                </button>
+            ))}
+        </div>
+    );
+
     return (
         <div id="active-clients-content" className="fade-in mx-auto min-h-full w-full max-w-[1600px] min-w-0 p-3 sm:px-7 sm:pb-7 sm:pt-3">
+            {/* No celular as abas rolam com a página; só a busca fica fixa no topo. */}
+            {mobile && <div className="app-card mb-2 rounded-2xl border bg-white p-1.5">{tabList}</div>}
             <section ref={setToolbarElement} className="app-card sticky top-0 z-40 mb-3 overflow-visible rounded-2xl border bg-white sm:mb-5">
-                <div className="flex items-center border-b border-[#E7ECEF] px-3 py-2 sm:px-4">
-                <div className="no-scrollbar flex overflow-x-auto rounded-xl bg-slate-100 p-1" role="tablist" aria-label="Situação dos clientes">
-                    {[
-                        { id: 'active', label: 'Ativos' },
-                        { id: 'signed', label: 'Assinados' },
-                        { id: 'archived', label: 'Arquivados' },
-                    ].map(tab => (
-                        <button
-                            key={tab.id}
-                            type="button"
-                            role="tab"
-                            aria-selected={activeTab === tab.id}
-                            onClick={() => {
-                                setActiveTab(tab.id);
-                                if (tab.id !== 'active') setWaitingOnly(false);
-                            }}
-                            className={`shrink-0 flex-1 whitespace-nowrap rounded-lg px-4 py-2 text-sm font-semibold transition-all sm:flex-none sm:px-5 ${
-                                activeTab === tab.id
-                                    ? 'bg-white text-primary shadow-[0_1px_3px_rgba(23,47,67,0.12)]'
-                                    : 'text-gray-500 hover:text-gray-800'
-                            }`}
-                        >
-                            {tab.label}
-                        </button>
-                    ))}
-                </div>
-                <span className="ml-auto hidden text-xs font-semibold text-gray-400 sm:block">{clientCountLabel(filteredClients.length)}</span>
-                </div>
+                {!mobile && (
+                    <div className="flex items-center border-b border-[#E7ECEF] px-4 py-2">
+                        {tabList}
+                        <span className="ml-auto text-xs font-semibold text-gray-400">{clientCountLabel(filteredClients.length)}</span>
+                    </div>
+                )}
 
-            <div className="p-3 sm:p-4" aria-label="Ferramentas de clientes">
-                <div className="flex flex-col gap-3 xl:flex-row xl:items-center">
+            <div className={mobile ? 'p-2.5' : 'p-4'} aria-label="Ferramentas de clientes">
+                <div className={mobile ? 'flex items-center gap-2' : 'flex items-center gap-3'}>
                     <div className="flex min-w-0 flex-1 flex-col gap-2 sm:flex-row">
                         <div className="min-w-0 flex-1">
                             <SearchInput
                                 id="search-client"
                                 label="Pesquisar clientes"
-                                placeholder={mobile ? 'Nome, CPF, imóvel, corretor' : 'Buscar por nome, CPF, imóvel ou corretor'}
+                                placeholder={mobile ? 'Nome, CPF, imóvel…' : 'Buscar por nome, CPF, imóvel ou corretor'}
                                 value={searchTerm}
                                 onChange={setSearchTerm}
                                 onClear={() => { setSearchTerm(''); setAppliedSearchTerm(''); }}
@@ -1249,32 +1303,7 @@ const ClientsList = () => {
                         )}
                     </div>
 
-                    <div className="flex flex-wrap items-center justify-between gap-2 lg:justify-start xl:justify-end">
-                        {!mobile && activeTab === 'active' && (
-                            <button
-                                type="button"
-                                aria-pressed={stalledOnly}
-                                onClick={() => { setStalledOnly(current => !current); setWaitingOnly(false); }}
-                                title={`Clientes ativos há ${STALLED_CLIENT_DAYS} ou mais dias no mesmo status, fora de espera`}
-                                className={`flex items-center gap-2 rounded-lg border px-3 py-2.5 text-sm font-semibold transition-colors ${stalledOnly ? 'border-amber-300 bg-amber-50 text-amber-700' : 'border-gray-200 bg-white text-gray-600 hover:bg-gray-50'}`}
-                            >
-                                <AlertTriangle size={16} />
-                                Parados {STALLED_CLIENT_DAYS}+ dias
-                            </button>
-                        )}
-                        {!mobile && activeTab === 'active' && (
-                            <button
-                                type="button"
-                                aria-pressed={waitingOnly}
-                                onClick={() => { setWaitingOnly(current => !current); setStalledOnly(false); }}
-                                className={`flex items-center gap-2 rounded-lg border px-3 py-2.5 text-sm font-semibold transition-colors ${waitingOnly ? 'border-amber-300 bg-amber-50 text-amber-700' : 'border-gray-200 bg-white text-gray-600 hover:bg-gray-50'}`}
-                                title="Mostrar clientes em espera"
-                            >
-                                <PauseCircle size={16} />
-                                <span>Espera</span>
-                                {financialStats.waiting > 0 && <span className="rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] leading-none text-amber-800">{financialStats.waiting}</span>}
-                            </button>
-                        )}
+                    <div className={mobile ? 'flex shrink-0 items-center gap-2' : 'flex flex-wrap items-center justify-end gap-2'}>
                         {!mobile && <div className="flex items-center rounded-lg border border-gray-200 bg-gray-50 p-1" aria-label="Modo de visualização">
                             <button
                                 type="button"
@@ -1302,12 +1331,13 @@ const ClientsList = () => {
                                 aria-expanded={isFilterDropdownOpen}
                                 aria-label={activeFiltersCount ? `Filtros (${activeFiltersCount} ativos)` : 'Filtros'}
                                 onClick={() => setIsFilterDropdownOpen(!isFilterDropdownOpen)}
-                                className={`flex items-center gap-2 rounded-lg border px-3 py-2.5 text-sm font-semibold transition-colors ${activeFiltersCount > 0 ? 'border-primary/40 bg-primary/5 text-primary' : 'border-gray-200 bg-white text-gray-700 hover:bg-gray-50'}`}
+                                title={mobile ? 'Filtros' : undefined}
+                                className={`relative flex items-center gap-2 rounded-lg border text-sm font-semibold transition-colors ${mobile ? 'h-11 w-11 justify-center' : 'px-3 py-2.5'} ${activeFiltersCount > 0 ? 'border-primary/40 bg-primary/5 text-primary' : 'border-gray-200 bg-white text-gray-700 hover:bg-gray-50'}`}
                             >
-                                <Filter size={16} />
-                                <span>Filtros</span>
-                                {activeFiltersCount > 0 && <span className="rounded-full bg-primary px-1.5 py-0.5 text-[10px] leading-none text-white">{activeFiltersCount}</span>}
-                                <ChevronDown size={14} className={`transition-transform ${isFilterDropdownOpen ? 'rotate-180' : ''}`} />
+                                <Filter size={mobile ? 18 : 16} aria-hidden="true" />
+                                {!mobile && <span>Filtros</span>}
+                                {activeFiltersCount > 0 && <span className={`rounded-full bg-primary px-1.5 py-0.5 text-[10px] leading-none text-white ${mobile ? 'absolute -right-1.5 -top-1.5 ring-2 ring-white' : ''}`}>{activeFiltersCount}</span>}
+                                {!mobile && <ChevronDown size={14} className={`transition-transform ${isFilterDropdownOpen ? 'rotate-180' : ''}`} />}
                             </button>
                             {filterDropdownPortal}
                         </div>
@@ -1315,30 +1345,15 @@ const ClientsList = () => {
                         <button
                             type="button"
                             onClick={() => handleOpenModal()}
-                            className="flex min-h-11 flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-primary lg:ml-auto px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-primary/90 focus:outline-none focus:ring-2 focus:ring-primary/30 sm:flex-none"
+                            aria-label={mobile ? 'Novo cliente' : undefined}
+                            title={mobile ? 'Novo cliente' : undefined}
+                            className={`flex min-h-11 items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-primary text-sm font-semibold text-white shadow-sm transition-colors hover:bg-primary/90 focus:outline-none focus:ring-2 focus:ring-primary/30 ${mobile ? 'w-11' : 'px-4 py-2.5'}`}
                         >
-                            <PlusCircle size={18} />
-                            <span>Novo cliente</span>
+                            <PlusCircle size={mobile ? 20 : 18} aria-hidden="true" />
+                            {!mobile && <span>Novo cliente</span>}
                         </button>
                     </div>
                 </div>
-
-                {isAdmin && (
-                    <div className="mt-3 flex flex-col gap-3 border-t border-gray-100 pt-3 sm:flex-row sm:items-center sm:justify-between" aria-label="Resumo de comissões estimadas">
-                        <div className="min-w-0">
-                            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-gray-500"><LockKeyhole size={13} aria-hidden="true" />Comissões líquidas estimadas a receber</span>
-                                {/* Sem nenhum valor conhecido, "R$ 0,00" pareceria "nada a receber". */}
-                                {Number(commissionSummary.total) === 0 && (commissionSummary.missingCount > 0 || commissionSummary.reviewCount > 0)
-                                    ? <span className="text-lg font-bold text-gray-500">{commissionSummary.missingCount > 0 ? 'A informar' : 'A revisar'}</span>
-                                    : <span className="min-w-0 max-w-full text-lg font-bold tabular-nums text-primary [overflow-wrap:anywhere]">{formatClientCommission(commissionSummary.total)}</span>}
-                            </div>
-                            <p className="mt-0.5 text-xs text-gray-500">{commissionSummary.count} {commissionSummary.count === 1 ? 'venda' : 'vendas'} na seleção{commissionSummary.missingCount > 0 && ` · ${commissionSummary.missingCount} ${commissionSummary.missingCount === 1 ? 'comissão a informar' : 'comissões a informar'}`}</p>
-                            {commissionSummary.reviewCount > 0 && <p className="mt-1 text-xs font-semibold text-amber-700">Total parcial · {commissionSummary.reviewCount} {commissionSummary.reviewCount === 1 ? 'comissão precisa' : 'comissões precisam'} de revisão</p>}
-                        </div>
-                        <Button variant="secondary" disabled={!commissionSummary.count || isLoading} onClick={openCommissionReport} className="w-full sm:w-auto"><ClipboardList size={16} aria-hidden="true" />Relatório de comissões</Button>
-                    </div>
-                )}
 
                 {activeFilterChips.length > 0 && (
                     <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-gray-100 pt-3">
@@ -1366,6 +1381,22 @@ const ClientsList = () => {
                 )}
             </div>
             </section>
+
+            {/* Resumo único da seleção, na lista e no Kanban */}
+            {(viewMode === 'table' || activeTab === 'active') && (
+                <ClientSummaryStrip
+                    mobile={mobile}
+                    total={financialStats.total}
+                    financing={isAssistant ? null : financialStats.financiamentoTotal}
+                    remuneration={isAssistant ? null : financialStats.remuneracao}
+                    remunerationLabel={activeTab === 'active' ? 'Remuneração est.' : 'Remuneração'}
+                    commission={isAdmin ? commissionSummary : null}
+                    onOpenCommissionReport={openCommissionReport}
+                    quickFilters={quickFilterItems}
+                    activeQuickFilter={activeQuickFilter?.key || ''}
+                    onQuickFilterChange={setQuickFilter}
+                />
+            )}
 
             {/* Visualização Kanban - Apenas para aba "active" */}
             {viewMode === 'kanban' && activeTab === 'active' && (
@@ -1395,109 +1426,6 @@ const ClientsList = () => {
                 </div>
             )}
 
-            {viewMode === 'table' && (
-                <section className="app-card mb-3 overflow-hidden rounded-2xl border bg-white sm:mb-5" aria-label="Resumo dos clientes">
-                    {mobile ? <button type="button" className="flex min-h-12 w-full items-center justify-between gap-3 px-4 py-3 text-left" aria-expanded={showMobileStats} aria-controls="client-summary-content" onClick={() => setShowMobileStats(value => !value)}>
-                        <span className="text-sm font-semibold text-gray-900">Resumo <span className="ml-1 font-normal text-gray-500">· {financialStats.total} {financialStats.total === 1 ? 'cliente' : 'clientes'}</span></span>
-                        <ChevronDown size={17} className={`text-primary transition-transform ${showMobileStats ? 'rotate-180' : ''}`} />
-                    </button> : null}
-
-                    {(!mobile || showMobileStats) && <div id="client-summary-content">
-                    <div className="flex flex-wrap items-center gap-x-6 gap-y-3 px-4 py-3 xl:flex-nowrap">
-                        {!mobile && <h2 className="order-1 shrink-0 text-sm font-semibold text-gray-900">Resumo da seleção</h2>}
-                        {!mobile && activeTab === 'active' && (
-                            <button
-                                type="button"
-                                onClick={() => setShowAllStats(current => !current)}
-                                className="order-2 ml-auto flex min-h-9 shrink-0 items-center gap-1 rounded-lg text-xs font-semibold text-primary outline-none hover:text-primary/80 focus-visible:ring-2 focus-visible:ring-primary/30 xl:order-3"
-                                aria-expanded={showAllStats}
-                                aria-controls="client-summary-details"
-                            >
-                                {showAllStats ? 'Ocultar detalhes' : 'Ver detalhes'}
-                                <ChevronDown size={14} className={`transition-transform ${showAllStats ? 'rotate-180' : ''}`} />
-                            </button>
-                        )}
-                    <dl className={`order-3 grid w-full grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-x-5 gap-y-3 ${activeTab === 'active' || !isAssistant ? 'sm:grid-cols-3' : 'sm:grid-cols-2'} xl:order-2 xl:min-w-0 xl:flex-1`}>
-                        <div className="min-w-0 border-slate-200 xl:border-l xl:pl-5">
-                            <dt className="flex items-center gap-1.5 text-gray-500">
-                                <User size={14} className="shrink-0" aria-hidden="true" />
-                                <span className="text-xs font-semibold uppercase tracking-wide">Clientes</span>
-                            </dt>
-                            <dd className="mt-1 text-lg font-bold tabular-nums leading-6 text-gray-900">{financialStats.total}</dd>
-                        </div>
-
-                        {!isAssistant ? (
-                            <div className="min-w-0 border-slate-200 xl:border-l xl:pl-5">
-                                <dt className="flex items-center gap-1.5 text-blue-700">
-                                    <Building size={14} className="shrink-0" aria-hidden="true" />
-                                    <span className="text-xs font-semibold uppercase tracking-wide">Financiamento</span>
-                                </dt>
-                                <dd className="mt-1 truncate text-base font-bold tabular-nums leading-6 text-blue-950 xl:text-lg" title={new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(financialStats.financiamentoTotal)}>
-                                    {new Intl.NumberFormat('pt-BR', mobile ? { style: 'currency', currency: 'BRL', notation: 'compact', maximumFractionDigits: 2 } : { style: 'currency', currency: 'BRL' }).format(financialStats.financiamentoTotal)}
-                                </dd>
-                            </div>
-                        ) : (
-                            <div className="min-w-0 border-slate-200 xl:border-l xl:pl-5">
-                                <dt className="flex items-center gap-1.5 text-emerald-700">
-                                    <CheckCircle2 size={14} className="shrink-0" aria-hidden="true" />
-                                    <span className="text-xs font-semibold uppercase tracking-wide">Aprovados</span>
-                                </dt>
-                                <dd className="mt-1 text-lg font-bold tabular-nums leading-6 text-emerald-950">{financialStats.aprovados}</dd>
-                            </div>
-                        )}
-
-                        {activeTab === 'active' ? (
-                            <div className="col-span-2 min-w-0 border-t border-slate-200 pt-3 sm:col-span-1 sm:border-t-0 sm:pt-0 xl:border-l xl:pl-5">
-                                <dt className="flex items-center gap-1.5 text-amber-700">
-                                    <AlertTriangle size={14} className="shrink-0" aria-hidden="true" />
-                                    <span className="text-xs font-semibold uppercase tracking-wide">Aguardando ação</span>
-                                </dt>
-                                <dd className="mt-1 text-lg font-bold tabular-nums leading-6 text-amber-950">{financialStats.inconformes + financialStats.aguardandoReserva}</dd>
-                            </div>
-                        ) : !isAssistant ? (
-                            <div className="col-span-2 min-w-0 border-t border-slate-200 pt-3 sm:col-span-1 sm:border-t-0 sm:pt-0 xl:border-l xl:pl-5">
-                                <dt className="flex items-center gap-1.5 text-purple-700">
-                                    <CheckCircle2 size={14} className="shrink-0" aria-hidden="true" />
-                                    <span className="text-xs font-semibold uppercase tracking-wide">Remuneração</span>
-                                </dt>
-                                <dd className="mt-1 truncate text-base font-bold tabular-nums leading-6 text-purple-950 xl:text-lg" title={new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(financialStats.remuneracao)}>
-                                    {new Intl.NumberFormat('pt-BR', mobile ? { style: 'currency', currency: 'BRL', notation: 'compact', maximumFractionDigits: 2 } : { style: 'currency', currency: 'BRL' }).format(financialStats.remuneracao)}
-                                </dd>
-                            </div>
-                        ) : null}
-                    </dl>
-                    </div>
-
-                    {mobile && activeTab === 'active' && <button type="button" className="flex min-h-11 w-full items-center justify-center gap-2 border-t border-gray-100 text-xs font-semibold text-primary" aria-expanded={showAllStats} aria-controls="client-summary-details" onClick={() => setShowAllStats(value => !value)}>{showAllStats ? 'Ocultar indicadores' : 'Ver mais indicadores'}<ChevronDown size={14} className={showAllStats ? 'rotate-180' : ''} /></button>}
-                    {activeTab === 'active' && showAllStats && (
-                        <div id="client-summary-details" className="grid grid-cols-2 gap-3 border-t border-[#E7ECEF] bg-slate-50/60 p-4 lg:grid-cols-5">
-                            <p className="col-span-2 text-xs leading-5 text-gray-500 lg:col-span-5">Os valores acompanham a busca e os filtros aplicados. Aguardando ação reúne clientes inconformes ou aguardando reserva.</p>
-                            {[
-                                { label: 'Aprovados', value: financialStats.aprovados, color: 'text-emerald-700' },
-                                { label: 'Engenharia solicitada', value: financialStats.engenhariaSolicitada, color: 'text-orange-700' },
-                                { label: 'Aguardando reserva', value: financialStats.aguardandoReserva, color: 'text-blue-700' },
-                                { label: 'Inconformes', value: financialStats.inconformes, color: 'text-red-700' },
-                                { label: 'Em espera', value: financialStats.waiting, color: 'text-amber-700' },
-                            ].map(item => (
-                                <div key={item.label} className="rounded-lg border border-gray-100 px-3 py-2.5">
-                                    <p className="text-xs text-gray-500">{item.label}</p>
-                                    <p className={`mt-1 text-xl font-bold ${item.color}`}>{item.value}</p>
-                                </div>
-                            ))}
-                            {!isAssistant && (
-                                <div className="col-span-2 rounded-lg border border-purple-100 bg-purple-50/40 px-3 py-2.5 lg:col-span-5">
-                                    <p className="text-xs text-purple-700">Remuneração estimada</p>
-                                    <p className="mt-1 text-lg font-bold text-purple-950">
-                                        {new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(financialStats.remuneracao)}
-                                    </p>
-                                </div>
-                            )}
-                        </div>
-                    )}
-                    </div>}
-                </section>
-            )}
-
             {/* Visualização Desktop - Tabela */}
             {viewMode === 'table' && (
                 <div className="app-card hidden overflow-clip rounded-2xl border bg-white lg:block">
@@ -1511,28 +1439,22 @@ const ClientsList = () => {
                                     <SortableHeader label="Status" column="status" sortDescriptor={sortDescriptor} onSort={handleSort} />
                                     {activeTab !== 'active' && <SortableHeader label="Concluído em" column="dataAssinaturaContrato" sortDescriptor={sortDescriptor} onSort={handleSort} />}
                                     {!isAssistant && <SortableHeader label="Financeiro" column="valorFinanciado" sortDescriptor={sortDescriptor} onSort={handleSort} align="right" />}
-                                    <th className={`px-3 py-3 text-right text-[11px] font-semibold uppercase tracking-wider text-gray-500 ${stickyActionsClass}`}>Ações</th>
+                                    <th className={`px-2.5 py-3 text-right text-[11px] font-semibold uppercase tracking-wider text-gray-500 ${stickyActionsClass}`}>Ações</th>
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-gray-100">
                                 {filteredClients.length > 0 ? filteredClients.map(client => {
-                                    const initials = getInitials(client.nome);
                                     const commission = isAdmin && client.venda ? getClientCommissionBreakdown(client) : null;
-                                    const palette = pickAvatarPalette(client.nome);
                                     const [imovelName, imovelMeta] = client.imovel ? client.imovel.split(' - ', 2) : [client.imovel || '', ''];
-                                    const needsAttention = ['Inconforme', 'Aguardando Reserva'].includes(client.status);
+                                    const attention = needsAttention(client);
                                     return (
-                                        <tr key={client.id} className={`group transition-all ${client.emEspera ? 'bg-slate-50/90 opacity-70 hover:opacity-90' : 'bg-white hover:bg-gray-50/80'}`}>
-                                            <td className={`border-l-2 px-3 py-3 ${needsAttention ? 'border-l-amber-400' : 'border-l-transparent'}`}>
-                                                <div className="flex min-w-[180px] items-center gap-3">
-                                                    {activeTab === 'active' ? (
-                                                        <ClientAgeAvatar createdAt={client.createdAt} />
-                                                    ) : (
-                                                        <div className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-semibold ${palette}`}>{initials}</div>
-                                                    )}
+                                        <tr key={client.id} onClick={event => openDetailsFromRow(event, client.id)} className={`group cursor-pointer transition-all ${client.emEspera ? 'bg-slate-50/90 opacity-70 hover:opacity-90' : 'bg-white hover:bg-gray-50/80'}`}>
+                                            <td className={`border-l-2 px-2.5 py-2.5 ${attention ? 'border-l-amber-400' : 'border-l-transparent'}`}>
+                                                <div className="flex min-w-[170px] max-w-[220px] items-center gap-3">
+                                                    <ClientAvatar name={client.nome} createdAt={client.createdAt} />
                                                     <div className="min-w-0">
                                                         <div className="flex items-center gap-2">
-                                                            <button type="button" onClick={() => setDetailsClientId(client.id)} className="truncate text-left text-sm font-semibold text-gray-900 hover:text-primary" title="Ver detalhes do cliente">{client.nome}</button>
+                                                            <button type="button" onClick={() => setDetailsClientId(client.id)} className="truncate text-left text-sm font-semibold text-gray-900 hover:text-primary" title={client.nome}>{client.nome}</button>
                                                             <NewBadge creationDate={client.createdAt} />
                                                             {client.emEspera && <StatusBadge status="Em espera" size="xs" />}
                                                         </div>
@@ -1540,48 +1462,51 @@ const ClientsList = () => {
                                                     </div>
                                                 </div>
                                             </td>
-                                            <td className="px-3 py-3">
-                                                <div className="max-w-[200px]">
+                                            <td className="px-2.5 py-2.5">
+                                                <div className="max-w-[170px]">
                                                     <p className="truncate text-sm font-medium text-gray-800">{imovelName || 'Imóvel não informado'}</p>
                                                     <p className="truncate text-xs text-gray-500">{[imovelMeta, client.cidade, client.matricula && `Matrícula ${client.matricula}`].filter(Boolean).join(' · ') || 'Sem detalhes'}</p>
                                                 </div>
                                             </td>
-                                            <td className="px-3 py-3">
-                                                <div className="max-w-[170px]">
+                                            <td className="px-2.5 py-2.5">
+                                                <div className="max-w-[150px]">
                                                     <p className="truncate text-sm font-medium text-gray-800">{client.corretor || client.responsavel || 'Não definido'}</p>
                                                     <p className="truncate text-xs text-gray-500">{[client.responsavel && client.responsavel !== client.corretor ? `Responsável: ${client.responsavel}` : null, client.agencia].filter(Boolean).join(' · ') || 'Sem agência'}</p>
                                                 </div>
                                             </td>
-                                            <td className="px-3 py-3">
+                                            <td className="px-2.5 py-2.5">
                                                 {activeTab === 'active' ? (
                                                     <div>
-                                                        <StatusSelect currentStatus={client.status} clientId={client.id} onChange={(newStatus) => handleQuickStatusUpdate(client.id, newStatus)} disabled={client.emEspera || !!updatingStatusMap[client.id]} loading={!!updatingStatusMap[client.id]} />
+                                                        <StatusSelect currentStatus={client.status} clientName={client.nome} onChange={(newStatus) => handleQuickStatusUpdate(client.id, newStatus)} disabled={client.emEspera || !!updatingStatusMap[client.id]} loading={!!updatingStatusMap[client.id]} />
                                                         <ClientStatusAge client={client} />
                                                         {client.emEspera && <p className={`mt-1 text-[11px] font-medium ${client.dataRetomada && new Date(client.dataRetomada).toISOString().slice(0, 10) <= new Date().toISOString().slice(0, 10) ? 'text-amber-700' : 'text-gray-500'}`}>{getWaitResumeLabel(client.dataRetomada)}</p>}
                                                     </div>
                                                 ) : <StatusBadge status={client.status} />}
                                             </td>
                                             {activeTab !== 'active' && (
-                                                <td className="px-3 py-3">
+                                                <td className="px-2.5 py-2.5">
                                                     {client.dataAssinaturaContrato ? (
                                                         <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-sm text-gray-600"><Calendar size={14} />{formatDate(client.dataAssinaturaContrato)}</span>
                                                     ) : <span className="text-xs text-gray-400">Não informada</span>}
                                                 </td>
                                             )}
                                             {!isAssistant && (
-                                                <td className="px-3 py-3 text-right">
+                                                <td className="px-2.5 py-2.5 text-right">
                                                     <p className="whitespace-nowrap text-sm font-semibold text-gray-900">{client.valorFinanciado ? new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(Number(client.valorFinanciado)) : '—'}</p>
-                                                    <p className="text-xs text-gray-500">{[client.modalidade, client.venda ? 'Venda' : null].filter(Boolean).join(' · ') || 'Sem modalidade'}</p>
-                                                    {commission && <p className={`mt-1 text-xs font-semibold ${commission.requiresReview ? 'text-amber-700' : 'text-primary'}`}>Comissão líquida estimada · {commission.requiresReview ? 'Revisar valores' : formatClientCommission(commission.net)}</p>}
+                                                    <p className="mt-0.5 flex items-center justify-end gap-1.5 whitespace-nowrap text-xs text-gray-500">
+                                                        {commission
+                                                            ? <>{client.modalidade && <span>{client.modalidade}</span>}<CommissionTag commission={commission} /></>
+                                                            : <span>{[client.modalidade, client.venda ? 'Venda' : null].filter(Boolean).join(' · ') || 'Sem modalidade'}</span>}
+                                                    </p>
                                                     {(activeTab === 'signed' || activeTab === 'archived') && (
                                                         <div className="mt-1.5 flex justify-end gap-1.5">
-                                                            <button type="button" onClick={() => handleToggleRemuneracaoPaga(client.id, client.remuneracaoPaga)} className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${client.remuneracaoPaga ? 'bg-emerald-100 text-emerald-700' : 'bg-gray-100 text-gray-500'}`} title="Alternar remuneração paga">Rem. {client.remuneracaoPaga ? 'paga' : 'pendente'}</button>
-                                                            <button type="button" onClick={() => handleToggleComissaoPaga(client.id, client.comissaoPaga)} disabled={!client.venda} className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${!client.venda ? 'cursor-not-allowed bg-gray-50 text-gray-300' : client.comissaoPaga ? 'bg-emerald-100 text-emerald-700' : 'bg-gray-100 text-gray-500'}`} title="Alternar comissão paga">Com. {client.comissaoPaga ? 'paga' : 'pendente'}</button>
+                                                            <PaymentToggle client={client} field="remuneracaoPaga" onToggle={setPaymentStatus} />
+                                                            <PaymentToggle client={client} field="comissaoPaga" onToggle={setPaymentStatus} />
                                                         </div>
                                                     )}
                                                 </td>
                                             )}
-                                            <td className={`px-3 py-3 ${stickyActionsClass}`}>
+                                            <td className={`px-2.5 py-2.5 ${stickyActionsClass}`}>
                                                 <div className="flex items-center justify-end gap-0.5">
                                                     <button type="button" onClick={() => handleOpenModal(client)} className="rounded-lg p-1.5 text-primary transition-colors hover:bg-primary/10" title="Editar cliente"><FilePenLine size={17} /></button>
                                                     {activeTab === 'active' && !client.emEspera && client.status === 'Assinando Contrato' && (
@@ -1609,250 +1534,93 @@ const ClientsList = () => {
                 </div>
             )}
 
-                {/* Visualização Mobile - Cards estilo app */}
+                {/* Celular: cards compactos; tocar no card abre o painel com todos os detalhes */}
                 {viewMode === 'table' && (
-                <div className="lg:hidden px-3 pb-3 space-y-2.5 animate-fade-in">
+                <div className="space-y-2.5 pb-3 animate-fade-in lg:hidden">
                     {filteredClients.length > 0 ? (
                         filteredClients.map(client => {
-                            const initials = getInitials(client.nome);
                             const commission = isAdmin && client.venda ? getClientCommissionBreakdown(client) : null;
-                            const palette = pickAvatarPalette(client.nome);
                             const [imovelName, imovelMeta] = client.imovel ? client.imovel.split(' - ', 2) : [client.imovel || '', ''];
-                            const isExpanded = !!expandedMobileCards[client.id];
-                            const needsAttention = ['Inconforme', 'Aguardando Reserva'].includes(client.status);
-                            
+                            const canComplete = activeTab === 'active' && !client.emEspera && client.status === 'Assinando Contrato';
+
                             return (
-                                <article key={client.id} className={`app-card relative overflow-hidden rounded-2xl border transition-opacity ${client.emEspera ? 'bg-slate-50 opacity-70' : 'bg-white'}`}>
-                                    {needsAttention && <span className="absolute inset-y-3 left-0 z-10 w-1 rounded-r-full bg-amber-400" />}
-                                    {/* Header do Card */}
-                                    <div className="p-3 border-b border-gray-100">
-                                        <div className="flex items-start justify-between gap-3">
-                                            <div className="flex items-center gap-3 flex-1 min-w-0">
-                                                {activeTab === 'active' ? (
-                                                    <ClientAgeAvatar createdAt={client.createdAt} large />
-                                                ) : (
-                                                    <div className={`w-11 h-11 rounded-full flex items-center justify-center ${palette} font-semibold text-sm shrink-0 shadow-sm`}>
-                                                        {initials}
-                                                    </div>
-                                                )}
-                                                <div className="min-w-0 flex-1">
-                                                    <div className="flex items-center gap-1.5 flex-wrap">
-                                                        <button type="button" onClick={() => setDetailsClientId(client.id)} className="block max-w-full truncate text-left text-sm font-semibold text-gray-900 hover:text-primary">{client.nome}</button>
-                                                        <NewBadge creationDate={client.createdAt} />
-                                                        {client.emEspera && <StatusBadge status="Em espera" size="xs" />}
-                                                    </div>
-                                                    <p className="text-xs text-gray-500 truncate mt-0.5">{formatCPF(client.cpf)}</p>
-                                                    
-                                                    {/* Badges de Contexto */}
-                                                    {(client.venda || client.modalidade) && (
-                                                        <div className="flex items-center gap-1.5 flex-wrap mt-1.5">
-                                                            {client.venda && (
-                                                                <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-semibold bg-green-100 text-green-700 border border-green-200">
-                                                                    Venda
-                                                                </span>
-                                                            )}
-                                                            {client.modalidade && (
-                                                                <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-semibold bg-gray-100 text-gray-700 border border-gray-200">
-                                                                    {client.modalidade}
-                                                                </span>
-                                                            )}
-                                                        </div>
-                                                    )}
-                                                </div>
+                                <article key={client.id} onClick={event => openDetailsFromRow(event, client.id)} className={`app-card relative cursor-pointer overflow-hidden rounded-2xl border transition-opacity ${client.emEspera ? 'bg-slate-50 opacity-70' : 'bg-white'}`}>
+                                    {needsAttention(client) && <span aria-hidden="true" className="absolute inset-y-3 left-0 z-10 w-1 rounded-r-full bg-amber-400" />}
+
+                                    {/* Cliente e ações */}
+                                    <div className="flex items-start gap-3 pb-2 pl-3 pr-1.5 pt-2.5">
+                                        <ClientAvatar name={client.nome} createdAt={client.createdAt} />
+                                        <div className="min-w-0 flex-1 pt-0.5">
+                                            <div className="flex min-w-0 items-center gap-1.5">
+                                                <button type="button" data-inline-link onClick={() => setDetailsClientId(client.id)} className="min-w-0 truncate text-left text-[15px] font-semibold leading-5 text-gray-900 hover:text-primary">{client.nome}</button>
+                                                <NewBadge creationDate={client.createdAt} />
+                                                {client.emEspera && <StatusBadge status="Em espera" size="xs" />}
                                             </div>
+                                            <p className="mt-0.5 truncate text-xs text-gray-500">{[formatCPF(client.cpf) || 'CPF não informado', client.modalidade, client.venda ? 'Venda' : null].filter(Boolean).join(' · ')}</p>
                                         </div>
-                                        {!isAssistant && <div className="mt-2">
-                                            {client.valorFinanciado ? (
-                                                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-gradient-to-r from-green-50 to-emerald-50 border border-green-200 text-green-700 text-xs font-semibold">
-                                                    {new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(Number(client.valorFinanciado))}
-                                                </span>
-                                            ) : (
-                                                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-gray-50 border border-gray-200 text-gray-500 text-xs">
-                                                    Sem valor financiado
-                                                </span>
-                                            )}
-                                        </div>}
-                                        {commission && <p className={`mt-1 text-xs font-semibold ${commission.requiresReview ? 'text-amber-700' : 'text-primary'}`}>Comissão líquida estimada · {commission.requiresReview ? 'Revisar valores' : formatClientCommission(commission.net)}</p>}
-                                    </div>
-
-                                    {/* Corpo do Card */}
-                                    <div className="flex flex-col gap-2.5 p-3">
-                                        {activeTab === 'active' ? (
-                                            <div className="border-b border-gray-100 pb-2">
-                                                <p className="text-xs text-gray-500 mb-2">Status atual</p>
-                                                <StatusSelect
-                                                    currentStatus={client.status}
-                                                    clientId={client.id}
-                                                    onChange={(newStatus) => handleQuickStatusUpdate(client.id, newStatus)}
-                                                    disabled={client.emEspera || !!updatingStatusMap[client.id]}
-                                                    loading={!!updatingStatusMap[client.id]}
-                                                />
-                                                <ClientStatusAge client={client} />
-                                                {client.emEspera && <p className="mt-2 text-xs font-medium text-amber-700">{getWaitResumeLabel(client.dataRetomada)}</p>}
-                                            </div>
-                                        ) : (
-                                            <div className="border-t border-gray-100 pt-2">
-                                                <StatusBadge status={client.status} />
-                                            </div>
-                                        )}
-
-                                        {/* Imóvel */}
-                                        <div className="flex items-start gap-2.5">
-                                            <div className="w-8 h-8 rounded-lg bg-blue-50 flex items-center justify-center shrink-0">
-                                                <Home size={16} className="text-blue-600" />
-                                            </div>
-                                            <div className="min-w-0 flex-1">
-                                                <p className="text-xs text-gray-500 mb-0.5">Imóvel</p>
-                                                <p className="text-sm font-medium text-gray-900 truncate">{imovelName}</p>
-                                                {imovelMeta && <p className="text-xs text-gray-500 mt-0.5">{imovelMeta}</p>}
-                                            </div>
-                                        </div>
-
-                                        {/* Responsável */}
-                                        <div className="flex items-center gap-2.5">
-                                            <div className="w-8 h-8 rounded-lg bg-purple-50 flex items-center justify-center shrink-0">
-                                                <User size={16} className="text-purple-600" />
-                                            </div>
-                                            <div className="min-w-0 flex-1">
-                                                <p className="text-xs text-gray-500 mb-0.5">Responsável</p>
-                                                <p className="text-sm font-medium text-gray-700 truncate">{client.responsavel || client.corretor}</p>
-                                            </div>
-                                        </div>
-
-                                        {/* Detalhes de atendimento */}
-                                        {isExpanded && (client.agencia || client.cidade || client.matricula) && (
-                                            <div className="flex items-center gap-2.5">
-                                                <div className="w-8 h-8 rounded-lg bg-orange-50 flex items-center justify-center shrink-0">
-                                                    <Building size={16} className="text-orange-600" />
-                                                </div>
-                                                <div className="min-w-0 flex-1">
-                                                    <p className="text-xs text-gray-500 mb-0.5">Local e cadastro</p>
-                                                    <p className="text-sm font-medium text-gray-700 truncate">{[client.agencia, client.cidade].filter(Boolean).join(' · ')}</p>
-                                                    {client.matricula && <p className="mt-0.5 text-xs text-gray-500">Matrícula {client.matricula}</p>}
-                                                </div>
-                                            </div>
-                                        )}
-
-                                        {/* Data de conclusão, somente leitura */}
-                                        {isExpanded && activeTab !== 'active' && (
-                                            <div className="flex items-center gap-2.5">
-                                                <div className="w-8 h-8 rounded-lg bg-green-50 flex items-center justify-center shrink-0">
-                                                    <Calendar size={16} className="text-green-600" />
-                                                </div>
-                                                <div className="flex-1">
-                                                    <p className="text-xs text-gray-500 mb-1">Concluído em</p>
-                                                    <span className={`text-sm font-medium ${client.dataAssinaturaContrato ? 'text-gray-700' : 'text-gray-400'}`}>
-                                                        {client.dataAssinaturaContrato ? formatDate(client.dataAssinaturaContrato) : 'Data não informada'}
-                                                    </span>
-                                                </div>
-                                            </div>
-                                        )}
-
-                                        {/* Toggles de Remuneração e Comissão - apenas nas abas signed e archived */}
-                                        {isExpanded && !isAssistant && (activeTab === 'signed' || activeTab === 'archived') && (
-                                            <div className="pt-2 border-t border-gray-100 space-y-2">
-                                                {/* Remuneração Paga */}
-                                                <div className="flex items-center justify-between p-2.5 bg-gray-50 rounded-lg">
-                                                    <div className="flex items-center gap-2">
-                                                        <div className="w-2 h-2 rounded-full bg-green-500"></div>
-                                                        <span className="text-xs font-medium text-gray-700">Remuneração Paga</span>
-                                                    </div>
-                                                    <button
-                                                        onClick={() => handleToggleRemuneracaoPaga(client.id, client.remuneracaoPaga)}
-                                                        className={`relative inline-flex items-center h-6 w-11 rounded-full transition-colors duration-200 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-primary active:scale-95 ${
-                                                            client.remuneracaoPaga ? 'bg-green-500' : 'bg-gray-300'
-                                                        }`}
-                                                        title={client.remuneracaoPaga ? 'Remuneração Paga' : 'Remuneração Pendente'}
-                                                    >
-                                                        <span
-                                                            className={`inline-block w-4 h-4 transform bg-white rounded-full transition-transform duration-200 shadow-sm ${
-                                                                client.remuneracaoPaga ? 'translate-x-6' : 'translate-x-1'
-                                                            }`}
-                                                        />
-                                                    </button>
-                                                </div>
-
-                                                {/* Comissão Paga */}
-                                                <div className="flex items-center justify-between p-2.5 bg-gray-50 rounded-lg">
-                                                    <div className="flex items-center gap-2">
-                                                        <div className="w-2 h-2 rounded-full bg-blue-500"></div>
-                                                        <span className="text-xs font-medium text-gray-700">Comissão Paga</span>
-                                                        {!client.venda && <span className="text-[10px] text-gray-400">(Só venda)</span>}
-                                                    </div>
-                                                    <button
-                                                        onClick={() => handleToggleComissaoPaga(client.id, client.comissaoPaga)}
-                                                        disabled={!client.venda}
-                                                        className={`relative inline-flex items-center h-6 w-11 rounded-full transition-colors duration-200 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-primary active:scale-95 ${
-                                                            client.venda
-                                                                ? (client.comissaoPaga ? 'bg-green-500' : 'bg-gray-300')
-                                                                : 'bg-gray-200 cursor-not-allowed opacity-50'
-                                                        }`}
-                                                        title={!client.venda ? 'Disponível apenas para clientes com Venda' : (client.comissaoPaga ? 'Comissão Paga' : 'Comissão Pendente')}
-                                                    >
-                                                        <span
-                                                            className={`inline-block w-4 h-4 transform bg-white rounded-full transition-transform duration-200 shadow-sm ${
-                                                                client.comissaoPaga ? 'translate-x-6' : 'translate-x-1'
-                                                            }`}
-                                                        />
-                                                    </button>
-                                                </div>
-                                            </div>
-                                        )}
-
-                                        <button
-                                            type="button"
-                                            onClick={() => setExpandedMobileCards(previous => ({ ...previous, [client.id]: !isExpanded }))}
-                                            className="flex w-full items-center justify-center gap-1 border-t border-gray-100 pt-2 text-xs font-semibold text-primary"
-                                            aria-expanded={isExpanded}
-                                        >
-                                            {isExpanded ? 'Ocultar detalhes' : 'Ver detalhes'}
-                                            <ChevronDown size={14} className={`transition-transform ${isExpanded ? 'rotate-180' : ''}`} />
-                                        </button>
-                                    </div>
-
-                                    {/* Footer com ações */}
-                                    <div className="border-t border-gray-100 bg-gray-50/70 px-3 py-2.5">
-                                        <div className="flex items-center justify-end gap-1.5">
-                                            <button type="button" onClick={() => handleOpenModal(client)} className="inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-semibold text-primary hover:bg-primary/10">
-                                                <FilePenLine size={17} />
-                                                Editar
-                                            </button>
-                                            {activeTab === 'active' && !client.emEspera && client.status === 'Assinando Contrato' && (
-                                                <button
-                                                    type="button"
-                                                    onClick={() => handleRequestCompletion(client)}
-                                                    className="inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-semibold text-green-600 hover:bg-green-50"
-                                                    title="Concluir processo"
-                                                >
-                                                    <CheckCircle2 size={17} />
-                                                    Concluir
-                                                </button>
-                                            )}
-                                            {activeTab === 'signed' && (
-                                                <button type="button" onClick={() => handleArchive(client)} className="inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-semibold text-orange-600 hover:bg-orange-50">
-                                                    <Archive size={17} />
-                                                    Arquivar
-                                                </button>
-                                            )}
-                                            {activeTab === 'archived' && (
-                                                <button type="button" onClick={() => handleRestoreToSigned(client)} className="inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-semibold text-primary hover:bg-primary/10">
-                                                    <RotateCcw size={17} />
-                                                    Restaurar
-                                                </button>
-                                            )}
+                                        <div className="flex shrink-0 items-center">
+                                            <button type="button" onClick={() => handleOpenModal(client)} className="rounded-lg p-2.5 text-primary transition-colors hover:bg-primary/10" aria-label={`Editar ${client.nome}`} title="Editar cliente"><FilePenLine size={18} aria-hidden="true" /></button>
+                                            {activeTab === 'signed' && <button type="button" onClick={() => handleArchive(client)} className="rounded-lg p-2.5 text-orange-600 transition-colors hover:bg-orange-50" aria-label={`Arquivar ${client.nome}`} title="Arquivar cliente"><Archive size={18} aria-hidden="true" /></button>}
+                                            {activeTab === 'archived' && <button type="button" onClick={() => handleRestoreToSigned(client)} className="rounded-lg p-2.5 text-primary transition-colors hover:bg-primary/10" aria-label={`Restaurar ${client.nome} para assinados`} title="Restaurar para assinados"><RotateCcw size={18} aria-hidden="true" /></button>}
                                             <ClientActionsMenu client={client} activeTab={activeTab} onDelete={handleDelete} onRestore={handleRestore} onPause={setPauseClient} onResume={handleResumeClient} />
                                         </div>
                                     </div>
+
+                                    {/* Status */}
+                                    <div className="flex items-start justify-between gap-2 px-3 pb-2.5">
+                                        {activeTab === 'active' ? (
+                                            <div className="min-w-0">
+                                                <StatusSelect currentStatus={client.status} clientName={client.nome} onChange={(newStatus) => handleQuickStatusUpdate(client.id, newStatus)} disabled={client.emEspera || !!updatingStatusMap[client.id]} loading={!!updatingStatusMap[client.id]} />
+                                                <ClientStatusAge client={client} />
+                                                {client.emEspera && <p className="mt-0.5 text-[11px] font-medium text-amber-700">{getWaitResumeLabel(client.dataRetomada)}</p>}
+                                            </div>
+                                        ) : (
+                                            <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                                                <StatusBadge status={client.status} />
+                                                <span className="text-xs text-gray-500">{client.dataAssinaturaContrato ? `Concluído em ${formatDate(client.dataAssinaturaContrato)}` : 'Conclusão não informada'}</span>
+                                            </div>
+                                        )}
+                                        {canComplete && (
+                                            <button type="button" onClick={() => handleRequestCompletion(client)} className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 text-xs font-semibold text-emerald-700 transition-colors hover:bg-emerald-100">
+                                                <CheckCircle2 size={15} aria-hidden="true" />
+                                                Concluir
+                                            </button>
+                                        )}
+                                    </div>
+
+                                    {/* Imóvel, corretor e valores */}
+                                    <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 border-t border-gray-100 px-3 py-2.5">
+                                        <p className="flex min-w-0 items-center gap-1.5 text-sm text-gray-800">
+                                            <Home size={14} className="shrink-0 text-gray-400" aria-hidden="true" />
+                                            <span className="truncate"><span className="font-medium">{imovelName || 'Imóvel não informado'}</span>{imovelMeta && <span className="text-gray-500"> · {imovelMeta}</span>}</span>
+                                        </p>
+                                        {isAssistant ? <span /> : (
+                                            <p className={`whitespace-nowrap text-right text-sm ${client.valorFinanciado ? 'font-semibold text-gray-900' : 'text-gray-400'}`}>
+                                                {client.valorFinanciado ? new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(Number(client.valorFinanciado)) : 'Sem valor'}
+                                            </p>
+                                        )}
+                                        <p className="flex min-w-0 items-center gap-1.5 text-xs text-gray-600">
+                                            <User size={14} className="shrink-0 text-gray-400" aria-hidden="true" />
+                                            <span className="truncate">{client.corretor || client.responsavel || 'Corretor não definido'}</span>
+                                        </p>
+                                        {commission ? <span className="justify-self-end whitespace-nowrap text-xs"><CommissionTag commission={commission} /></span> : <span />}
+                                    </div>
+
+                                    {/* Pagamentos (Assinados e Arquivados) */}
+                                    {!isAssistant && activeTab !== 'active' && (
+                                        <div className="grid grid-cols-2 gap-2 border-t border-gray-100 px-3 py-2.5">
+                                            <PaymentToggle large client={client} field="remuneracaoPaga" onToggle={setPaymentStatus} />
+                                            <PaymentToggle large client={client} field="comissaoPaga" onToggle={setPaymentStatus} />
+                                        </div>
+                                    )}
                                 </article>
                             );
                         })
                     ) : (
-                        <div className="bg-white rounded-xl shadow-md border border-gray-100 p-12 text-center">
-                            <div className="w-16 h-16 bg-gray-100 rounded-full flex items-center justify-center mx-auto mb-4">
-                                <Search size={24} className="text-gray-400" />
-                            </div>
-                            <p className="text-gray-500 text-sm">Nenhum cliente encontrado</p>
-                            <p className="text-gray-400 text-xs mt-1">Tente ajustar os filtros ou busca</p>
+                        <div className="app-card rounded-2xl border bg-white px-6 py-12 text-center">
+                            <Search size={24} className="mx-auto mb-2 text-gray-300" aria-hidden="true" />
+                            <p className="text-sm font-medium text-gray-600">Nenhum cliente encontrado</p>
+                            <p className="mt-1 text-xs text-gray-400">{searchTerm || activeFilterChips.length ? 'Tente ajustar a busca ou remover filtros.' : 'Não há clientes nesta categoria.'}</p>
                         </div>
                     )}
                 </div>

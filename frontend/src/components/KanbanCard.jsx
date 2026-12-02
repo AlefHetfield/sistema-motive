@@ -6,7 +6,7 @@ import { useState } from 'react';
 import StatusBadge from './ui/StatusBadge';
 import FancySelect from './FancySelect';
 import ClientStatusAge from './ClientStatusAge';
-import ClientAgeAvatar from './ClientAgeAvatar';
+import ClientAvatar from './ClientAvatar';
 import { formatCPF } from '../utils/cpf';
 import { useAuth } from '../context/AuthContext';
 import { formatClientCommission, getClientCommissionBreakdown } from '../utils/clientCommission';
@@ -97,7 +97,7 @@ export default function KanbanCard({
     >
       {/* Nome do cliente */}
       <div className="mb-2 flex items-start gap-2">
-        <ClientAgeAvatar createdAt={client.createdAt} compact />
+        <ClientAvatar name={client.nome} createdAt={client.createdAt} size="sm" />
         <div className="flex-1 min-w-0">
           <h4 className="truncate pr-12 text-sm font-bold text-gray-900">
             {client.nome}

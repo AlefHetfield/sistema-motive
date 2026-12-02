@@ -18,7 +18,8 @@ export default function KanbanColumn({
   onMoveClient,
   statusOptions,
   isDropTarget = false,
-  isDragging = false 
+  isDragging = false,
+  compact = false,
 }) {
   const { setNodeRef, isOver } = useDroppable({
     id: `column-${status}`,
@@ -26,9 +27,34 @@ export default function KanbanColumn({
   });
 
   const Icon = config.icon;
-  
+
   // Destaque visual quando o card está sobre a coluna
   const isHighlighted = isDragging && (isOver || isDropTarget);
+
+  // Etapa vazia no computador: faixa estreita com o nome na vertical. Continua recebendo cards arrastados.
+  if (compact) {
+    return (
+      <Motion.div
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1, scale: isHighlighted ? 1.02 : 1 }}
+        transition={{ duration: 0.2 }}
+        title={`${status}: nenhum cliente`}
+        className={`flex h-full min-h-[310px] w-full flex-col overflow-hidden rounded-xl border transition-all duration-200 ${isHighlighted ? 'border-primary/50 bg-white shadow-lg ring-4 ring-primary/10' : isDragging ? 'border-dashed border-slate-300 bg-white' : 'border-slate-200 bg-slate-50/70'}`}
+      >
+        <div className={`h-1 shrink-0 bg-gradient-to-r opacity-60 ${config.color}`} />
+        <div
+          ref={setNodeRef}
+          aria-label={`Etapa ${status}, nenhum cliente`}
+          className={`flex flex-1 flex-col items-center gap-2.5 px-1.5 py-3 transition-colors ${isHighlighted ? 'bg-primary/[0.07]' : ''}`}
+        >
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-500"><Icon className="h-4 w-4" aria-hidden="true" /></span>
+          <span className="rounded-full bg-slate-100 px-2 py-1 text-[10px] font-bold text-slate-400">0</span>
+          <h3 className="whitespace-nowrap text-sm font-semibold text-slate-500 [writing-mode:vertical-rl]">{status}</h3>
+          {isHighlighted && <span className="mt-auto text-center text-[10px] font-bold leading-tight text-primary">Solte aqui</span>}
+        </div>
+      </Motion.div>
+    );
+  }
 
   return (
     <Motion.div
