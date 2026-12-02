@@ -1,5 +1,8 @@
 export const PROPERTY_STATUSES = ['Disponível', 'Com engenharia', 'Em negociação', 'Indisponível', 'Confirmando disponibilidade'];
 
+// A partir desta idade (ou nunca confirmada) a disponibilidade precisa ser revisada.
+export const AVAILABILITY_REVIEW_DAYS = 15;
+
 export const PROPERTY_STATUS_COLORS = {
   'Com engenharia': '#8b5a2b',
   'Em negociação': '#f57c00',

@@ -21,6 +21,7 @@ import {
 import { toast } from 'sonner';
 import HealthCheck from '../components/HealthCheck';
 import StatusBadge from '../components/ui/StatusBadge';
+import { AVAILABILITY_REVIEW_DAYS } from '../components/properties/propertyConstants';
 import { useAuth } from '../context/AuthContext';
 import { API_BASE_URL } from '../config/api';
 import { fetchClients, fetchProperties, taskApi } from '../services/api';
@@ -150,7 +151,7 @@ const Dashboard = () => {
             if (property.status === 'Confirmando disponibilidade') return true;
             if (property.status !== 'Disponível') return false;
             const age = daysSince(property.lastAvailabilityCheck);
-            return age === null || age >= 15;
+            return age === null || age >= AVAILABILITY_REVIEW_DAYS;
         });
 
         const stalledIds = new Set(stalled.map(client => client.id));

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ArrowUpRight, HardHat, Loader2, Plus, RefreshCw } from 'lucide-react';
+import { ArrowUpRight, ChevronRight, HardHat, Loader2, Plus, RefreshCw } from 'lucide-react';
 import Button from '../ui/Button';
 import useEngineeringToday from '../../hooks/useEngineeringToday';
 import { engineeringApi } from '../../services/engineeringApi';
@@ -35,10 +35,21 @@ export default function PropertyEngineeringSummary({ property, onOpen, onCreate,
   const item = result.item;
   const entry = item ? getEngineeringEntry(item) : null;
 
-  return <section aria-label="Engenharia do imóvel" className="rounded-xl border border-slate-200 bg-slate-50/60 p-3.5">
-    <h3 className="flex items-center gap-2 text-sm font-bold text-slate-800">
-      <HardHat size={17} className="shrink-0 text-primary" aria-hidden="true" />Engenharia
-    </h3>
+  // Fechada, a seção cabe numa linha com o essencial; aberta, mostra os detalhes e as ações.
+  const headline = loading ? 'Consultando…'
+    : result.error ? 'Não foi possível carregar'
+      : item ? `${entry === null ? 'Aguardando valores' : `Entrada ${engineeringMoney(entry)}`}${item.archivedAt ? ' · arquivada' : ''}`
+        : 'Nenhuma cadastrada';
+
+  return <details aria-label="Engenharia do imóvel" className="group overflow-hidden rounded-xl border border-slate-200 bg-white">
+    <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-3.5 py-3 hover:bg-slate-50 [&::-webkit-details-marker]:hidden">
+      <span className="flex items-center gap-2 text-sm font-bold text-slate-800"><HardHat size={17} className="shrink-0 text-primary" aria-hidden="true" />Engenharia</span>
+      <span className="flex min-w-0 items-center gap-2">
+        <span className={`truncate text-xs font-semibold group-open:hidden ${item && entry !== null && !item.archivedAt ? 'text-primary' : 'text-slate-500'}`}>{headline}</span>
+        <ChevronRight size={16} className="shrink-0 text-slate-400 transition-transform group-open:rotate-90" aria-hidden="true" />
+      </span>
+    </summary>
+    <div className="border-t border-slate-100 bg-slate-50/60 px-3.5 pb-3.5">
     {loading ? <p role="status" className="mt-3 flex items-center gap-2 text-xs text-slate-500">
       <Loader2 size={14} className="animate-spin" aria-hidden="true" />Consultando engenharia…
     </p> : result.error ? <div className="mt-3">
@@ -82,5 +93,6 @@ export default function PropertyEngineeringSummary({ property, onOpen, onCreate,
         <Plus size={14} aria-hidden="true" />Cadastrar engenharia
       </Button>
     </div>}
-  </section>;
+    </div>
+  </details>;
 }

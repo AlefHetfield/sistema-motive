@@ -7,6 +7,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import PropertyEngineeringSummary from '../components/engineering/PropertyEngineeringSummary';
 import {
+  AlertTriangle,
   Bath,
   BedDouble,
   Building2,
@@ -21,6 +22,8 @@ import {
   Globe2,
   Home,
   Image as ImageIcon,
+  Images,
+  LandPlot,
   Loader2,
   MapPin,
   Maximize2,
@@ -33,7 +36,10 @@ import {
   Pencil,
   Plus,
   RefreshCw,
+  Ruler,
   Search,
+  Share2,
+  ShowerHead,
   SlidersHorizontal,
   Star,
   Trash2,
@@ -51,7 +57,7 @@ import PropertyFormModal from '../components/properties/PropertyFormModal';
 import PropertyAddressSearch from '../components/properties/PropertyAddressSearch';
 import PropertyPhotoViewer from '../components/properties/PropertyPhotoViewer';
 import RefreshListingsModal from '../components/properties/RefreshListingsModal';
-import { PROPERTY_CITY_PRIORITY, PROPERTY_STATUSES, propertyCityColor } from '../components/properties/propertyConstants';
+import { AVAILABILITY_REVIEW_DAYS, PROPERTY_CITY_PRIORITY, PROPERTY_STATUSES, propertyCityColor } from '../components/properties/propertyConstants';
 import { createProperty, deleteProperty, fetchProperties, fetchPropertyDrivePhotos, geocodePropertyPlace, propertyDriveImageUrl, setPropertyFavorite, updateProperty } from '../services/api';
 
 const currency = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 });
@@ -166,9 +172,106 @@ function PropertyListCard({ property, selected, highlighted, onClick, onHover, o
   );
 }
 
+const accentless = value => String(value || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLocaleLowerCase('pt-BR');
+const informed = value => value !== null && value !== undefined && value !== '';
+
+// O endereço vindo do site já costuma trazer bairro e cidade: só acrescenta o que falta.
+// Importações antigas gravaram o texto "Endereço não informado" no lugar do endereço.
+const addressWords = value => accentless(value).split(/[^a-z0-9]+/).filter(word => word.length > 2);
+const propertyAddressLines = property => {
+  const rawStreet = String(property.address || '').trim();
+  const street = /^endere[cç]o n[aã]o informado\.?$/i.test(rawStreet) ? '' : rawStreet;
+  const streetWords = new Set(addressWords(street));
+  // Já está no endereço se todas as palavras aparecem nele, em qualquer ordem
+  // ("Porto Belo Condomínio" dentro de "CONDOMÍNIO PORTO BELO - Rua ...").
+  const alreadyInStreet = value => {
+    const words = addressWords(value);
+    return words.length > 0 && words.every(word => streetWords.has(word));
+  };
+  const area = [property.neighborhood, property.city]
+    .map(value => String(value || '').trim())
+    .filter((value, index, list) => value && !alreadyInStreet(value) && list.findIndex(item => accentless(item) === accentless(value)) === index);
+  return { street, area: area.join(' · ') };
+};
+
+const propertyMapsUrl = property => {
+  const hasCoordinates = informed(property.latitude) && informed(property.longitude);
+  const query = hasCoordinates ? `${property.latitude},${property.longitude}` : [property.address, property.neighborhood, property.city].filter(Boolean).join(', ');
+  return query ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}` : '';
+};
+
+// Mesmo critério do Dashboard: nunca confirmada ou confirmada há AVAILABILITY_REVIEW_DAYS dias ou mais.
+const propertyAvailability = value => {
+  const date = value ? new Date(value) : null;
+  if (!date || !Number.isFinite(date.getTime())) return { label: 'Disponibilidade nunca confirmada', stale: true };
+  const now = new Date();
+  const days = Math.max(0, Math.round((Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) - Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate())) / 86400000));
+  const when = days === 0 ? 'hoje' : days === 1 ? 'ontem' : days < 60 ? `há ${days} dias` : days < 365 ? `há ${Math.floor(days / 30)} meses` : 'há mais de um ano';
+  return { label: `Disponibilidade confirmada ${when}`, title: `Confirmada em ${formatDate(value)}`, stale: days >= AVAILABILITY_REVIEW_DAYS };
+};
+
+const propertySubtitle = property => [
+  property.propertyType,
+  property.propertyType === 'Apartamento' && informed(property.floor) ? (Number(property.floor) === 0 ? 'Térreo' : `${property.floor}º andar`) : null,
+  property.condition,
+].filter((value, index, list) => value && list.findIndex(item => accentless(item) === accentless(value)) === index).join(' · ');
+
+const squareMeters = value => (informed(value) && Number(value) > 0 ? `${number.format(value)} m²` : null);
+
+// As métricas mudam conforme o tipo: terreno não tem dormitório, casa mostra o terreno etc.
+const propertyMetrics = property => {
+  const type = accentless(property.propertyType);
+  const bedrooms = { icon: BedDouble, label: 'Dorm.', value: property.bedrooms };
+  const suites = { icon: Bath, label: 'Suítes', value: property.suites };
+  const bathrooms = informed(property.bathrooms) ? [{ icon: ShowerHead, label: 'Banh.', value: property.bathrooms }] : [];
+  const parking = { icon: Car, label: 'Vagas', value: property.parkingSpaces };
+  const area = { icon: Ruler, label: 'Área', value: squareMeters(property.area) };
+  const land = squareMeters(property.landArea) ? [{ icon: LandPlot, label: 'Terreno', value: squareMeters(property.landArea) }] : [];
+  if (type === 'lote' || type === 'terreno') return [{ icon: LandPlot, label: 'Terreno', value: squareMeters(property.landArea) || squareMeters(property.area) }];
+  if (type === 'comercial') return [area, ...bathrooms, parking];
+  if (type === 'apartamento') return [bedrooms, suites, ...bathrooms, parking, area];
+  return [bedrooms, suites, parking, area, ...land];
+};
+
+const plural = (count, singular, pluralForm) => `${count} ${Number(count) === 1 ? singular : pluralForm}`;
+
+// Resumo para mandar ao cliente. Só bairro e cidade: o endereço exato fica com a imobiliária.
+const propertyShareText = (property, title) => {
+  const details = [
+    Number(property.bedrooms) > 0 ? `${property.bedrooms} dorm.` : null,
+    Number(property.suites) > 0 ? plural(property.suites, 'suíte', 'suítes') : null,
+    Number(property.parkingSpaces) > 0 ? plural(property.parkingSpaces, 'vaga', 'vagas') : null,
+    squareMeters(property.area),
+  ].filter(Boolean).join(' · ');
+  const region = [property.neighborhood, property.city].filter(Boolean).join(', ');
+  return [
+    `🏡 *${title}*${property.code ? ` (${property.code})` : ''}`,
+    propertySubtitle(property),
+    `💰 ${property.price ? currency.format(property.price) : 'Valor sob consulta'}`,
+    details ? `📐 ${details}` : '',
+    region ? `📍 ${region}` : '',
+    property.sourceUrl ? `🔗 ${property.sourceUrl}` : '',
+  ].filter(Boolean).join('\n');
+};
+
+const copyToClipboard = async (text, success) => {
+  try {
+    await navigator.clipboard.writeText(text);
+    toast.success(success);
+  } catch {
+    toast.error('Não foi possível copiar. Tente novamente.');
+  }
+};
+
 function DetailMetric({ icon, label, value }) {
-  return <div className="min-w-0 bg-white p-3">{icon}<p className="mt-2 text-[10px] font-bold uppercase tracking-[0.08em] text-slate-400">{label}</p><p className="mt-0.5 truncate text-sm font-bold text-slate-800">{value ?? '—'}</p></div>;
+  const Icon = icon;
+  const display = informed(value) ? String(value) : '—';
+  return <div className="min-w-0 bg-white px-2.5 py-3"><Icon className="h-4 w-4 text-primary" aria-hidden="true" /><p className="mt-2 text-[10px] font-bold uppercase tracking-[0.08em] text-slate-400">{label}</p><p className="mt-0.5 truncate text-sm font-bold text-slate-800" title={display}>{display}</p></div>;
 }
+
+// Sem cor de texto aqui: cada botão define a sua (duas classes de cor competem e a errada pode vencer).
+const headerIconBase = 'flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition hover:bg-slate-100 disabled:opacity-50';
+const headerIconClass = `${headerIconBase} text-gray-500 hover:text-gray-700`;
 
 function PropertyDetail({ property, onClose, onEdit, onDelete, onToggleFavorite, isFavoriteUpdating, canManageEngineerings, onOpenEngineering, onCreateEngineering, engineeringRevision, active }) {
   const mobile = useMobileLayout();
@@ -268,6 +371,15 @@ function PropertyDetail({ property, onClose, onEdit, onDelete, onToggleFavorite,
   const summary = mobile && !expanded;
   const displayTitle = cleanPropertyTitle(property.title) || propertyCardTitle(property);
   const displayPrice = property.price ? currency.format(property.price) : 'Valor sob consulta';
+  const subtitle = propertySubtitle(property);
+  const addressLines = propertyAddressLines(property);
+  const mapsUrl = propertyMapsUrl(property);
+  const availability = propertyAvailability(property.lastAvailabilityCheck);
+  const metrics = propertyMetrics(property);
+  const otherData = [
+    ['Casa', 'Sobrado'].includes(property.propertyType) && property.landConfiguration ? { label: 'Configuração do terreno', value: property.landConfiguration } : null,
+    property.captador ? { label: 'Captador', value: property.captador, icon: UserRound } : null,
+  ].filter(Boolean);
   const photoFailed = id => setFailedPhotoIds(current => new Set(current).add(id));
 
   if (!active) return null;
@@ -287,55 +399,66 @@ function PropertyDetail({ property, onClose, onEdit, onDelete, onToggleFavorite,
         </div>
         <Button onClick={() => setExpanded(true)} className="mt-3 h-11 w-full">Ver detalhes<ChevronRight className="h-4 w-4" /></Button>
       </div> : <>
-      <header className="flex shrink-0 items-start gap-2 border-b border-slate-200 px-4 py-3">
-        <div className="min-w-0 flex-1"><p className="text-[11px] font-bold uppercase tracking-wide text-primary">{property.code ? `Imóvel ${property.code}` : property.propertyType || 'Imóvel'}</p><h2 ref={titleRef} id={titleId} tabIndex={-1} title={displayTitle} className="mt-0.5 line-clamp-2 break-words text-sm font-bold leading-5 text-gray-900 outline-none">{displayTitle}</h2><p className="mt-1 text-lg font-bold leading-6 text-primary">{displayPrice}</p></div>
-        <button type="button" onClick={() => setExpanded(current => !current)} aria-label={expanded ? 'Recolher detalhes do imóvel' : 'Ampliar ficha do imóvel'} title={expanded ? 'Recolher detalhes' : 'Ampliar ficha'} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-gray-500 hover:bg-slate-100">{expanded ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}</button>
-        <button type="button" onClick={onClose} aria-label="Fechar dados do imóvel" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-gray-500 hover:bg-slate-100"><X className="h-5 w-5" /></button>
+      <header className="shrink-0 border-b border-slate-200 px-4 pb-3 pt-2">
+        <div className="flex items-center justify-between gap-2">
+          {property.code
+            ? <button type="button" onClick={() => copyToClipboard(property.code, `Código ${property.code} copiado.`)} title="Copiar código" aria-label={`Copiar código ${property.code}`} className="-ml-1.5 inline-flex min-w-0 items-center gap-1.5 rounded-lg px-1.5 py-1 text-[11px] font-bold uppercase tracking-wide text-primary transition hover:bg-primary/5"><span className="truncate">{property.code}</span><Copy className="h-3 w-3 shrink-0 opacity-60" aria-hidden="true" /></button>
+            : <span className="text-[11px] font-bold uppercase tracking-wide text-primary">Imóvel</span>}
+          <div className="flex shrink-0 items-center">
+            <button type="button" onClick={() => onToggleFavorite(property)} disabled={isFavoriteUpdating} aria-label={property.isFavorite ? 'Remover dos favoritos' : 'Adicionar aos favoritos'} title={property.isFavorite ? 'Remover dos favoritos' : 'Adicionar aos favoritos'} className={`${headerIconBase} ${property.isFavorite ? 'text-amber-500 hover:text-amber-600' : 'text-gray-500 hover:text-amber-500'}`}><Star className="h-[18px] w-[18px]" fill={property.isFavorite ? 'currentColor' : 'none'} /></button>
+            <button type="button" onClick={onEdit} aria-label="Editar imóvel" title="Editar imóvel" className={headerIconClass}><Pencil className="h-4 w-4" /></button>
+            {property.sourceUrl && <a href={property.sourceUrl} target="_blank" rel="noreferrer" aria-label="Abrir anúncio no site" title="Abrir anúncio no site" className={headerIconClass}><Globe2 className="h-4 w-4" /></a>}
+            <button type="button" onClick={() => setExpanded(current => !current)} aria-label={expanded ? 'Recolher detalhes do imóvel' : 'Ampliar ficha do imóvel'} title={expanded ? 'Recolher detalhes' : 'Ampliar ficha'} className={headerIconClass}>{expanded ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}</button>
+            <button type="button" onClick={onClose} aria-label="Fechar dados do imóvel" title="Fechar" className={headerIconClass}><X className="h-5 w-5" /></button>
+          </div>
+        </div>
+        <h2 ref={titleRef} id={titleId} tabIndex={-1} title={displayTitle} className="mt-0.5 line-clamp-2 break-words text-base font-bold leading-6 text-gray-900 outline-none">{displayTitle}</h2>
+        {subtitle && <p className="text-xs font-medium text-slate-500">{subtitle}</p>}
+        <p className="mt-1 text-lg font-bold leading-6 text-primary">{displayPrice}</p>
       </header>
-      <div role="region" aria-label="Informações do imóvel" tabIndex={0} className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+      <div role="region" aria-label="Informações do imóvel" tabIndex={0} className="thin-scrollbar min-h-0 flex-1 overflow-y-auto overscroll-contain">
         <div className={`relative bg-gradient-to-br from-slate-200 to-slate-100 ${expanded && !mobile ? 'h-[clamp(120px,30dvh,280px)]' : 'h-[clamp(100px,22dvh,180px)]'}`}>
-          {displayedPhoto ? <button type="button" onClick={() => setPhotosOpen(true)} aria-label="Ampliar fotos do imóvel" className="block h-full w-full"><img src={displayedPhoto.url} alt={displayedPhoto.name || displayTitle} onError={() => photoFailed(displayedPhoto.id)} className="h-full w-full object-cover" /><span className="absolute right-3 top-3 inline-flex items-center gap-1.5 rounded-lg bg-slate-950/70 px-2.5 py-1.5 text-xs font-semibold text-white"><Maximize2 className="h-3.5 w-3.5" />Ver fotos</span></button> : <div className="flex h-full items-center justify-center">{isLoadingPhotos ? <Loader2 className="h-7 w-7 animate-spin text-primary" /> : <Home className="h-12 w-12 text-gray-300" />}</div>}
+          {displayedPhoto ? <button type="button" onClick={() => setPhotosOpen(true)} aria-label="Ampliar fotos do imóvel" className="block h-full w-full"><img src={displayedPhoto.url} alt={displayedPhoto.name || displayTitle} onError={() => photoFailed(displayedPhoto.id)} className="h-full w-full object-cover" /><span className="absolute right-3 top-3 inline-flex items-center gap-1.5 rounded-lg bg-slate-950/70 px-2.5 py-1.5 text-xs font-semibold text-white"><Images className="h-3.5 w-3.5" />Ver fotos</span></button> : <div className="flex h-full items-center justify-center">{isLoadingPhotos ? <Loader2 className="h-7 w-7 animate-spin text-primary" /> : <Home className="h-12 w-12 text-gray-300" />}</div>}
           {gallery.length > 1 && <><button type="button" onClick={() => setActivePhoto((displayedPhotoIndex - 1 + gallery.length) % gallery.length)} aria-label="Foto anterior" className="absolute left-3 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-white/90 text-gray-700 shadow hover:bg-white"><ChevronLeft className="h-4 w-4" /></button><button type="button" onClick={() => setActivePhoto((displayedPhotoIndex + 1) % gallery.length)} aria-label="Próxima foto" className="absolute right-3 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-white/90 text-gray-700 shadow hover:bg-white"><ChevronRight className="h-4 w-4" /></button><span className="absolute bottom-3 right-3 rounded-full bg-gray-950/70 px-2.5 py-1 text-[11px] font-bold text-white">{displayedPhotoIndex + 1}/{gallery.length}</span></>}
-          <StatusBadge status={property.status} solid className="absolute bottom-3 left-3 shadow" />
         </div>
       <div className="p-4 sm:p-5">
-        <div className="flex items-start gap-3">
-          <p className="flex min-w-0 flex-1 gap-2 break-words text-sm leading-5 text-gray-500"><MapPin className="mt-0.5 h-4 w-4 shrink-0" /><span>{property.address}{property.neighborhood ? ` · ${property.neighborhood}` : ''}{property.city ? `, ${property.city}` : ''}</span></p>
-          <button type="button" onClick={() => onToggleFavorite(property)} disabled={isFavoriteUpdating} aria-label={property.isFavorite ? 'Remover dos favoritos' : 'Adicionar aos favoritos'} title={property.isFavorite ? 'Remover dos favoritos' : 'Adicionar aos favoritos'} className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border transition disabled:opacity-50 ${property.isFavorite ? 'border-amber-200 bg-amber-50 text-amber-500' : 'border-slate-200 bg-white text-slate-300 hover:border-amber-200 hover:bg-amber-50 hover:text-amber-500'}`}><Star className="h-5 w-5" fill={property.isFavorite ? 'currentColor' : 'none'} /></button>
+        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
+          <StatusBadge status={property.status} />
+          <span title={availability.title} className={`inline-flex items-center gap-1.5 text-xs font-semibold ${availability.stale ? 'text-amber-700' : 'text-emerald-700'}`}>{availability.stale ? <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" /> : <CalendarCheck className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />}{availability.label}</span>
         </div>
-        <div className="mt-4 grid grid-cols-4 gap-px overflow-hidden rounded-xl border border-slate-200 bg-slate-200">
-          <DetailMetric icon={<BedDouble className="h-4 w-4 text-primary" />} label="Dorm." value={property.bedrooms} />
-          <DetailMetric icon={<Bath className="h-4 w-4 text-primary" />} label="Suítes" value={property.suites} />
-          <DetailMetric icon={<Car className="h-4 w-4 text-primary" />} label="Vagas" value={property.parkingSpaces} />
-          <DetailMetric icon={<Maximize2 className="h-4 w-4 text-primary" />} label="Área" value={property.area ? `${number.format(property.area)} m²` : null} />
+        <div className="mt-3.5 flex gap-2 text-sm leading-5">
+          <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-gray-400" aria-hidden="true" />
+          <div className="min-w-0 flex-1 break-words">
+            {addressLines.street ? <p className="text-gray-700">{addressLines.street}</p> : <p className="italic text-gray-400">Endereço não informado</p>}
+            {addressLines.area && <p className="text-gray-500">{addressLines.area}</p>}
+            {mapsUrl && <a href={mapsUrl} target="_blank" rel="noreferrer" className="mt-1 inline-flex items-center gap-1 text-xs font-bold text-primary hover:underline">Abrir no Google Maps<ChevronRight className="h-3.5 w-3.5" aria-hidden="true" /></a>}
+          </div>
+        </div>
+        <div className="mt-4 grid gap-px overflow-hidden rounded-xl border border-slate-200 bg-slate-200" style={{ gridTemplateColumns: `repeat(${Math.min(metrics.length, 5)}, minmax(0, 1fr))` }}>
+          {metrics.map(metric => <DetailMetric key={metric.label} {...metric} />)}
         </div>
 
-        {canManageEngineerings && <div className="mt-4"><PropertyEngineeringSummary property={property} onOpen={onOpenEngineering} onCreate={onCreateEngineering} revision={engineeringRevision} active={active} /></div>}
         <div className="mt-5 space-y-2.5 border-t border-slate-100 pt-4">
-          <details open className="group overflow-hidden rounded-xl border border-slate-200 bg-white">
-            <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-3.5 py-3 text-sm font-bold text-slate-800 hover:bg-slate-50 [&::-webkit-details-marker]:hidden"><span>Dados do imóvel</span><ChevronRight className="h-4 w-4 text-slate-400 transition-transform group-open:rotate-90" /></summary>
+          {property.description && <details className="group overflow-hidden rounded-xl border border-slate-200 bg-white"><summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-3.5 py-3 text-sm font-bold text-slate-800 hover:bg-slate-50 [&::-webkit-details-marker]:hidden"><span>Descrição do anúncio</span><ChevronRight className="h-4 w-4 text-slate-400 transition-transform group-open:rotate-90" /></summary><div className="whitespace-pre-wrap break-words border-t border-slate-100 bg-slate-50/60 px-3.5 py-3 text-sm leading-6 text-gray-600">{property.description}</div></details>}
+          {canManageEngineerings && <PropertyEngineeringSummary property={property} onOpen={onOpenEngineering} onCreate={onCreateEngineering} revision={engineeringRevision} active={active} />}
+          {otherData.length > 0 && <details open className="group overflow-hidden rounded-xl border border-slate-200 bg-white">
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-3.5 py-3 text-sm font-bold text-slate-800 hover:bg-slate-50 [&::-webkit-details-marker]:hidden"><span>Outros dados</span><ChevronRight className="h-4 w-4 text-slate-400 transition-transform group-open:rotate-90" /></summary>
             <div className="space-y-3 border-t border-slate-100 bg-slate-50/60 px-3.5 py-3 text-sm">
-              <div className="flex items-center justify-between gap-3"><span className="text-gray-500">Condição</span><strong className="text-gray-800">{property.condition || 'Não informada'}</strong></div>
-              <div className="flex items-center justify-between gap-3"><span className="text-gray-500">Tipo</span><strong className="text-gray-800">{property.propertyType || 'Não informado'}</strong></div>
-              {property.propertyType === 'Apartamento' && <div className="flex items-center justify-between gap-3"><span className="text-gray-500">Andar</span><strong className="text-gray-800">{property.floor === null || property.floor === undefined ? 'Não informado' : Number(property.floor) === 0 ? 'Térreo' : `${property.floor}º andar`}</strong></div>}
-              {['Casa', 'Sobrado'].includes(property.propertyType) && <div className="flex items-center justify-between gap-3"><span className="text-gray-500">Configuração do terreno</span><strong className="text-gray-800">{property.landConfiguration || 'Não informada'}</strong></div>}
-              <div className="flex items-center justify-between gap-3"><span className="flex items-center gap-1.5 text-gray-500"><UserRound className="h-4 w-4" />Captador</span><strong className="text-gray-800">{property.captador || 'Não informado'}</strong></div>
-              <div className="flex items-center justify-between gap-3"><span className="flex items-center gap-1.5 text-gray-500"><CalendarCheck className="h-4 w-4" />Disponibilidade</span><strong className="text-gray-800">{formatDate(property.lastAvailabilityCheck)}</strong></div>
+              {otherData.map(({ label, value, icon: Icon }) => <div key={label} className="flex items-center justify-between gap-3"><span className="flex items-center gap-1.5 text-gray-500">{Icon && <Icon className="h-4 w-4" aria-hidden="true" />}{label}</span><strong className="text-right text-gray-800">{value}</strong></div>)}
             </div>
-          </details>
+          </details>}
           {(property.ownerName || property.ownerWhatsapp) && <details className="group overflow-hidden rounded-xl border border-slate-200 bg-white"><summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-3.5 py-3 text-sm font-bold text-slate-800 hover:bg-slate-50 [&::-webkit-details-marker]:hidden"><span className="flex items-center gap-2"><UserRound className="h-4 w-4 text-primary" />Dados do proprietário</span><ChevronRight className="h-4 w-4 text-slate-400 transition-transform group-open:rotate-90" /></summary><div className="space-y-3 border-t border-slate-100 bg-slate-50/60 px-3.5 py-3 text-sm">{property.ownerName && <div className="flex items-center justify-between gap-3"><span className="text-gray-500">Nome</span><strong className="text-right text-gray-800">{property.ownerName}</strong></div>}{property.ownerWhatsapp && <div className="flex items-center justify-between gap-3"><span className="flex items-center gap-1.5 text-gray-500"><MessageCircle className="h-4 w-4" />WhatsApp</span><button type="button" onClick={copyOwnerWhatsapp} title="Copiar contato" className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-50 px-2.5 py-1.5 font-bold text-emerald-700 transition hover:bg-emerald-100"><span>{formatWhatsapp(property.ownerWhatsapp)}</span><Copy className="h-3.5 w-3.5" /></button></div>}</div></details>}
-          <details className="group overflow-hidden rounded-xl border border-slate-200 bg-white"><summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-3.5 py-3 text-sm font-bold text-slate-800 hover:bg-slate-50 [&::-webkit-details-marker]:hidden"><span>Informações complementares</span><ChevronRight className="h-4 w-4 text-slate-400 transition-transform group-open:rotate-90" /></summary><div className={`whitespace-pre-wrap break-words border-t border-slate-100 bg-slate-50/60 px-3.5 py-3 text-sm leading-6 ${property.additionalInformation ? 'text-gray-600' : 'italic text-gray-400'}`}>{property.additionalInformation || 'Nenhuma informação complementar cadastrada.'}</div></details>
+          {property.additionalInformation && <details className="group overflow-hidden rounded-xl border border-slate-200 bg-white"><summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-3.5 py-3 text-sm font-bold text-slate-800 hover:bg-slate-50 [&::-webkit-details-marker]:hidden"><span>Informações complementares</span><ChevronRight className="h-4 w-4 text-slate-400 transition-transform group-open:rotate-90" /></summary><div className="whitespace-pre-wrap break-words border-t border-slate-100 bg-slate-50/60 px-3.5 py-3 text-sm leading-6 text-gray-600">{property.additionalInformation}</div></details>}
         </div>
       </div>
       </div>
       <footer className="mobile-safe-bottom flex shrink-0 items-center gap-2 border-t border-slate-200 bg-slate-50 p-3">
         <Link to={`/agenda?newProperty=${property.id}`} className="inline-flex min-h-11 min-w-0 flex-1 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-3 py-2 text-sm font-bold text-white shadow-sm transition hover:bg-emerald-700 active:scale-[0.99]"><CalendarPlus className="h-4 w-4 shrink-0" />Agendar visita</Link>
+        <button type="button" onClick={() => copyToClipboard(propertyShareText(property, displayTitle), 'Resumo copiado. É só colar no WhatsApp do cliente.')} title="Copiar resumo para enviar ao cliente" className="inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-bold text-gray-600 transition hover:bg-slate-100"><Share2 className="h-4 w-4" />Compartilhar</button>
         <details ref={actionsRef} className="group relative shrink-0">
-          <summary className="flex min-h-11 cursor-pointer list-none items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-bold text-gray-600 hover:bg-slate-100 [&::-webkit-details-marker]:hidden"><MoreHorizontal className="h-4 w-4" />Mais ações</summary>
+          <summary aria-label="Mais ações" title="Mais ações" className="flex min-h-11 min-w-11 cursor-pointer list-none items-center justify-center rounded-xl border border-slate-200 bg-white px-3 text-gray-600 hover:bg-slate-100 [&::-webkit-details-marker]:hidden"><MoreHorizontal className="h-4 w-4" /></summary>
           <div className="absolute bottom-[calc(100%+12px)] right-0 z-10 max-h-[min(65dvh,280px)] w-56 overflow-y-auto rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl">
             <Link to={`/tasks?view=social&newProperty=${property.id}`} onClick={() => actionsRef.current?.removeAttribute('open')} aria-label="Criar publicação deste imóvel" className="flex min-h-11 items-center gap-3 rounded-lg px-3 text-sm font-semibold text-gray-700 hover:bg-slate-100"><Megaphone className="h-4 w-4" />Publicar</Link>
-            {property.sourceUrl && <a href={property.sourceUrl} target="_blank" rel="noreferrer" onClick={() => actionsRef.current?.removeAttribute('open')} aria-label="Abrir imóvel no site" className="flex min-h-11 items-center gap-3 rounded-lg px-3 text-sm font-semibold text-gray-700 hover:bg-slate-100"><Globe2 className="h-4 w-4" />Site</a>}
-            <button type="button" onClick={() => runAction(onEdit)} aria-label="Editar imóvel" className="flex min-h-11 w-full items-center gap-3 rounded-lg px-3 text-left text-sm font-semibold text-gray-700 hover:bg-slate-100"><Pencil className="h-4 w-4" />Editar</button>
             <button type="button" onClick={() => runAction(onDelete)} aria-label="Excluir imóvel" className="mt-1 flex min-h-11 w-full items-center gap-3 rounded-lg border-t border-slate-100 px-3 text-left text-sm font-semibold text-red-600 hover:bg-red-50"><Trash2 className="h-4 w-4" />Excluir</button>
           </div>
         </details>

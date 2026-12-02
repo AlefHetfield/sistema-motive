@@ -185,6 +185,12 @@ body {
     display: none; /* Chrome, Safari */
 }
 
+/* Barra de rolagem fina, sem as setas da barra nativa do Windows. */
+.thin-scrollbar {
+    scrollbar-width: thin;
+    scrollbar-color: rgb(148 163 184 / 0.55) transparent;
+}
+
 .scrollbar-hide {
     -ms-overflow-style: none; /* IE e Edge */
     scrollbar-width: none; /* Firefox */
