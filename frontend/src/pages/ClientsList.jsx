@@ -1,11 +1,12 @@
 import { useState, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useSearchParams } from 'react-router-dom';
+import { toast } from 'sonner';
 import FancySelect from '../components/FancySelect';
 import { fetchClients, deleteClient, saveClient } from '../services/api';
 import useActivityLog from '../hooks/useActivityLog';
 import { useAuth } from '../context/AuthContext';
-import { FilePenLine, Trash2, PlusCircle, List, Building, User, MoreHorizontal, Home, Search, AlertCircle, AlertTriangle, Calendar, CheckCircle2, Check, X, Archive, RotateCcw, Filter, ChevronDown, Sparkles, ArrowUpDown, ArrowUp, ArrowDown, LayoutGrid, PauseCircle, PlayCircle, ClipboardList, LockKeyhole } from 'lucide-react';
+import { FilePenLine, Trash2, PlusCircle, List, Building, User, MoreHorizontal, Home, Search, AlertTriangle, Calendar, CheckCircle2, Check, X, Archive, RotateCcw, Filter, ChevronDown, Sparkles, ArrowUpDown, ArrowUp, ArrowDown, LayoutGrid, PauseCircle, PlayCircle, ClipboardList, LockKeyhole } from 'lucide-react';
 import KanbanBoard from '../components/KanbanBoard';
 import LoadingAnimation from '../components/LoadingAnimation';
 import ClientModal from '../components/ClientModal';
@@ -22,6 +23,7 @@ import ClientCommissionReport from '../components/ClientCommissionReport';
 import Button from '../components/ui/Button';
 import { formatClientCommission, getClientCommissionBreakdown, summarizeClientCommissions } from '../utils/clientCommission';
 import { isStalledClient, STALLED_CLIENT_DAYS } from '../utils/clientStatusAge';
+import { formatCPF } from '../utils/cpf';
 
 // Constantes e helpers replicados do main.js
 const STATUS_OPTIONS = [
@@ -69,15 +71,10 @@ const pickAvatarPalette = (name) => {
     return AVATAR_PALETTES[Math.abs(hash) % AVATAR_PALETTES.length];
 };
 
-const formatCPF = (cpf) => {
-    if (!cpf) return '';
-    let value = cpf.toString().replace(/\D/g, '');
-    if (value.length > 11) value = value.substring(0, 11);
-    return value
-        .replace(/(\d{3})(\d)/, '$1.$2')
-        .replace(/(\d{3})(\d)/, '$1.$2')
-        .replace(/(\d{3})(\d{1,2})$/, '$1-$2');
-};
+// Busca sem diferenciar acentos nem maiúsculas ("joao" encontra "João").
+const searchable = value => String(value || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLocaleLowerCase('pt-BR');
+
+const clientCountLabel = count => `${count} ${count === 1 ? 'cliente' : 'clientes'}`;
 
 const formatDate = (isoDate) => {
     if (!isoDate) return '';
@@ -241,11 +238,14 @@ const StatusSelect = ({ currentStatus, clientId, onChange, disabled = false, loa
 const SortableHeader = ({ label, column, sortDescriptor, onSort, align = 'left' }) => {
     const active = sortDescriptor.column === column;
     return (
-        <th className={`px-4 py-3 text-[11px] font-semibold uppercase tracking-wider text-gray-500 ${align === 'right' ? 'text-right' : 'text-left'}`}>
+        <th
+            aria-sort={active ? sortDescriptor.direction : undefined}
+            className={`px-3 py-3 text-[11px] font-semibold uppercase tracking-wider text-gray-500 ${align === 'right' ? 'text-right' : 'text-left'}`}
+        >
             <button
                 type="button"
                 onClick={() => onSort(column)}
-                className={`inline-flex items-center gap-1.5 transition-colors hover:text-primary ${align === 'right' ? 'float-right' : ''}`}
+                className={`inline-flex items-center gap-1.5 uppercase tracking-wider transition-colors hover:text-primary ${align === 'right' ? 'float-right' : ''}`}
             >
                 {label}
                 {active ? (
@@ -258,7 +258,7 @@ const SortableHeader = ({ label, column, sortDescriptor, onSort, align = 'left' 
     );
 };
 
-const ClientActionsMenu = ({ client, activeTab, onDelete, onRestore, onPause, onResume }) => {
+const ClientActionsMenu = ({ client, activeTab, onDelete, onRestore, onPause, onResume, compact = false }) => {
     const [open, setOpen] = useState(false);
     const buttonRef = useRef(null);
     const menuRef = useRef(null);
@@ -317,7 +317,7 @@ const ClientActionsMenu = ({ client, activeTab, onDelete, onRestore, onPause, on
                 ref={buttonRef}
                 type="button"
                 onClick={toggleMenu}
-                className="rounded-lg p-2 text-gray-500 transition-colors hover:bg-gray-100 hover:text-gray-800"
+                className={`rounded-lg ${compact ? 'p-1.5' : 'p-2'} text-gray-500 transition-colors hover:bg-gray-100 hover:text-gray-800`}
                 aria-label={`Mais ações para ${client.nome}`}
                 aria-haspopup="menu"
                 aria-expanded={open}
@@ -375,8 +375,7 @@ const ClientsList = () => {
     const [searchParams, setSearchParams] = useSearchParams();
     const [allClients, setAllClients] = useState([]);
     const [isLoading, setIsLoading] = useState(true);
-    const [toasts, setToasts] = useState([]);
-    const toastTimersRef = useRef({});
+    const loadRequestRef = useRef(0);
     const [searchTerm, setSearchTerm] = useState('');
     const [appliedSearchTerm, setAppliedSearchTerm] = useState('');
     useEffect(() => {
@@ -406,6 +405,34 @@ const ClientsList = () => {
     const [commissionReportSelection, setCommissionReportSelection] = useState(null);
     const { logActivity } = useActivityLog();
     const filterDropdownRef = useRef(null);
+
+    // A tabela usa só a rolagem da página: o cabeçalho fica preso logo abaixo da barra de
+    // ferramentas. Se não couber na largura, ela rola de lado com a coluna Ações sempre visível.
+    const [toolbarElement, setToolbarElement] = useState(null);
+    const [toolbarHeight, setToolbarHeight] = useState(0);
+    const [tableWrapper, setTableWrapper] = useState(null);
+    const [tableOverflowing, setTableOverflowing] = useState(false);
+
+    useLayoutEffect(() => {
+        if (!toolbarElement || typeof ResizeObserver === 'undefined') return undefined;
+        const update = () => setToolbarHeight(toolbarElement.offsetHeight);
+        update();
+        const observer = new ResizeObserver(update);
+        observer.observe(toolbarElement);
+        return () => observer.disconnect();
+    }, [toolbarElement]);
+
+    useLayoutEffect(() => {
+        const table = tableWrapper?.querySelector('table');
+        if (!table || typeof ResizeObserver === 'undefined') return undefined;
+        const update = () => setTableOverflowing(table.offsetWidth > tableWrapper.clientWidth + 1);
+        update();
+        const observer = new ResizeObserver(update);
+        observer.observe(tableWrapper);
+        observer.observe(table);
+        return () => observer.disconnect();
+    }, [tableWrapper]);
+    const stickyActionsClass = tableOverflowing ? 'sticky right-0 bg-inherit shadow-[-10px_0_12px_-12px_rgba(15,23,42,0.4)]' : '';
     
     // Verifica se o usuário é assistente (não vê dados de financiamento)
     const isAssistant = user?.role === 'ASSISTENTE';
@@ -413,26 +440,20 @@ const ClientsList = () => {
     const brokerSuggestions = useMemo(() => [...new Set(allClients.map(client => client.corretor?.trim()).filter(Boolean))].sort((first, second) => first.localeCompare(second, 'pt-BR')), [allClients]);
     const detailsClient = detailsClientId ? allClients.find(client => client.id === detailsClientId) : null;
     
+    // Só a primeira carga ocupa a tela; as atualizações após salvar acontecem por trás,
+    // mantendo a lista, a rolagem e o Kanban onde estavam. Respostas antigas são descartadas.
     const loadClients = async () => {
-        setIsLoading(true);
+        const request = ++loadRequestRef.current;
         try {
             const clients = await fetchClients();
-            setAllClients(clients);
+            if (request === loadRequestRef.current) setAllClients(clients);
         } catch (error) {
             console.error("Erro ao buscar clientes:", error);
+            if (request === loadRequestRef.current) toast.error('Não foi possível atualizar a lista de clientes.');
         } finally {
-            setIsLoading(false);
+            if (request === loadRequestRef.current) setIsLoading(false);
         }
     };
-
-    useEffect(() => {
-        return () => {
-            // cleanup any pending toast timers
-            const timers = toastTimersRef.current || {};
-            Object.values(timers).forEach(t => clearTimeout(t));
-            toastTimersRef.current = {};
-        };
-    }, []);
 
     // Fechar dropdown ao clicar fora
     useEffect(() => {
@@ -454,28 +475,6 @@ const ClientsList = () => {
         }
         return () => document.removeEventListener('mousedown', handleClickOutside);
     }, [isFilterDropdownOpen]);
-
-    const addToast = (message, type = 'info', duration = 3000) => {
-        const id = `${Date.now()}-${Math.random().toString(36).slice(2,9)}`;
-        const toast = { id, message, type, visible: false };
-        setToasts(prev => [...prev, toast]);
-
-        // trigger enter animation on next tick
-        requestAnimationFrame(() => {
-            setToasts(prev => prev.map(t => t.id === id ? { ...t, visible: true } : t));
-        });
-
-        // schedule removal
-        toastTimersRef.current[id] = setTimeout(() => {
-            // start exit animation
-            setToasts(prev => prev.map(t => t.id === id ? { ...t, visible: false } : t));
-            // remove after animation
-            setTimeout(() => {
-                setToasts(prev => prev.filter(t => t.id !== id));
-                delete toastTimersRef.current[id];
-            }, 220);
-        }, duration);
-    };
 
     useEffect(() => {
         loadClients();
@@ -529,17 +528,17 @@ const ClientsList = () => {
 
             if (isNewClient) {
                 logActivity && logActivity(`Cliente '${savedClient.nome}' adicionado.`);
-                addToast(`Cliente ${savedClient.nome} adicionado com sucesso`, 'success');
+                toast.success(`Cliente ${savedClient.nome} adicionado com sucesso`);
             } else {
                 logActivity && logActivity(`Cliente '${savedClient.nome}' atualizado.`);
-                addToast(`Cliente ${savedClient.nome} atualizado com sucesso`, 'success');
+                toast.success(`Cliente ${savedClient.nome} atualizado com sucesso`);
             }
 
             handleCloseModal();
             loadClients(); // Recarrega os dados para exibir as atualizações
         } catch (error) {
             console.error('Erro ao salvar cliente:', error);
-            addToast(`Erro ao salvar cliente: ${error.message || 'Tente novamente'}`, 'error');
+            toast.error(`Erro ao salvar cliente: ${error.message || 'Tente novamente'}`);
             throw error;
         }
     };
@@ -556,12 +555,12 @@ const ClientsList = () => {
                 try {
                     await deleteClient(client.id);
                     logActivity && logActivity(`Cliente '${client.nome}' excluído.`);
-                    addToast(`Cliente ${client.nome} excluído com sucesso`, 'success');
+                    toast.success(`Cliente ${client.nome} excluído com sucesso`);
                     loadClients();
                     setConfirmModal({ isOpen: false });
                 } catch (error) {
                     console.error("Erro ao excluir cliente:", error);
-                    addToast('Erro ao excluir cliente', 'error');
+                    toast.error('Erro ao excluir cliente');
                     setConfirmModal({ isOpen: false });
                 }
             }
@@ -579,7 +578,7 @@ const ClientsList = () => {
         try {
             await saveClient({ id: client.id, status: 'Assinado-Movido', dataAssinaturaContrato: signatureDate });
             logActivity && logActivity(`Cliente '${client.nome}' concluído e movido para Assinados`);
-            addToast(`${client.nome} concluído com sucesso`, 'success');
+            toast.success(`${client.nome} concluído com sucesso`);
             setCompletionClient(null);
             await loadClients();
         } catch (error) {
@@ -601,7 +600,7 @@ const ClientsList = () => {
                 dataRetomada: resumeDate,
             });
             logActivity && logActivity(`Cliente '${client.nome}' colocado em espera`);
-            addToast(`${client.nome} foi colocado em espera`, 'success');
+            toast.success(`${client.nome} foi colocado em espera`);
             setPauseClient(null);
             await loadClients();
         } catch (error) {
@@ -621,12 +620,12 @@ const ClientsList = () => {
                 try {
                     await saveClient({ id: client.id, emEspera: false });
                     logActivity && logActivity(`Atendimento de '${client.nome}' retomado`);
-                    addToast(`${client.nome} voltou ao fluxo ativo`, 'success');
+                    toast.success(`${client.nome} voltou ao fluxo ativo`);
                     setConfirmModal({ isOpen: false });
                     await loadClients();
                 } catch (error) {
                     console.error('Erro ao retomar cliente:', error);
-                    addToast('Não foi possível retomar o atendimento', 'error');
+                    toast.error('Não foi possível retomar o atendimento');
                 }
             }
         });
@@ -643,12 +642,12 @@ const ClientsList = () => {
                 try {
                     await saveClient({ id: client.id, status: 'Arquivado' });
                     logActivity && logActivity(`Cliente '${client.nome}' arquivado`);
-                    addToast(`${client.nome} arquivado com sucesso`, 'success');
+                    toast.success(`${client.nome} arquivado com sucesso`);
                     loadClients();
                     setConfirmModal({ isOpen: false });
                 } catch (error) {
                     console.error("Erro ao arquivar cliente:", error);
-                    addToast('Erro ao arquivar cliente', 'error');
+                    toast.error('Erro ao arquivar cliente');
                     setConfirmModal({ isOpen: false });
                 }
             }
@@ -666,12 +665,12 @@ const ClientsList = () => {
                 try {
                     await saveClient({ id: client.id, status: 'Aprovado' });
                     logActivity && logActivity(`Cliente '${client.nome}' restaurado para Processos Ativos`);
-                    addToast(`${client.nome} restaurado com sucesso`, 'success');
+                    toast.success(`${client.nome} restaurado com sucesso`);
                     loadClients();
                     setConfirmModal({ isOpen: false });
                 } catch (error) {
                     console.error("Erro ao restaurar cliente:", error);
-                    addToast('Erro ao restaurar cliente', 'error');
+                    toast.error('Erro ao restaurar cliente');
                     setConfirmModal({ isOpen: false });
                 }
             }
@@ -689,12 +688,12 @@ const ClientsList = () => {
                 try {
                     await saveClient({ id: client.id, status: 'Assinado-Movido' });
                     logActivity && logActivity(`Cliente '${client.nome}' restaurado para Assinados`);
-                    addToast(`${client.nome} restaurado para Assinados`, 'success');
+                    toast.success(`${client.nome} restaurado para Assinados`);
                     loadClients();
                     setConfirmModal({ isOpen: false });
                 } catch (error) {
                     console.error("Erro ao restaurar cliente:", error);
-                    addToast('Erro ao restaurar cliente', 'error');
+                    toast.error('Erro ao restaurar cliente');
                     setConfirmModal({ isOpen: false });
                 }
             }
@@ -710,11 +709,11 @@ const ClientsList = () => {
         try {
             await saveClient({ id: clientId, remuneracaoPaga: !currentValue });
             logActivity && logActivity(`Remuneração Paga ${!currentValue ? 'marcada' : 'desmarcada'} para cliente ${clientId}`);
-            addToast(`Remuneração Paga ${!currentValue ? 'marcada' : 'desmarcada'}`, 'success');
+            toast.success(`Remuneração Paga ${!currentValue ? 'marcada' : 'desmarcada'}`);
         } catch (error) {
             console.error('Erro ao atualizar remuneração paga:', error);
             setAllClients(prevClients);
-            addToast('Erro ao atualizar remuneração paga', 'error');
+            toast.error('Erro ao atualizar remuneração paga');
         }
     };
 
@@ -727,11 +726,11 @@ const ClientsList = () => {
         try {
             await saveClient({ id: clientId, comissaoPaga: !currentValue });
             logActivity && logActivity(`Comissão Paga ${!currentValue ? 'marcada' : 'desmarcada'} para cliente ${clientId}`);
-            addToast(`Comissão Paga ${!currentValue ? 'marcada' : 'desmarcada'}`, 'success');
+            toast.success(`Comissão Paga ${!currentValue ? 'marcada' : 'desmarcada'}`);
         } catch (error) {
             console.error('Erro ao atualizar comissão paga:', error);
             setAllClients(prevClients);
-            addToast('Erro ao atualizar comissão paga', 'error');
+            toast.error('Erro ao atualizar comissão paga');
         }
     };
 
@@ -798,7 +797,7 @@ const ClientsList = () => {
             agencia: 'Agência',
             responsavel: 'Responsável',
             status: 'Status',
-            venda: 'Venda',
+            venda: 'Tipo',
             modalidade: 'Modalidade',
         };
 
@@ -807,7 +806,7 @@ const ClientsList = () => {
             .map(([key, value]) => ({
                 key,
                 label: labels[key],
-                value: key === 'venda' ? 'Sim' : value,
+                value: key === 'venda' ? (value === 'sim' ? 'Com venda' : 'Sem venda') : value,
             }));
 
         if (monthYearFilter && activeTab !== 'active') {
@@ -849,8 +848,9 @@ const ClientsList = () => {
     };
 
     const filteredClients = useMemo(() => {
-        const search = appliedSearchTerm.toLowerCase();
-        
+        const search = searchable(appliedSearchTerm);
+        const searchDigits = search.replace(/\D/g, '');
+
         const filtered = allClients.filter(client => {
             // tab filtering
             let tabMatch = true;
@@ -889,17 +889,14 @@ const ClientsList = () => {
                 return tabMatch && agenciaMatch && responsavelMatch && statusMatch && vendaMatch && modalidadeMatch && waitingMatch && stalledMatch && monthYearMatch;
             }
             
-            // Busca em nome
-            const nomeMatch = client.nome && client.nome.toLowerCase().includes(search);
-            
-            // Busca em CPF (só faz busca se o termo tiver números)
-            const searchNumeros = search.replace(/\D/g, '');
-            const cpfMatch = searchNumeros.length > 0 && client.cpf && client.cpf.replace(/\D/g, '').includes(searchNumeros);
-            
-            // Busca em imóvel
-            const imovelMatch = client.imovel && client.imovel.toLowerCase().includes(search);
-            
-            const textMatch = nomeMatch || cpfMatch || imovelMatch;
+            // Nome, imóvel, cidade e atendimento, sem diferenciar acentos.
+            const fieldMatch = [client.nome, client.imovel, client.cidade, client.corretor, client.responsavel]
+                .some(value => searchable(value).includes(search));
+
+            // CPF (só faz busca se o termo tiver números)
+            const cpfMatch = searchDigits.length > 0 && client.cpf && client.cpf.replace(/\D/g, '').includes(searchDigits);
+
+            const textMatch = fieldMatch || cpfMatch;
 
             return tabMatch && agenciaMatch && responsavelMatch && statusMatch && vendaMatch && modalidadeMatch && waitingMatch && stalledMatch && monthYearMatch && textMatch;
         });
@@ -1121,36 +1118,37 @@ const ClientsList = () => {
                     </div>
                 </div>
 
-                {/* Checkboxes lado a lado */}
-                {/* Divisor */}
-                <div className="border-t border-gray-100"></div>
-
-                {/* Checkboxes */}
+                {/* Tipo: com ou sem venda */}
                 <div>
-                    <label className="block text-xs font-semibold text-gray-600 uppercase tracking-wider mb-3">Tipo</label>
-                    <div className="space-y-2">
-                        <label className="flex items-center gap-3 px-3 py-2.5 hover:bg-gray-50 rounded-xl cursor-pointer transition-all group border border-transparent hover:border-gray-200">
-                            <input
-                                type="checkbox"
-                                checked={filters.venda === 'sim'}
-                                onChange={(e) => setFilters({ ...filters, venda: e.target.checked ? 'sim' : '' })}
-                                className="w-4 h-4 text-primary bg-white border-gray-300 rounded focus:ring-primary focus:ring-2 cursor-pointer"
-                            />
-                            <span className="text-sm font-medium text-gray-700 group-hover:text-gray-900 select-none">Venda</span>
-                        </label>
+                    <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-gray-600">Tipo</p>
+                    <div role="group" aria-label="Filtrar por tipo" className="grid grid-cols-3 gap-1 rounded-xl bg-slate-100 p-1">
+                        {[['', 'Todos'], ['sim', 'Com venda'], ['nao', 'Sem venda']].map(([value, label]) => (
+                            <button
+                                key={label}
+                                type="button"
+                                aria-pressed={filters.venda === value}
+                                onClick={() => setFilters(current => ({ ...current, venda: value }))}
+                                className={`min-h-9 rounded-lg px-2 text-xs font-semibold transition-colors ${filters.venda === value ? 'bg-white text-primary shadow-sm' : 'text-gray-500 hover:text-gray-800'}`}
+                            >
+                                {label}
+                            </button>
+                        ))}
                     </div>
                 </div>
 
-                {/* Footer com botão de limpar */}
-                <div className="px-4 py-3 bg-gray-50 border-t border-gray-100 rounded-b-2xl flex justify-between gap-3">
+                {/* Rodapé: limpar e quantidade resultante */}
+                <div className="flex items-center justify-between gap-3 border-t border-gray-100 pt-3">
                     <button
+                        type="button"
                         onClick={handleClearFilters}
                         disabled={activeFiltersCount === 0}
-                        className="px-3 py-1.5 text-xs font-medium text-gray-700 hover:text-gray-900 hover:bg-gray-200 rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                        className="rounded-lg px-2 py-1.5 text-sm font-semibold text-gray-600 transition-colors hover:bg-gray-100 hover:text-gray-900 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent"
                     >
-                        Limpar Filtros
+                        Limpar filtros
                     </button>
-                    {mobile && <button type="button" onClick={() => setIsFilterDropdownOpen(false)} className="min-h-11 rounded-xl bg-primary px-4 text-sm font-semibold text-white">Ver {filteredClients.length} {filteredClients.length === 1 ? 'cliente' : 'clientes'}</button>}
+                    {mobile
+                        ? <button type="button" onClick={() => setIsFilterDropdownOpen(false)} className="min-h-11 rounded-xl bg-primary px-4 text-sm font-semibold text-white">Ver {clientCountLabel(filteredClients.length)}</button>
+                        : <span className="text-xs font-medium text-gray-500" aria-live="polite">{clientCountLabel(filteredClients.length)}</span>}
                 </div>
             </div>
         </div>
@@ -1174,12 +1172,12 @@ const ClientsList = () => {
             const savedClient = await saveClient({ id: clientId, status: newStatus });
             setAllClients(list => list.map(c => c.id === clientId ? savedClient : c));
             logActivity && logActivity(`Status do cliente ${clientId} alterado para ${newStatus}`);
-            addToast('Status atualizado com sucesso.', 'success');
+            toast.success('Status atualizado com sucesso.');
         } catch (error) {
             // reverte para o estado anterior em caso de falha
             console.error('Erro ao atualizar status:', error);
             setAllClients(list => list.map(c => c.id === clientId ? { ...c, status: prevStatus, statusSince: prevClient?.statusSince } : c));
-            addToast('Erro ao atualizar status.', 'error');
+            toast.error('Erro ao atualizar status.');
         } finally {
             setUpdatingStatusMap(m => {
                 const copy = { ...m };
@@ -1195,7 +1193,7 @@ const ClientsList = () => {
 
     return (
         <div id="active-clients-content" className="fade-in mx-auto min-h-full w-full max-w-[1600px] min-w-0 p-3 sm:px-7 sm:pb-7 sm:pt-3">
-            <section className="app-card sticky top-0 z-40 mb-3 overflow-visible rounded-2xl border bg-white sm:mb-5">
+            <section ref={setToolbarElement} className="app-card sticky top-0 z-40 mb-3 overflow-visible rounded-2xl border bg-white sm:mb-5">
                 <div className="flex items-center border-b border-[#E7ECEF] px-3 py-2 sm:px-4">
                 <div className="no-scrollbar flex overflow-x-auto rounded-xl bg-slate-100 p-1" role="tablist" aria-label="Situação dos clientes">
                     {[
@@ -1222,17 +1220,17 @@ const ClientsList = () => {
                         </button>
                     ))}
                 </div>
-                <span className="ml-auto hidden text-xs font-semibold text-gray-400 sm:block">{filteredClients.length} cliente(s)</span>
+                <span className="ml-auto hidden text-xs font-semibold text-gray-400 sm:block">{clientCountLabel(filteredClients.length)}</span>
                 </div>
 
             <div className="p-3 sm:p-4" aria-label="Ferramentas de clientes">
-                <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
+                <div className="flex flex-col gap-3 xl:flex-row xl:items-center">
                     <div className="flex min-w-0 flex-1 flex-col gap-2 sm:flex-row">
                         <div className="min-w-0 flex-1">
                             <SearchInput
                                 id="search-client"
                                 label="Pesquisar clientes"
-                                placeholder="Buscar por nome, CPF ou imóvel"
+                                placeholder={mobile ? 'Nome, CPF, imóvel, corretor' : 'Buscar por nome, CPF, imóvel ou corretor'}
                                 value={searchTerm}
                                 onChange={setSearchTerm}
                                 onClear={() => { setSearchTerm(''); setAppliedSearchTerm(''); }}
@@ -1251,7 +1249,7 @@ const ClientsList = () => {
                         )}
                     </div>
 
-                    <div className="flex flex-wrap items-center justify-between gap-2 lg:justify-end">
+                    <div className="flex flex-wrap items-center justify-between gap-2 lg:justify-start xl:justify-end">
                         {!mobile && activeTab === 'active' && (
                             <button
                                 type="button"
@@ -1317,7 +1315,7 @@ const ClientsList = () => {
                         <button
                             type="button"
                             onClick={() => handleOpenModal()}
-                            className="flex min-h-11 flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-primary/90 focus:outline-none focus:ring-2 focus:ring-primary/30 sm:flex-none"
+                            className="flex min-h-11 flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-primary lg:ml-auto px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-primary/90 focus:outline-none focus:ring-2 focus:ring-primary/30 sm:flex-none"
                         >
                             <PlusCircle size={18} />
                             <span>Novo cliente</span>
@@ -1330,7 +1328,10 @@ const ClientsList = () => {
                         <div className="min-w-0">
                             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                                 <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-gray-500"><LockKeyhole size={13} aria-hidden="true" />Comissões líquidas estimadas a receber</span>
-                                <span className="min-w-0 max-w-full text-lg font-bold tabular-nums text-primary [overflow-wrap:anywhere]">{formatClientCommission(commissionSummary.total)}</span>
+                                {/* Sem nenhum valor conhecido, "R$ 0,00" pareceria "nada a receber". */}
+                                {Number(commissionSummary.total) === 0 && (commissionSummary.missingCount > 0 || commissionSummary.reviewCount > 0)
+                                    ? <span className="text-lg font-bold text-gray-500">{commissionSummary.missingCount > 0 ? 'A informar' : 'A revisar'}</span>
+                                    : <span className="min-w-0 max-w-full text-lg font-bold tabular-nums text-primary [overflow-wrap:anywhere]">{formatClientCommission(commissionSummary.total)}</span>}
                             </div>
                             <p className="mt-0.5 text-xs text-gray-500">{commissionSummary.count} {commissionSummary.count === 1 ? 'venda' : 'vendas'} na seleção{commissionSummary.missingCount > 0 && ` · ${commissionSummary.missingCount} ${commissionSummary.missingCount === 1 ? 'comissão a informar' : 'comissões a informar'}`}</p>
                             {commissionSummary.reviewCount > 0 && <p className="mt-1 text-xs font-semibold text-amber-700">Total parcial · {commissionSummary.reviewCount} {commissionSummary.reviewCount === 1 ? 'comissão precisa' : 'comissões precisam'} de revisão</p>}
@@ -1356,7 +1357,7 @@ const ClientsList = () => {
                         ))}
                         <button
                             type="button"
-                            onClick={() => { handleClearFilters(); setMonthYearFilter(''); }}
+                            onClick={handleClearFilters}
                             className="px-2 py-1 text-xs font-semibold text-gray-500 hover:text-gray-800"
                         >
                             Limpar todos
@@ -1499,18 +1500,18 @@ const ClientsList = () => {
 
             {/* Visualização Desktop - Tabela */}
             {viewMode === 'table' && (
-                <div className="app-card hidden overflow-hidden rounded-2xl border bg-white lg:block">
-                    <div className="max-h-[calc(100vh-250px)] overflow-auto">
-                        <table className="w-full min-w-[1080px] text-left">
-                            <thead className="sticky top-0 z-10 border-b border-gray-200 bg-gray-50/95 backdrop-blur">
-                                <tr>
+                <div className="app-card hidden overflow-clip rounded-2xl border bg-white lg:block">
+                    <div ref={setTableWrapper} className={tableOverflowing ? 'thin-scrollbar overflow-x-auto' : 'overflow-x-clip'}>
+                        <table className="w-full text-left">
+                            <thead className="sticky z-10 border-b border-gray-200 bg-gray-50/95 backdrop-blur" style={{ top: tableOverflowing ? 0 : toolbarHeight }}>
+                                <tr className="bg-inherit">
                                     <SortableHeader label="Cliente" column="nome" sortDescriptor={sortDescriptor} onSort={handleSort} />
                                     <SortableHeader label="Imóvel" column="imovel" sortDescriptor={sortDescriptor} onSort={handleSort} />
                                     <SortableHeader label="Atendimento" column="responsavel" sortDescriptor={sortDescriptor} onSort={handleSort} />
                                     <SortableHeader label="Status" column="status" sortDescriptor={sortDescriptor} onSort={handleSort} />
                                     {activeTab !== 'active' && <SortableHeader label="Concluído em" column="dataAssinaturaContrato" sortDescriptor={sortDescriptor} onSort={handleSort} />}
                                     {!isAssistant && <SortableHeader label="Financeiro" column="valorFinanciado" sortDescriptor={sortDescriptor} onSort={handleSort} align="right" />}
-                                    <th className="px-4 py-3 text-right text-[11px] font-semibold uppercase tracking-wider text-gray-500">Ações</th>
+                                    <th className={`px-3 py-3 text-right text-[11px] font-semibold uppercase tracking-wider text-gray-500 ${stickyActionsClass}`}>Ações</th>
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-gray-100">
@@ -1522,8 +1523,8 @@ const ClientsList = () => {
                                     const needsAttention = ['Inconforme', 'Aguardando Reserva'].includes(client.status);
                                     return (
                                         <tr key={client.id} className={`group transition-all ${client.emEspera ? 'bg-slate-50/90 opacity-70 hover:opacity-90' : 'bg-white hover:bg-gray-50/80'}`}>
-                                            <td className={`border-l-2 px-4 py-3 ${needsAttention ? 'border-l-amber-400' : 'border-l-transparent'}`}>
-                                                <div className="flex min-w-[200px] items-center gap-3">
+                                            <td className={`border-l-2 px-3 py-3 ${needsAttention ? 'border-l-amber-400' : 'border-l-transparent'}`}>
+                                                <div className="flex min-w-[180px] items-center gap-3">
                                                     {activeTab === 'active' ? (
                                                         <ClientAgeAvatar createdAt={client.createdAt} />
                                                     ) : (
@@ -1539,19 +1540,19 @@ const ClientsList = () => {
                                                     </div>
                                                 </div>
                                             </td>
-                                            <td className="px-4 py-3">
-                                                <div className="max-w-[220px]">
+                                            <td className="px-3 py-3">
+                                                <div className="max-w-[200px]">
                                                     <p className="truncate text-sm font-medium text-gray-800">{imovelName || 'Imóvel não informado'}</p>
                                                     <p className="truncate text-xs text-gray-500">{[imovelMeta, client.cidade, client.matricula && `Matrícula ${client.matricula}`].filter(Boolean).join(' · ') || 'Sem detalhes'}</p>
                                                 </div>
                                             </td>
-                                            <td className="px-4 py-3">
-                                                <div className="max-w-[180px]">
+                                            <td className="px-3 py-3">
+                                                <div className="max-w-[170px]">
                                                     <p className="truncate text-sm font-medium text-gray-800">{client.corretor || client.responsavel || 'Não definido'}</p>
                                                     <p className="truncate text-xs text-gray-500">{[client.responsavel && client.responsavel !== client.corretor ? `Responsável: ${client.responsavel}` : null, client.agencia].filter(Boolean).join(' · ') || 'Sem agência'}</p>
                                                 </div>
                                             </td>
-                                            <td className="px-4 py-3">
+                                            <td className="px-3 py-3">
                                                 {activeTab === 'active' ? (
                                                     <div>
                                                         <StatusSelect currentStatus={client.status} clientId={client.id} onChange={(newStatus) => handleQuickStatusUpdate(client.id, newStatus)} disabled={client.emEspera || !!updatingStatusMap[client.id]} loading={!!updatingStatusMap[client.id]} />
@@ -1561,14 +1562,14 @@ const ClientsList = () => {
                                                 ) : <StatusBadge status={client.status} />}
                                             </td>
                                             {activeTab !== 'active' && (
-                                                <td className="px-4 py-3">
+                                                <td className="px-3 py-3">
                                                     {client.dataAssinaturaContrato ? (
                                                         <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-sm text-gray-600"><Calendar size={14} />{formatDate(client.dataAssinaturaContrato)}</span>
                                                     ) : <span className="text-xs text-gray-400">Não informada</span>}
                                                 </td>
                                             )}
                                             {!isAssistant && (
-                                                <td className="px-4 py-3 text-right">
+                                                <td className="px-3 py-3 text-right">
                                                     <p className="whitespace-nowrap text-sm font-semibold text-gray-900">{client.valorFinanciado ? new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(Number(client.valorFinanciado)) : '—'}</p>
                                                     <p className="text-xs text-gray-500">{[client.modalidade, client.venda ? 'Venda' : null].filter(Boolean).join(' · ') || 'Sem modalidade'}</p>
                                                     {commission && <p className={`mt-1 text-xs font-semibold ${commission.requiresReview ? 'text-amber-700' : 'text-primary'}`}>Comissão líquida estimada · {commission.requiresReview ? 'Revisar valores' : formatClientCommission(commission.net)}</p>}
@@ -1580,15 +1581,15 @@ const ClientsList = () => {
                                                     )}
                                                 </td>
                                             )}
-                                            <td className="px-4 py-3">
-                                                <div className="flex items-center justify-end gap-1">
-                                                    <button type="button" onClick={() => handleOpenModal(client)} className="rounded-lg p-2 text-primary transition-colors hover:bg-primary/10" title="Editar cliente"><FilePenLine size={17} /></button>
+                                            <td className={`px-3 py-3 ${stickyActionsClass}`}>
+                                                <div className="flex items-center justify-end gap-0.5">
+                                                    <button type="button" onClick={() => handleOpenModal(client)} className="rounded-lg p-1.5 text-primary transition-colors hover:bg-primary/10" title="Editar cliente"><FilePenLine size={17} /></button>
                                                     {activeTab === 'active' && !client.emEspera && client.status === 'Assinando Contrato' && (
-                                                        <button type="button" onClick={() => handleRequestCompletion(client)} className="rounded-lg p-2 text-emerald-600 transition-colors hover:bg-emerald-50" title="Concluir processo"><CheckCircle2 size={17} /></button>
+                                                        <button type="button" onClick={() => handleRequestCompletion(client)} className="rounded-lg p-1.5 text-emerald-600 transition-colors hover:bg-emerald-50" title="Concluir processo"><CheckCircle2 size={17} /></button>
                                                     )}
-                                                    {activeTab === 'signed' && <button type="button" onClick={() => handleArchive(client)} className="rounded-lg p-2 text-orange-600 hover:bg-orange-50" title="Arquivar cliente"><Archive size={17} /></button>}
-                                                    {activeTab === 'archived' && <button type="button" onClick={() => handleRestoreToSigned(client)} className="rounded-lg p-2 text-primary hover:bg-primary/10" title="Restaurar para assinados"><RotateCcw size={17} /></button>}
-                                                    <ClientActionsMenu client={client} activeTab={activeTab} onDelete={handleDelete} onRestore={handleRestore} onPause={setPauseClient} onResume={handleResumeClient} />
+                                                    {activeTab === 'signed' && <button type="button" onClick={() => handleArchive(client)} className="rounded-lg p-1.5 text-orange-600 hover:bg-orange-50" title="Arquivar cliente"><Archive size={17} /></button>}
+                                                    {activeTab === 'archived' && <button type="button" onClick={() => handleRestoreToSigned(client)} className="rounded-lg p-1.5 text-primary hover:bg-primary/10" title="Restaurar para assinados"><RotateCcw size={17} /></button>}
+                                                    <ClientActionsMenu compact client={client} activeTab={activeTab} onDelete={handleDelete} onRestore={handleRestore} onPause={setPauseClient} onResume={handleResumeClient} />
                                                 </div>
                                             </td>
                                         </tr>
@@ -1663,7 +1664,7 @@ const ClientsList = () => {
                                         {!isAssistant && <div className="mt-2">
                                             {client.valorFinanciado ? (
                                                 <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-gradient-to-r from-green-50 to-emerald-50 border border-green-200 text-green-700 text-xs font-semibold">
-                                                    💰 R$ {parseFloat(client.valorFinanciado).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                                    {new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(Number(client.valorFinanciado))}
                                                 </span>
                                             ) : (
                                                 <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-gray-50 border border-gray-200 text-gray-500 text-xs">
@@ -1935,30 +1936,6 @@ const ClientsList = () => {
                 confirmText={confirmModal.confirmText}
                 warning={confirmModal.warning}
             />
-            {/* Toasts empilhados com animação */}
-            <div className="fixed right-2 sm:right-4 bottom-2 sm:bottom-4 left-2 sm:left-auto z-50 flex flex-col items-end gap-2" aria-live="polite">
-                {toasts.map(t => (
-                    <div key={t.id} className={`w-full sm:w-auto transform transition-all duration-200 ${t.visible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-2'}`}>
-                        {t.type === 'success' && (
-                            <div className="px-3 sm:px-4 py-2 rounded-lg flex items-center gap-2 sm:gap-3 border border-emerald-200 bg-emerald-50 text-emerald-700 shadow-sm">
-                                <CheckCircle2 size={16} className="text-emerald-600 shrink-0" />
-                                <div className="text-xs sm:text-sm">{t.message}</div>
-                            </div>
-                        )}
-                        {t.type === 'error' && (
-                            <div className="px-3 sm:px-4 py-2 rounded-lg flex items-center gap-2 sm:gap-3 border border-red-200 bg-red-50 text-red-700 shadow-sm">
-                                <AlertCircle size={16} className="text-red-600 shrink-0" />
-                                <div className="text-xs sm:text-sm">{t.message}</div>
-                            </div>
-                        )}
-                        {t.type !== 'success' && t.type !== 'error' && (
-                            <div className="px-3 sm:px-4 py-2 rounded-lg flex items-center gap-2 sm:gap-3 border border-gray-200 bg-white text-gray-800 shadow-sm">
-                                <div className="text-xs sm:text-sm">{t.message}</div>
-                            </div>
-                        )}
-                    </div>
-                ))}
-            </div>
         </div>
     );
 };

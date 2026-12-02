@@ -7,6 +7,7 @@ import StatusBadge from './ui/StatusBadge';
 import FancySelect from './FancySelect';
 import ClientStatusAge from './ClientStatusAge';
 import ClientAgeAvatar from './ClientAgeAvatar';
+import { formatCPF } from '../utils/cpf';
 import { useAuth } from '../context/AuthContext';
 import { formatClientCommission, getClientCommissionBreakdown } from '../utils/clientCommission';
 
@@ -112,7 +113,7 @@ export default function KanbanCard({
         {client.cpf && (
           <div className="group flex items-center gap-1.5 relative">
             <span>CPF:</span>
-            <span className="font-mono">{client.cpf}</span>
+            <span className="tabular-nums">{formatCPF(client.cpf)}</span>
             <button
               onClick={handleCopyCpf}
               className="rounded p-0.5 text-gray-400 transition hover:bg-gray-100 hover:text-primary"
