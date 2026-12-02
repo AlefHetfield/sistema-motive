@@ -3,6 +3,7 @@ import { useToast } from '../hooks/useToast'; // Importar toast
 import { X, User, FileText, Home, Briefcase, Hash, AlignLeft, Check, Trash2, MapPin, Loader2, LockKeyhole } from 'lucide-react';
 import ModernInput, { ModernTextArea } from './ModernInput';
 import FancySelect from './FancySelect';
+import useDialog from './ui/useDialog';
 import { fetchProperties } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { formatClientCommission, getClientCommissionBreakdown, isVaniaBroker } from '../utils/clientCommission';
@@ -227,6 +228,8 @@ const ClientModal = ({ isOpen, onClose, onSave, clientToEdit, onDelete, brokerSu
 
     // control modal entry animation mounted state (must be declared unconditionally)
     const [mounted, setMounted] = useState(false);
+    const dialogRef = useRef(null);
+    useDialog(dialogRef, { open: isOpen, onClose, escape: 'pristine', busy: isSaving });
 
     useEffect(() => {
         if (isOpen) {
@@ -378,12 +381,12 @@ const ClientModal = ({ isOpen, onClose, onSave, clientToEdit, onDelete, brokerSu
 
     return (
         <div id="client-form-modal" className="mobile-safe-overlay fixed inset-0 z-[9700] flex items-center justify-center bg-black bg-opacity-50 p-4">
-            <div className={`flex max-h-[calc(100dvh-1.5rem)] w-full max-w-2xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl transform transition-all duration-200 ${mounted ? 'scale-100 opacity-100' : 'scale-95 opacity-0'}`}>
+            <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="form-title" className={`flex max-h-[calc(100dvh-1.5rem)] w-full max-w-2xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl transform transition-all duration-200 ${mounted ? 'scale-100 opacity-100' : 'scale-95 opacity-0'}`}>
                 <div className="flex items-center justify-between gap-3 p-4 sm:p-6">
                     <h3 id="form-title" className="text-2xl font-bold text-secondary">
-                        {clientToEdit ? 'Editar Cliente' : 'Dados do Emissor'}
+                        {clientToEdit ? 'Editar Cliente' : 'Novo Cliente'}
                     </h3>
-                    <button onClick={onClose} className="text-gray-400 hover:text-gray-600">
+                    <button type="button" onClick={onClose} aria-label="Fechar" className="text-gray-400 hover:text-gray-600">
                         <X size={24} />
                     </button>
                 </div>

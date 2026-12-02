@@ -5,6 +5,7 @@ import { fetchNextPropertyReference, fetchPropertyDrivePreview, fetchPropertySit
 import { PROPERTY_STATUSES } from './propertyConstants';
 import PropertyAddressSearch from './PropertyAddressSearch';
 import FancySelect from '../FancySelect';
+import useDialog from '../ui/useDialog';
 import { controlClass, formLabelClass, textAreaClass } from '../ui/styles';
 
 const PROPERTY_TYPES = ['Casa', 'Apartamento', 'Lote', 'Terreno', 'Sobrado', 'Chácara', 'Comercial', 'Outro'];
@@ -82,6 +83,8 @@ const Select = ({ label, options, ...props }) => (
 );
 
 export default function PropertyFormModal({ property, initialLocation, properties = [], onClose, onSave, isSaving }) {
+  const dialogRef = useRef(null);
+  useDialog(dialogRef, { onClose, escape: 'pristine', busy: isSaving });
   const [form, setForm] = useState(() => initialForm(property, initialLocation));
   const [isLocating, setIsLocating] = useState(Boolean(initialLocation));
   const [isGeneratingCode, setIsGeneratingCode] = useState(!property);
@@ -275,10 +278,10 @@ export default function PropertyFormModal({ property, initialLocation, propertie
   return (
     <div className="mobile-safe-overlay fixed inset-0 z-[9500] flex items-center justify-center bg-gray-950/40 p-3 backdrop-blur-[2px] sm:p-6">
       <button type="button" className="absolute inset-0" onClick={onClose} aria-label="Fechar cadastro" />
-      <form onSubmit={submit} className="relative flex max-h-[94vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
+      <form ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="property-form-title" onSubmit={submit} className="relative flex max-h-[94vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
         <header className="flex items-start justify-between gap-4 border-b border-gray-100 px-5 py-4 sm:px-6">
-          <div><p className="text-xs font-bold uppercase tracking-[0.15em] text-primary">Mapa de imóveis</p><h2 className="mt-1 text-xl font-bold text-gray-900">{property ? 'Editar imóvel' : 'Cadastrar imóvel'}</h2></div>
-          <button type="button" onClick={onClose} className="rounded-lg p-2 text-gray-400 hover:bg-gray-100 hover:text-gray-700"><X className="h-5 w-5" /></button>
+          <div><p className="text-xs font-bold uppercase tracking-[0.15em] text-primary">Mapa de imóveis</p><h2 id="property-form-title" className="mt-1 text-xl font-bold text-gray-900">{property ? 'Editar imóvel' : 'Cadastrar imóvel'}</h2></div>
+          <button type="button" onClick={onClose} aria-label="Fechar" className="rounded-lg p-2 text-gray-400 hover:bg-gray-100 hover:text-gray-700"><X className="h-5 w-5" /></button>
         </header>
 
         <div className="flex-1 space-y-6 overflow-y-auto px-5 py-5 sm:px-6">

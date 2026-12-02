@@ -41,6 +41,7 @@ import {
   X,
 } from 'lucide-react';
 import Button from '../components/ui/Button';
+import useDialog from '../components/ui/useDialog';
 import { compactControlClass } from '../components/ui/styles';
 import { EmptyState, LoadingState } from '../components/ui/FeedbackState';
 import StatusBadge from '../components/ui/StatusBadge';
@@ -149,7 +150,7 @@ function PropertyListCard({ property, selected, highlighted, onClick, onHover, o
       <button type="button" onClick={onClick} className="block w-full text-left">
         <div className="flex gap-2.5 p-2.5">
         <div className="flex h-[52px] w-16 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-gray-100">
-          {coverUrl && !imageFailed ? <img src={coverUrl} alt="" loading="lazy" decoding="async" onError={event => { if (driveCoverUrl && !event.currentTarget.dataset.driveFallback && event.currentTarget.src !== driveCoverUrl) { event.currentTarget.dataset.driveFallback = 'true'; event.currentTarget.src = driveCoverUrl; return; } setImageFailed(true); }} className="h-full w-full object-cover" /> : <div className="flex h-full w-full flex-col items-center justify-center bg-gradient-to-br from-slate-50 to-slate-100 text-gray-300"><ImageIcon className="h-5 w-5" /><span className="mt-0.5 text-[8px] font-semibold uppercase tracking-wide">Sem foto</span></div>}
+          {coverUrl && !imageFailed ? <img src={coverUrl} alt="" loading="lazy" decoding="async" onError={event => { if (driveCoverUrl && !event.currentTarget.dataset.driveFallback && event.currentTarget.src !== driveCoverUrl) { event.currentTarget.dataset.driveFallback = 'true'; event.currentTarget.src = driveCoverUrl; return; } setImageFailed(true); }} className="h-full w-full object-cover" /> : <div className="flex h-full w-full flex-col items-center justify-center bg-gradient-to-br from-slate-50 to-slate-100 text-gray-300"><ImageIcon className="h-5 w-5" /><span className="mt-0.5 text-[9px] font-semibold uppercase tracking-wide">Sem foto</span></div>}
         </div>
         <div className="min-w-0 flex-1">
           <div className="flex items-start justify-between gap-1.5"><p className="line-clamp-2 pr-7 text-sm font-bold leading-4 text-gray-900" title={displayTitle}>{displayTitle}</p><ChevronRight className="h-4 w-4 shrink-0 text-gray-300" /></div>
@@ -166,7 +167,7 @@ function PropertyListCard({ property, selected, highlighted, onClick, onHover, o
 }
 
 function DetailMetric({ icon, label, value }) {
-  return <div className="min-w-0 bg-white p-3">{icon}<p className="mt-2 text-[9px] font-bold uppercase tracking-[0.08em] text-slate-400">{label}</p><p className="mt-0.5 truncate text-sm font-bold text-slate-800">{value ?? '—'}</p></div>;
+  return <div className="min-w-0 bg-white p-3">{icon}<p className="mt-2 text-[10px] font-bold uppercase tracking-[0.08em] text-slate-400">{label}</p><p className="mt-0.5 truncate text-sm font-bold text-slate-800">{value ?? '—'}</p></div>;
 }
 
 function PropertyDetail({ property, onClose, onEdit, onDelete, onToggleFavorite, isFavoriteUpdating, canManageEngineerings, onOpenEngineering, onCreateEngineering, engineeringRevision, active }) {
@@ -346,7 +347,9 @@ function PropertyDetail({ property, onClose, onEdit, onDelete, onToggleFavorite,
 }
 
 function DeleteModal({ property, onClose, onConfirm, isDeleting }) {
-  return <div className="fixed inset-0 z-[9700] flex items-center justify-center bg-gray-950/40 p-4 backdrop-blur-[2px]"><button type="button" className="absolute inset-0" onClick={onClose} aria-label="Cancelar exclusão" /><div className="relative w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl"><span className="flex h-11 w-11 items-center justify-center rounded-xl bg-red-50 text-red-600"><Trash2 className="h-5 w-5" /></span><h2 className="mt-4 text-lg font-bold text-gray-900">Excluir imóvel?</h2><p className="mt-2 text-sm leading-6 text-gray-500">O imóvel <strong>{cleanPropertyTitle(property.title)}</strong> será removido do mapa e não poderá ser recuperado.</p><div className="mt-6 flex justify-end gap-2"><button type="button" onClick={onClose} className="rounded-xl px-4 py-2.5 text-sm font-bold text-gray-600 hover:bg-gray-100">Cancelar</button><button type="button" disabled={isDeleting} onClick={onConfirm} className="inline-flex items-center gap-2 rounded-xl bg-red-600 px-4 py-2.5 text-sm font-bold text-white hover:bg-red-700 disabled:opacity-50">{isDeleting && <Loader2 className="h-4 w-4 animate-spin" />}Excluir imóvel</button></div></div></div>;
+  const dialogRef = useRef(null);
+  useDialog(dialogRef, { onClose, busy: isDeleting });
+  return <div className="fixed inset-0 z-[9700] flex items-center justify-center bg-gray-950/40 p-4 backdrop-blur-[2px]"><button type="button" className="absolute inset-0" onClick={onClose} aria-label="Cancelar exclusão" /><div ref={dialogRef} role="alertdialog" aria-modal="true" aria-labelledby="delete-property-title" className="relative w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl"><span className="flex h-11 w-11 items-center justify-center rounded-xl bg-red-50 text-red-600"><Trash2 className="h-5 w-5" /></span><h2 id="delete-property-title" className="mt-4 text-lg font-bold text-gray-900">Excluir imóvel?</h2><p className="mt-2 text-sm leading-6 text-gray-500">O imóvel <strong>{cleanPropertyTitle(property.title)}</strong> será removido do mapa e não poderá ser recuperado.</p><div className="mt-6 flex justify-end gap-2"><button type="button" onClick={onClose} className="rounded-xl px-4 py-2.5 text-sm font-bold text-gray-600 hover:bg-gray-100">Cancelar</button><button type="button" disabled={isDeleting} onClick={onConfirm} className="inline-flex items-center gap-2 rounded-xl bg-red-600 px-4 py-2.5 text-sm font-bold text-white hover:bg-red-700 disabled:opacity-50">{isDeleting && <Loader2 className="h-4 w-4 animate-spin" />}Excluir imóvel</button></div></div></div>;
 }
 
 export default function PropertiesMap({ active = true, onOpenEngineering, onCreateEngineering, engineeringRevision = 0, toolbarTarget }) {

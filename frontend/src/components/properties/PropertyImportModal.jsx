@@ -1,8 +1,11 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { FileUp, Loader2, MapPinned, Upload, X } from 'lucide-react';
+import useDialog from '../ui/useDialog';
 
 export default function PropertyImportModal({ onClose, onImport, isImporting }) {
   const [file, setFile] = useState(null);
+  const dialogRef = useRef(null);
+  useDialog(dialogRef, { onClose, busy: isImporting });
 
   const submit = async event => {
     event.preventDefault();
@@ -15,10 +18,10 @@ export default function PropertyImportModal({ onClose, onImport, isImporting }) 
   return (
     <div className="mobile-safe-overlay fixed inset-0 z-[9600] flex items-center justify-center bg-gray-950/40 p-4 backdrop-blur-[2px]">
       <button type="button" className="absolute inset-0" onClick={onClose} aria-label="Fechar importação" />
-      <form onSubmit={submit} className="relative w-full max-w-lg overflow-hidden rounded-2xl bg-white shadow-2xl">
+      <form ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="property-import-title" onSubmit={submit} className="relative w-full max-w-lg overflow-hidden rounded-2xl bg-white shadow-2xl">
         <header className="flex items-start justify-between border-b border-gray-100 px-5 py-4">
-          <div><p className="text-xs font-bold uppercase tracking-[0.15em] text-primary">Migração</p><h2 className="mt-1 text-xl font-bold text-gray-900">Importar do My Maps</h2></div>
-          <button type="button" onClick={onClose} className="rounded-lg p-2 text-gray-400 hover:bg-gray-100"><X className="h-5 w-5" /></button>
+          <div><p className="text-xs font-bold uppercase tracking-[0.15em] text-primary">Migração</p><h2 id="property-import-title" className="mt-1 text-xl font-bold text-gray-900">Importar do My Maps</h2></div>
+          <button type="button" onClick={onClose} aria-label="Fechar" className="rounded-lg p-2 text-gray-400 hover:bg-gray-100"><X className="h-5 w-5" /></button>
         </header>
         <div className="p-5">
           <div className="mb-4 flex gap-3 rounded-xl border border-blue-200 bg-blue-50 p-4 text-sm leading-6 text-blue-800"><MapPinned className="mt-0.5 h-5 w-5 shrink-0" /><p>No My Maps, abra o menu do mapa e escolha <strong>Exportar para KML/KMZ</strong>. Para preservar os pins, prefira o formato KML. Também aceitamos CSV de uma camada.</p></div>

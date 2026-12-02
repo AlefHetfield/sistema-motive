@@ -367,7 +367,7 @@ export default function Tasks() {
             <div className="flex items-start gap-2">
               <button type="button" disabled={taskBusy} onClick={() => openTask(task)} className="min-w-0 flex-1 rounded-md py-0.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30">
                 <span className={`break-words text-[15px] font-semibold leading-6 ${task.status === 'DONE' ? 'text-slate-500 line-through' : 'text-slate-800'}`}>
-                  {task.title}{task.isNew && <span className="ml-2 inline-block rounded-full bg-sky-100 px-2 py-0.5 align-middle text-[9px] font-extrabold uppercase leading-4 tracking-wide text-sky-700 no-underline">Nova</span>}
+                  {task.title}{task.isNew && <span className="ml-2 inline-block rounded-full bg-sky-100 px-2 py-0.5 align-middle text-[10px] font-extrabold uppercase leading-4 tracking-wide text-sky-700 no-underline">Nova</span>}
                 </span>
               </button>
               <div data-task-actions className="relative flex shrink-0 items-center gap-0.5">
@@ -390,7 +390,7 @@ export default function Tasks() {
             </div>
             <button type="button" disabled={taskBusy} onClick={() => openTask(task)} className="mt-1 block w-full rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30">
               <span className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-slate-500">
-                <span className="inline-flex min-w-0 max-w-full items-center gap-1.5 font-medium text-slate-600"><span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-indigo-50 text-[9px] font-semibold text-indigo-700">{task.assignee.nome.charAt(0)}</span><span className="truncate" title={task.assignee.nome}>{task.assignee.nome}</span></span>
+                <span className="inline-flex min-w-0 max-w-full items-center gap-1.5 font-medium text-slate-600"><span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-indigo-50 text-[10px] font-semibold text-indigo-700">{task.assignee.nome.charAt(0)}</span><span className="truncate" title={task.assignee.nome}>{task.assignee.nome}</span></span>
                 {task.client && <span className="truncate" title={task.client.nome}>{task.client.nome}</span>}
               </span>
               <span className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">

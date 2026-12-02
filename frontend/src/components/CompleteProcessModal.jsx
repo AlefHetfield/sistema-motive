@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Calendar, CheckCircle2, Home, X } from 'lucide-react';
+import useDialog from './ui/useDialog';
 
 const getToday = () => {
     const now = new Date();
@@ -40,6 +41,8 @@ const CompleteProcessModal = ({ client, onClose, onConfirm }) => {
     const [dateText, setDateText] = useState(() => formatDateBR(getToday()));
     const [isSaving, setIsSaving] = useState(false);
     const [error, setError] = useState('');
+    const dialogRef = useRef(null);
+    useDialog(dialogRef, { onClose, busy: isSaving });
 
     const handleSubmit = async (event) => {
         event.preventDefault();
@@ -66,14 +69,14 @@ const CompleteProcessModal = ({ client, onClose, onConfirm }) => {
     return (
         <div className="mobile-safe-overlay fixed inset-0 z-[10000] flex items-center justify-center p-4">
             <button type="button" className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={onClose} aria-label="Fechar" />
-            <form onSubmit={handleSubmit} className="relative flex max-h-[calc(100dvh-1.5rem)] w-full max-w-md flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
+            <form ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="complete-process-title" onSubmit={handleSubmit} className="relative flex max-h-[calc(100dvh-1.5rem)] w-full max-w-md flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
                 <div className="flex shrink-0 items-start justify-between gap-3 border-b border-gray-100 p-4 sm:p-6">
                     <div className="flex gap-3">
                         <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
                             <CheckCircle2 size={22} />
                         </div>
                         <div>
-                            <h2 className="text-lg font-semibold text-gray-900">Concluir processo</h2>
+                            <h2 id="complete-process-title" className="text-lg font-semibold text-gray-900">Concluir processo</h2>
                             <p className="mt-0.5 text-sm text-gray-500">O cliente será movido para Assinados.</p>
                         </div>
                     </div>

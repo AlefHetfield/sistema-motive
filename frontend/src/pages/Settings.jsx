@@ -228,13 +228,7 @@ const Settings = () => {
                 </div>
             )}
 
-            {/* Header */}
-            <div>
-                <h1 className="app-page-title text-2xl">Configurações</h1>
-                <p className="app-page-description mt-1">Gerencie suas preferências e segurança</p>
-            </div>
-
-            {/* Tabs */}
+            {/* Tabs (título e descrição já aparecem na barra superior) */}
             <div className="no-scrollbar flex gap-1 overflow-x-auto border-b border-gray-200 sm:gap-2">
                 {tabs.map((tab) => {
                     const Icon = tab.icon;

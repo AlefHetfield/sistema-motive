@@ -19,6 +19,7 @@ import {
 import { toast } from 'sonner';
 import Button from '../components/ui/Button';
 import FancySelect from '../components/FancySelect';
+import useDialog from '../components/ui/useDialog';
 import useMobileLayout from '../hooks/useMobileLayout';
 import {
   createCalendarEvent,
@@ -208,8 +209,18 @@ function useCloseOnOutsideClick(ref, open, onClose) {
     const close = event => {
       if (!ref.current?.contains(event.target)) onClose();
     };
+    // Esc fecha só o seletor aberto, sem fechar o compromisso.
+    const closeOnEscape = event => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      onClose();
+    };
     document.addEventListener('pointerdown', close);
-    return () => document.removeEventListener('pointerdown', close);
+    document.addEventListener('keydown', closeOnEscape);
+    return () => {
+      document.removeEventListener('pointerdown', close);
+      document.removeEventListener('keydown', closeOnEscape);
+    };
   }, [onClose, open, ref]);
 }
 
@@ -302,6 +313,8 @@ function EventModal({ event, initialDate, initialTime, initialProperty, properti
   const titleManuallyEditedRef = useRef(Boolean(event?.title) && !/^Visita/i.test(event.title));
   const [saving, setSaving] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const dialogRef = useRef(null);
+  useDialog(dialogRef, { onClose, escape: 'pristine', busy: saving });
   const update = (key, value) => setForm(current => ({ ...current, [key]: value }));
   const selectedProperty = properties.find(item => String(item.id) === String(form.propertyId));
   const isVisit = !event || /^Visita/i.test(event.title) || Boolean(event.clientName || event.brokerName);
@@ -409,10 +422,10 @@ function EventModal({ event, initialDate, initialTime, initialProperty, properti
 
   return <div className="fixed inset-0 z-[9700] flex items-end justify-center bg-slate-950/45 p-0 backdrop-blur-[2px] sm:items-center sm:p-4">
     <button type="button" aria-label="Fechar compromisso" className="absolute inset-0" onClick={onClose} />
-    <form onSubmit={submit} className="mobile-safe-bottom relative max-h-[92dvh] w-full overflow-y-auto rounded-t-3xl bg-white shadow-2xl sm:max-w-2xl sm:rounded-3xl">
+    <form ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="event-modal-title" onSubmit={submit} className="mobile-safe-bottom relative max-h-[92dvh] w-full overflow-y-auto rounded-t-3xl bg-white shadow-2xl sm:max-w-2xl sm:rounded-3xl">
       <header className="sticky top-0 z-10 flex items-center justify-between border-b border-slate-100 bg-white/95 px-5 py-4 backdrop-blur">
-        <div><p className="text-[10px] font-extrabold uppercase tracking-[0.15em] text-primary">Google Agenda</p><h2 className="mt-1 text-xl font-bold text-slate-900">{event ? 'Editar compromisso' : 'Agendar visita'}</h2></div>
-        <button type="button" onClick={onClose} className="flex h-10 w-10 items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100"><X className="h-5 w-5" /></button>
+        <div><p className="text-[10px] font-extrabold uppercase tracking-[0.15em] text-primary">Google Agenda</p><h2 id="event-modal-title" className="mt-1 text-xl font-bold text-slate-900">{event ? 'Editar compromisso' : 'Agendar visita'}</h2></div>
+        <button type="button" onClick={onClose} aria-label="Fechar" className="flex h-10 w-10 items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100"><X className="h-5 w-5" /></button>
       </header>
       <div className="grid gap-4 p-5 sm:grid-cols-2 sm:p-6">
         <Field label="Imóvel" className="sm:col-span-2"><FancySelect searchable searchPlaceholder="Buscar por código, bairro, condomínio, proprietário ou valor..." ariaLabel="Imóvel da visita" value={form.propertyId} onChange={chooseProperty} placeholder="Sem imóvel vinculado" options={[{ value: '', label: 'Sem imóvel vinculado' }, ...properties.map(property => ({ value: String(property.id), label: propertyLabel(property), searchText: [property.code, property.propertyType, property.title, property.neighborhood, property.address, property.ownerName, property.price, formatPropertyPrice(property.price)].filter(Boolean).join(' ') }))]} /></Field>
@@ -462,11 +475,13 @@ function AgendaEvent({ event, onClick, compact = false }) {
 }
 
 function DayEventsModal({ day, events, onClose, onSelect }) {
+  const dialogRef = useRef(null);
+  useDialog(dialogRef, { onClose });
   return <div className="fixed inset-0 z-[9700] flex items-end justify-center bg-slate-950/45 p-0 backdrop-blur-[2px] sm:items-center sm:p-4">
     <button type="button" aria-label="Fechar compromissos do dia" className="absolute inset-0" onClick={onClose} />
-    <section className="mobile-safe-bottom relative max-h-[85dvh] w-full overflow-y-auto rounded-t-3xl bg-white p-5 shadow-2xl sm:max-w-md sm:rounded-3xl sm:p-6">
+    <section ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="day-events-title" className="mobile-safe-bottom relative max-h-[85dvh] w-full overflow-y-auto rounded-t-3xl bg-white p-5 shadow-2xl sm:max-w-md sm:rounded-3xl sm:p-6">
       <header className="mb-4 flex items-center justify-between gap-3">
-        <div><p className="text-[10px] font-extrabold uppercase tracking-[0.15em] text-primary">Compromissos do dia</p><h2 className="mt-1 text-xl font-bold capitalize text-slate-900">{day.toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: 'long' })}</h2></div>
+        <div><p className="text-[10px] font-extrabold uppercase tracking-[0.15em] text-primary">Compromissos do dia</p><h2 id="day-events-title" className="mt-1 text-xl font-bold capitalize text-slate-900">{day.toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: 'long' })}</h2></div>
         <button type="button" onClick={onClose} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100"><X className="h-5 w-5" /></button>
       </header>
       <div className="space-y-2">{events.map(event => <AgendaEvent key={event.id} event={event} onClick={() => onSelect(event)} />)}</div>
@@ -496,7 +511,7 @@ function WeekView({ days, events, todayKey, onCreate, onEdit }) {
         })}
       </div>
       <div className="grid grid-cols-[54px_repeat(7,minmax(110px,1fr))] border-b border-slate-100 bg-slate-50/60 dark:!bg-[var(--color-surface-muted)]">
-        <div className="px-2 py-2 text-right text-[9px] font-bold uppercase text-slate-400">Dia</div>
+        <div className="px-2 py-2 text-right text-[10px] font-bold uppercase text-slate-400">Dia</div>
         {days.map(day => {
           const allDayEvents = events.filter(event => isAllDay(event) && eventOccursOn(event, day));
           return <div key={dateKey(day)} className="min-h-10 space-y-1 border-l border-slate-100 p-1">{allDayEvents.map(event => <AgendaEvent key={event.id} event={event} compact onClick={() => onEdit(event)} />)}</div>;
@@ -535,7 +550,7 @@ function MobileWeekView({ days, events, todayKey, loading, onCreate, onEdit }) {
     const dayEvents = events.filter(event => eventOccursOn(event, day));
     const today = dateKey(day) === todayKey;
     return <section key={dateKey(day)} className={today ? 'bg-sky-50/45 dark:!bg-sky-950/45' : 'bg-white'}>
-      <header className="flex items-center justify-between gap-3 px-4 py-3"><div className="flex items-center gap-3"><span className={`flex h-10 w-10 flex-col items-center justify-center rounded-xl ${today ? 'bg-primary text-white' : 'bg-slate-100 text-slate-700'}`}><strong className="text-sm leading-none">{day.getDate()}</strong><span className="mt-0.5 text-[8px] font-bold uppercase">{WEEKDAYS[day.getDay()]}</span></span><div><h4 className="text-sm font-bold capitalize text-slate-800">{today ? 'Hoje' : day.toLocaleDateString('pt-BR', { weekday: 'long' })}</h4><p className="text-xs text-slate-400">{day.toLocaleDateString('pt-BR', { day: '2-digit', month: 'long' })}</p></div></div><button type="button" onClick={() => onCreate(day)} className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 text-primary"><Plus className="h-4 w-4" /></button></header>
+      <header className="flex items-center justify-between gap-3 px-4 py-3"><div className="flex items-center gap-3"><span className={`flex h-10 w-10 flex-col items-center justify-center rounded-xl ${today ? 'bg-primary text-white' : 'bg-slate-100 text-slate-700'}`}><strong className="text-sm leading-none">{day.getDate()}</strong><span className="mt-0.5 text-[9px] font-bold uppercase">{WEEKDAYS[day.getDay()]}</span></span><div><h4 className="text-sm font-bold capitalize text-slate-800">{today ? 'Hoje' : day.toLocaleDateString('pt-BR', { weekday: 'long' })}</h4><p className="text-xs text-slate-400">{day.toLocaleDateString('pt-BR', { day: '2-digit', month: 'long' })}</p></div></div><button type="button" onClick={() => onCreate(day)} className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 text-primary"><Plus className="h-4 w-4" /></button></header>
       <div className="space-y-2 px-4 pb-4">{dayEvents.length ? dayEvents.map(event => <AgendaEvent key={event.id} event={event} onClick={() => onEdit(event)} />) : <p className="rounded-xl border border-dashed border-slate-200 px-3 py-4 text-center text-xs text-slate-400">Sem compromissos</p>}</div>
     </section>;
   })}</div>;

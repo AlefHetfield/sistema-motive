@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { AlertTriangle, Archive, CheckCircle2, HelpCircle, Loader2, Trash2, X } from 'lucide-react';
 import Button from './ui/Button';
+import useDialog from './ui/useDialog';
 
 const toneConfig = {
     red: { icon: Trash2, iconClass: 'bg-red-50 text-red-600 ring-red-50/70', variant: 'danger' },
@@ -24,24 +25,12 @@ export default function ConfirmModal({
 }) {
     const [isConfirming, setIsConfirming] = useState(false);
     const confirmButtonRef = useRef(null);
+    const dialogRef = useRef(null);
     const closeModal = onClose || onCancel;
     const tone = toneConfig[confirmColor] || toneConfig.blue;
     const Icon = tone.icon;
 
-    useEffect(() => {
-        if (!isOpen) return undefined;
-        const previousActiveElement = document.activeElement;
-        const focusTimer = window.setTimeout(() => confirmButtonRef.current?.focus(), 0);
-        const handleKeyDown = event => {
-            if (event.key === 'Escape' && !isConfirming) closeModal?.();
-        };
-        document.addEventListener('keydown', handleKeyDown);
-        return () => {
-            window.clearTimeout(focusTimer);
-            document.removeEventListener('keydown', handleKeyDown);
-            previousActiveElement?.focus?.();
-        };
-    }, [closeModal, isConfirming, isOpen]);
+    useDialog(dialogRef, { open: isOpen, onClose: closeModal, busy: isConfirming, initialFocusRef: confirmButtonRef });
 
     if (!isOpen) return null;
 
@@ -59,7 +48,7 @@ export default function ConfirmModal({
     return (
         <div className="mobile-safe-overlay fixed inset-0 z-[10000] flex items-center justify-center bg-gray-950/45 p-4 backdrop-blur-sm">
             <button type="button" className="absolute inset-0" disabled={isConfirming} onClick={() => closeModal?.()} aria-label="Cancelar ação" />
-            <div role="alertdialog" aria-modal="true" aria-labelledby="confirm-modal-title" aria-describedby="confirm-modal-description" className="relative w-full max-w-md overflow-hidden rounded-2xl bg-white shadow-2xl">
+            <div ref={dialogRef} role="alertdialog" aria-modal="true" aria-labelledby="confirm-modal-title" aria-describedby="confirm-modal-description" className="relative w-full max-w-md overflow-hidden rounded-2xl bg-white shadow-2xl">
                 <header className="flex items-start justify-between gap-4 border-b border-gray-100 px-5 py-5 sm:px-6">
                     <div className="flex gap-3">
                         <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full ring-4 ${tone.iconClass}`}>

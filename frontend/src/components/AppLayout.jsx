@@ -379,7 +379,7 @@ const AppLayout = () => {
                                     {currentPage?.label || 'Sistema Motive'}
                                 </h1>
                                 {currentPage?.group && (
-                                    <span className={`hidden shrink-0 items-center rounded-full px-2 py-0.5 text-[9px] font-extrabold uppercase tracking-[0.1em] ring-1 lg:inline-flex ${currentTone.headerLabel}`}>
+                                    <span className={`hidden shrink-0 items-center rounded-full px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-[0.1em] ring-1 lg:inline-flex ${currentTone.headerLabel}`}>
                                         {currentPage.group}
                                     </span>
                                 )}

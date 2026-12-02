@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Calendar, Clock3, PauseCircle, X } from 'lucide-react';
 import FancySelect from './FancySelect';
+import useDialog from './ui/useDialog';
 
 const REASONS = [
     'Aguardando cliente',
@@ -47,6 +48,8 @@ export default function PauseClientModal({ client, onClose, onConfirm }) {
     const [dateText, setDateText] = useState('');
     const [error, setError] = useState('');
     const [isSaving, setIsSaving] = useState(false);
+    const dialogRef = useRef(null);
+    useDialog(dialogRef, { onClose, escape: 'pristine', busy: isSaving });
 
     const handleSubmit = async (event) => {
         event.preventDefault();
@@ -78,12 +81,12 @@ export default function PauseClientModal({ client, onClose, onConfirm }) {
     return (
         <div className="mobile-safe-overlay fixed inset-0 z-[10000] flex items-center justify-center p-4">
             <button type="button" className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={onClose} aria-label="Fechar" />
-            <form onSubmit={handleSubmit} className="relative flex max-h-[calc(100dvh-1.5rem)] w-full max-w-lg flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
+            <form ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="pause-client-title" onSubmit={handleSubmit} className="relative flex max-h-[calc(100dvh-1.5rem)] w-full max-w-lg flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
                 <header className="flex shrink-0 items-start justify-between gap-3 border-b border-gray-100 p-4 sm:p-6">
                     <div className="flex gap-3">
                         <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-amber-50 text-amber-600"><PauseCircle size={22} /></div>
                         <div>
-                            <h2 className="text-lg font-semibold text-gray-900">Colocar em espera</h2>
+                            <h2 id="pause-client-title" className="text-lg font-semibold text-gray-900">Colocar em espera</h2>
                             <p className="mt-0.5 text-sm text-gray-500">{client.nome} continuará na etapa “{client.status}”.</p>
                         </div>
                     </div>

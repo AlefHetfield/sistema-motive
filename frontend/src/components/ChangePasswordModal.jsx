@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Lock, Eye, EyeOff, AlertCircle, Loader2 } from 'lucide-react';
 
 import { API_BASE_URL } from '../config/api';
+import useDialog from './ui/useDialog';
 
 const ChangePasswordModal = ({ user, onSuccess }) => {
     const [formData, setFormData] = useState({
@@ -11,6 +12,9 @@ const ChangePasswordModal = ({ user, onSuccess }) => {
     const [showPasswords, setShowPasswords] = useState({ new: false, confirm: false });
     const [error, setError] = useState('');
     const [isLoading, setIsLoading] = useState(false);
+    const dialogRef = useRef(null);
+    // Troca obrigatória: sem Esc, mas com foco preso e fundo travado.
+    useDialog(dialogRef, { escape: false });
 
     const handleSubmit = async (e) => {
         e.preventDefault();
@@ -53,7 +57,7 @@ const ChangePasswordModal = ({ user, onSuccess }) => {
 
     return (
         <div className="fixed inset-0 bg-black/60 flex items-center justify-center p-4 z-50 animate-fade-in">
-            <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md animate-fade-in">
+            <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="change-password-title" className="bg-white rounded-2xl shadow-2xl w-full max-w-md animate-fade-in">
                 {/* Header */}
                 <div className="p-6 border-b border-gray-100">
                     <div className="flex items-center gap-3 mb-2">
@@ -61,7 +65,7 @@ const ChangePasswordModal = ({ user, onSuccess }) => {
                             <Lock className="text-orange-600" size={24} />
                         </div>
                         <div>
-                            <h2 className="text-xl font-bold text-gray-900">
+                            <h2 id="change-password-title" className="text-xl font-bold text-gray-900">
                                 Troca de Senha Obrigatória
                             </h2>
                         </div>

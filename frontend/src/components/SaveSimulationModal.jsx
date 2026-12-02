@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Loader2, Search, UserRound, X } from 'lucide-react';
 import { fetchClients, saveClientSimulation } from '../services/api';
+import useDialog from './ui/useDialog';
 
 export default function SaveSimulationModal({ simulationData, onClose, onSaved }) {
     const [clients, setClients] = useState([]);
@@ -9,6 +10,8 @@ export default function SaveSimulationModal({ simulationData, onClose, onSaved }
     const [isLoading, setIsLoading] = useState(true);
     const [isSaving, setIsSaving] = useState(false);
     const [error, setError] = useState('');
+    const dialogRef = useRef(null);
+    useDialog(dialogRef, { onClose, busy: isSaving });
 
     useEffect(() => {
         let active = true;
@@ -47,7 +50,7 @@ export default function SaveSimulationModal({ simulationData, onClose, onSaved }
     return (
         <div className="mobile-safe-overlay fixed inset-0 z-[10000] flex items-center justify-center bg-gray-950/45 p-4 backdrop-blur-sm">
             <button type="button" className="absolute inset-0" onClick={onClose} aria-label="Fechar" />
-            <div role="dialog" aria-modal="true" aria-labelledby="save-simulation-title" className="relative flex max-h-[calc(100dvh-1.5rem)] w-full max-w-lg flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
+            <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="save-simulation-title" className="relative flex max-h-[calc(100dvh-1.5rem)] w-full max-w-lg flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
                 <header className="flex items-start justify-between gap-4 border-b border-gray-100 px-5 py-5 sm:px-6">
                     <div>
                         <h2 id="save-simulation-title" className="text-lg font-bold text-gray-900">Salvar no cadastro do cliente</h2>

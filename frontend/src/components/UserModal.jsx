@@ -1,7 +1,8 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { X, Mail, User, Lock, Shield, Eye, EyeOff } from 'lucide-react';
 import ModernInput from './ModernInput';
 import FancySelect from './FancySelect';
+import useDialog from './ui/useDialog';
 import { useToast } from '../hooks/useToast';
 
 const UserModal = ({ user, onClose, onSave }) => {
@@ -15,6 +16,8 @@ const UserModal = ({ user, onClose, onSave }) => {
     const [showPassword, setShowPassword] = useState(false);
     const [isSaving, setIsSaving] = useState(false);
     const notify = useToast();
+    const dialogRef = useRef(null);
+    useDialog(dialogRef, { onClose, escape: 'pristine', busy: isSaving });
 
     useEffect(() => {
         if (user) {
@@ -69,13 +72,15 @@ const UserModal = ({ user, onClose, onSave }) => {
 
     return (
         <div className="mobile-safe-overlay fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 animate-fade-in">
-            <div className="flex max-h-[calc(100dvh-1.5rem)] w-full max-w-md flex-col overflow-hidden rounded-2xl bg-white shadow-xl animate-fade-in">
+            <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="user-modal-title" className="flex max-h-[calc(100dvh-1.5rem)] w-full max-w-md flex-col overflow-hidden rounded-2xl bg-white shadow-xl animate-fade-in">
                 {/* Header */}
                 <div className="flex shrink-0 items-center justify-between gap-3 border-b border-gray-100 p-4 sm:p-6">
-                    <h3 className="text-xl font-bold text-gray-900">
+                    <h3 id="user-modal-title" className="text-xl font-bold text-gray-900">
                         {user ? 'Editar Usuário' : 'Novo Usuário'}
                     </h3>
                     <button
+                        type="button"
+                        aria-label="Fechar"
                         onClick={onClose}
                         className="p-2 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-lg transition-colors"
                     >
