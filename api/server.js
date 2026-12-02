@@ -43,8 +43,10 @@ app.use(cors({
   credentials: true,
   exposedHeaders: ['Content-Disposition'],
 }));
+// GETs revalidam com o ETag que o Express já gera: se nada mudou, a resposta é um 304 vazio.
+// Rotas com dados mais sensíveis (notas, tarefas, matrículas...) continuam definindo no-store.
 app.use((req, res, next) => {
-  res.setHeader('Cache-Control', 'private, no-store');
+  res.setHeader('Cache-Control', req.method === 'GET' ? 'private, no-cache' : 'private, no-store');
   next();
 });
 app.use(express.json({ limit: '6mb' }));

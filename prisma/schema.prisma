@@ -104,6 +104,7 @@ model ActivityLog {
   createdAt    DateTime @default(now())
 
   @@index([createdAt(sort: Desc)])
+  @@index([clientId, createdAt(sort: Desc)])
   @@map("activity_logs")
 }
 

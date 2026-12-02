@@ -1,5 +1,7 @@
 import { useState, useRef, useEffect } from 'react';
-import { PDFDocument } from 'pdf-lib';
+
+// pdf-lib é pesado; só baixamos quando o usuário realmente processa um PDF.
+const loadPdfDocument = () => import('pdf-lib').then(module => module.PDFDocument);
 import {
     DndContext,
     closestCenter,
@@ -170,6 +172,7 @@ const PdfEditor = () => {
                     });
                 } else {
                     // Processar PDF
+                    const PDFDocument = await loadPdfDocument();
                     const arrayBuffer = await file.arrayBuffer();
                     const pdfDoc = await PDFDocument.load(arrayBuffer);
                     const pageCount = pdfDoc.getPageCount();
@@ -228,6 +231,7 @@ const PdfEditor = () => {
         setSuccessMessage('');
 
         try {
+            const PDFDocument = await loadPdfDocument();
             const mergedPdf = await PDFDocument.create();
 
             // Agrupar páginas por arquivo para otimizar

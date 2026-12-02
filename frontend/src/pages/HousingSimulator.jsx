@@ -29,7 +29,6 @@ import {
 import { toast } from 'sonner';
 import { MUNICIPAL_LIMITS, MUNICIPAL_TABLE_EFFECTIVE_DATE } from '../data/municipalLimits';
 import { calculateHousingSimulation } from '../utils/housingSimulator';
-import { downloadHousingSimulationPdf } from '../utils/housingSimulationPdf';
 import SaveSimulationModal from '../components/SaveSimulationModal';
 import FancySelect from '../components/FancySelect';
 import Button from '../components/ui/Button';
@@ -477,9 +476,11 @@ function HousingSimulator() {
     }
   };
 
-  const generatePdf = () => {
+  const generatePdf = async () => {
     if (!result) return;
     try {
+      // jsPDF e as fontes da Caixa só são baixados quando o PDF é pedido.
+      const { downloadHousingSimulationPdf } = await import('../utils/housingSimulationPdf');
       downloadHousingSimulationPdf(result, new Date(), { ...form, income: parseCurrency(form.income) });
       toast.success('PDF da simulação gerado com sucesso.');
     } catch {

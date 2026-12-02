@@ -62,7 +62,7 @@ body { overflow-x: hidden; }
 }
 
 body {
-    font-family: 'Geist', -apple-system, BlinkMacSystemFont, sans-serif;
+    font-family: 'Geist Variable', -apple-system, BlinkMacSystemFont, sans-serif;
     background-color: var(--color-background);
     color: var(--color-text-primary);
 }
