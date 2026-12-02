@@ -42,82 +42,142 @@ try {
   root = createRoot(document.getElementById('root'));
   await act(async () => root.render(React.createElement(HousingSimulator)));
 
-  const steps = () => [...document.querySelectorAll('nav[aria-label="Etapas dos dados da simulação"] button')];
-  const current = () => steps().findIndex(item => item.getAttribute('aria-current') === 'step');
   const button = label => [...document.querySelectorAll('button')].find(item => item.textContent.trim() === label);
-  const resultTab = () => button('2. Resultado');
+  const bar = () => document.querySelector('[data-result-bar]');
   const form = () => document.getElementById('housing-simulator-form');
+  const aside = () => document.querySelector('aside[aria-label="Resultado da simulação"]');
+  const onResult = () => form().classList.contains('hidden') && !aside().classList.contains('hidden');
   const click = async element => {
     assert.ok(element, 'Controle esperado presente');
     await act(async () => element.click());
   };
-  const fill = async (placeholder, value) => {
-    const input = [...document.querySelectorAll('input')].find(item => item.placeholder === placeholder);
-    assert.ok(input, `Campo ${placeholder} presente`);
+  const fill = async (selector, value) => {
+    const input = document.querySelector(selector);
+    assert.ok(input, `Campo ${selector} presente`);
     await act(async () => {
       Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, 'value').set.call(input, value);
       input.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
     });
   };
+  const select = async (label, value) => {
+    const element = document.querySelector(`select[aria-label="${label}"]`);
+    assert.ok(element, `Lista ${label} presente`);
+    await act(async () => {
+      element.value = value;
+      element.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+    });
+  };
+  // Espera o recálculo (feito após uma pausa na digitação) e o foco agendado para o próximo quadro.
+  const settle = () => act(async () => new Promise(resolve => setTimeout(resolve, 400)));
   const nativeSubmit = async () => act(async () => form().requestSubmit());
-  const assertNoResult = () => assert.equal(resultTab().disabled, true, 'Avançar etapas não deve gerar resultado');
-  const fillClient = async () => { await fill('DD/MM/AAAA', '20051990'); await fill('8.000,00', '800000'); };
+  const fillClient = async () => { await fill('#sim-birth-date', '20051990'); await fill('#sim-income', '800000'); };
 
-  assert.equal(current(), 0);
-  assert.deepEqual(steps().map(item => item.disabled), [false, true, true]);
-  await click(steps()[2]);
-  assert.equal(current(), 0, 'Financiamento não abre antes dos dados anteriores');
-  await click(button('Continuar'));
-  assert.equal(current(), 0, 'Dados obrigatórios bloqueiam avanço');
-  assert.match(form().textContent, /data de nascimento válida e a renda familiar para continuar/);
+  // Página única no celular: sem etapas, sem abas e sem Continuar.
+  assert.equal(document.querySelector('nav[aria-label="Etapas dos dados da simulação"]'), null, 'Sem etapas no celular');
+  assert.equal(button('Continuar'), undefined);
+  assert.equal(button('2. Resultado'), undefined);
+  for (const id of ['sim-birth-date', 'sim-income', 'sim-property-value', 'sim-down-payment', 'sim-target-installment']) {
+    assert.ok(document.getElementById(id), `${id} na mesma página`);
+  }
+  assert.match(bar().textContent, /Faltam 3 dados para calcular/);
+  assert.doesNotMatch(form().textContent, /Informe a data de nascimento/, 'Erros só aparecem depois de tentar ver o resultado');
+
+  await click(bar());
+  await settle();
+  assert.equal(onResult(), false, 'Sem dados não abre o resultado');
+  assert.match(form().textContent, /Informe a data de nascimento\./);
+  assert.match(form().textContent, /Informe a renda familiar\./);
+  assert.match(form().textContent, /Informe o valor do imóvel\./);
+  assert.equal(document.activeElement?.id, 'sim-birth-date', 'A barra leva ao primeiro dado que falta');
+  assert.equal(document.getElementById('sim-birth-date').getAttribute('aria-invalid'), 'true');
+
+  await fill('#sim-birth-date', '31022990');
+  assert.match(form().textContent, /Data de nascimento inválida/);
   await fillClient();
-  await click(button('Continuar'));
-  assert.equal(current(), 1);
-  assertNoResult();
-  await click(button('Continuar'));
-  assert.equal(current(), 1, 'Valor do imóvel é obrigatório');
-  await fill('350.000,00', '35000000');
-  const advanceButton = button('Continuar');
-  await click(advanceButton);
-  assert.equal(current(), 2);
-  assert.notEqual(advanceButton, button('Calcular'), 'O botão Continuar não pode se transformar no submit durante o mesmo clique');
-  assertNoResult();
+  await settle();
+  assert.doesNotMatch(form().textContent, /Informe a data de nascimento\.|Informe a renda familiar\./, 'Erro some ao preencher');
+  assert.match(form().textContent, /\d+ anos · prazo máximo de 420 meses\./, 'Idade e prazo máximo ao lado da data');
+  assert.match(bar().textContent, /Falta 1 dado para calcular/);
+  await click(bar());
+  await settle();
+  assert.equal(document.activeElement?.id, 'sim-property-value');
+  await fill('#sim-property-value', '35000000');
+  assert.match(bar().textContent, /Calculando/, 'Enquanto espera a pausa da digitação');
+  await settle();
+  assert.match(bar().textContent, /1ª parcela\s*R\$/, 'A barra mostra a parcela ao vivo');
+  assert.match(bar().textContent, /Financiado\s*R\$/);
+  assert.equal(onResult(), false, 'O cálculo ao vivo não troca de tela sozinho');
 
-  await click(button('Voltar'));
-  assert.equal(current(), 1);
-  assert.equal(document.querySelector('input[placeholder="350.000,00"]').value, '350.000,00');
-  await click(steps()[0]);
-  assert.equal(current(), 0);
-  assert.equal(document.querySelector('input[placeholder="8.000,00"]').value, '8.000,00');
-  await click(button('Continuar'));
-  await click(button('Continuar'));
-  assert.equal(current(), 2);
-  assertNoResult();
-  await click(button('Calcular'));
-  assert.equal(resultTab().disabled, false, 'Calcular explicitamente gera o resultado');
-  assert.equal(resultTab().getAttribute('aria-pressed'), 'true');
+  await fill('#sim-down-payment', '40000000');
+  await settle();
+  assert.match(bar().textContent, /Revise os dados informados/);
+  await click(bar());
+  await settle();
+  assert.equal(onResult(), false, 'Entrada maior que o imóvel não abre o resultado');
+  assert.match(form().textContent, /A entrada não pode ser maior que o valor do imóvel\./);
+  assert.equal(document.activeElement?.id, 'sim-down-payment');
+  await fill('#sim-down-payment', '7000000');
+
+  // Sistema e prazo em botões.
+  await click(button('PRICE'));
+  assert.equal(button('PRICE').getAttribute('aria-pressed'), 'true');
+  assert.equal(button('420').disabled, true, 'SBPE PRICE vai até 360 meses');
+  assert.match(form().textContent, /prazo máximo de 360 meses\./);
+  await click(button('300'));
+  assert.equal(button('300').getAttribute('aria-pressed'), 'true');
+  await click(button('Outro'));
+  assert.equal(document.getElementById('sim-term').value, '300', 'Outro abre o campo com o prazo atual');
+  await fill('#sim-term', '200');
+  await settle();
+  assert.equal(button('Outro').getAttribute('aria-pressed'), 'true');
+  await click(button('Máximo'));
+  assert.equal(document.getElementById('sim-term'), null);
+  assert.equal(button('Máximo').getAttribute('aria-pressed'), 'true');
+
+  await click(bar());
+  assert.equal(onResult(), true, 'A barra abre o resultado completo na hora');
+  const resultText = aside().textContent;
+  assert.match(resultText, /1ª parcela[\s\S]*Entrada necessária[\s\S]*Valor financiado/, 'Destaque com parcela, entrada e financiamento');
+  assert.match(resultText, /Praticamente estável; a última fica em cerca de R\$\s*[\d.,]+ \(PRICE\)/);
+  assert.match(resultText, /% do imóvel/);
+  assert.doesNotMatch(resultText, /Cota utilizada|Limite pela renda|Ajustar cenário/, 'Termos antigos e ajuste duplicado removidos');
+  assert.equal(bar(), null, 'A barra some no resultado');
+  await click(button('Editar dados'));
+  assert.equal(onResult(), false);
+  assert.equal(document.getElementById('sim-property-value').value, '350.000,00', 'Dados preservados');
+  assert.equal(document.getElementById('sim-income').value, '8.000,00');
+  for (const id of ['sim-income', 'sim-property-value', 'sim-down-payment', 'sim-target-installment']) {
+    assert.equal(document.getElementById(id).placeholder, '', `${id} sem exemplo que pareça valor preenchido`);
+  }
+
+  // MCMV: perguntas em botões, faixa pela renda e teto do município.
+  await click(button('Minha Casa, Minha Vida'));
+  assert.ok(button('Sim') && button('Não'), 'FGTS e subsídio em botões');
+  assert.match(form().textContent, /Pela renda: Faixa 3 do MCMV\./);
+  await select('Estado', 'SP');
+  await select('Município', 'Campinas');
+  assert.match(form().textContent, /Teto do MCMV em Campinas: R\$\s*[\d.,]+\./);
+  await click(button('Bradesco'));
+  assert.equal(button('Minha Casa, Minha Vida').disabled, true, 'MCMV só na CAIXA');
+  assert.equal(button('SBPE').getAttribute('aria-pressed'), 'true');
 
   await click([...document.querySelectorAll('button')].find(item => item.textContent.includes('Limpar simulação')));
-  assert.equal(current(), 0);
+  assert.match(bar().textContent, /Faltam 3 dados para calcular/, 'Limpar apaga os dados');
+  assert.doesNotMatch(form().textContent, /Informe a data de nascimento/, 'Limpar também esconde os erros');
+  assert.equal(document.getElementById('sim-income').value, '');
   await nativeSubmit();
-  assert.equal(current(), 0, 'Submit nativo também valida a primeira etapa');
-  assertNoResult();
+  await settle();
+  assert.equal(onResult(), false, 'Enter sem dados não abre o resultado');
+  assert.equal(document.activeElement?.id, 'sim-birth-date');
   await fillClient();
+  await fill('#sim-property-value', '35000000');
   await nativeSubmit();
-  assert.equal(current(), 1, 'Enter/submit avança apenas uma etapa');
-  assertNoResult();
-  await nativeSubmit();
-  assert.equal(current(), 1, 'Submit nativo valida o valor do imóvel');
-  await fill('350.000,00', '35000000');
-  await nativeSubmit();
-  assert.equal(current(), 2, 'Submit da segunda etapa não calcula antecipadamente');
-  assertNoResult();
-  await nativeSubmit();
-  assert.equal(resultTab().disabled, false, 'Submit explícito na terceira etapa calcula');
+  assert.equal(onResult(), true, 'Enter com os dados completos abre o resultado');
+  await settle();
   assert.equal(globalThis.__simulatorSideEffects, 0);
   assert.equal(window.localStorage.length, 0, 'Dados sintéticos não são persistidos');
   assert.equal(window.sessionStorage.length, 0);
-  console.log('Simulador validado: etapas e validações mobile, avanço sem cálculo automático, submit nativo seguro, retorno com dados preservados e cálculo explícito sem persistência.');
+  console.log('Simulador validado: celular em página única com barra de resultado ao vivo, erros por campo e foco no dado que falta, sistema e prazo em botões, retorno de idade, faixa e teto, resultado com dados preservados e nenhuma persistência.');
 } finally {
   if (root) await act(async () => root.unmount());
   await unlink(bundlePath).catch(() => {});

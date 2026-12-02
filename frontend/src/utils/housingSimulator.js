@@ -79,13 +79,28 @@ function mcmvRate(income, region, cotista, previousSubsidy) {
   return { nominal, effective, label: noDiscount ? 'PMCMV sem desconto' : 'PMCMV com desconto' };
 }
 
+// Faixa do MCMV considerando só a renda; o valor do imóvel e o teto do município podem mudá-la.
+export function mcmvIncomeBand(income) {
+  if (!(income > 0)) return null;
+  if (income > 13000) return 'Não se enquadra';
+  if (income > 9600) return 'Classe Média';
+  if (income > 5000) return 'Faixa 3';
+  return income <= 3200 ? 'Faixa 1' : 'Faixa 2';
+}
+
+// Prazo máximo do produto, antes do limite pela idade.
+export function programMaxTerm({ bank, modality, system }) {
+  return bank !== 'BRADESCO' && modality === 'SBPE' && system === 'PRICE' ? 360 : 420;
+}
+
 function classifyMcmv(income, propertyValue, municipalLimit) {
   if (income <= 0 || propertyValue <= 0) return 'Dados incompletos';
-  if (income > 13000 || propertyValue > 600000) return 'Não se enquadra';
-  if (income > 9600 || propertyValue > 400000) return 'Classe Média';
-  if (income > 5000 || (municipalLimit != null && propertyValue > municipalLimit)) return 'Faixa 3';
+  const incomeBand = mcmvIncomeBand(income);
+  if (incomeBand === 'Não se enquadra' || propertyValue > 600000) return 'Não se enquadra';
+  if (incomeBand === 'Classe Média' || propertyValue > 400000) return 'Classe Média';
+  if (incomeBand === 'Faixa 3' || (municipalLimit != null && propertyValue > municipalLimit)) return 'Faixa 3';
   if (municipalLimit == null) return 'Município não informado';
-  return income <= 3200 ? 'Faixa 1' : 'Faixa 2';
+  return incomeBand;
 }
 
 function installment(financed, term, monthlyRate, system, mip, propertyValue, dfiRate, adminFee) {
@@ -138,7 +153,7 @@ function calculateBradesco(data, now) {
   const age = ageOn(birthDate, now);
   const ageTerm = monthsUntil80y6m(birthDate, now);
   const mip = mipRate(age, 'BRADESCO');
-  const maxTerm = Math.min(420, ageTerm);
+  const maxTerm = Math.min(programMaxTerm({ bank: 'BRADESCO' }), ageTerm);
   const term = Math.max(1, Math.min(requestedTerm || maxTerm, maxTerm));
   const quota = 80;
   const commitment = system === 'SAC' ? .3 : .15;
@@ -161,16 +176,16 @@ function calculateBradesco(data, now) {
     parts = installment(financed, term, monthlyRate, system, mip || 0, propertyValue, dfiRate, adminFee);
   }
   const alerts = [];
-  if (!requestedTerm) alerts.push({ type: 'info', message: `Prazo máximo disponível aplicado: ${term} meses.` });
+  if (!requestedTerm) alerts.push({ type: 'info', code: 'term-max', message: `Prazo máximo disponível aplicado: ${term} meses.` });
   else if (requestedTerm > term) {
     const reason = ageTerm < 420 ? 'pela idade' : 'pelo limite de 420 meses do Bradesco';
-    alerts.push({ type: 'warning', message: `Prazo ajustado de ${requestedTerm} para ${term} meses ${reason}.` });
+    alerts.push({ type: 'warning', code: 'term-adjusted', message: `Prazo ajustado de ${requestedTerm} para ${term} meses ${reason}.` });
   }
-  if (requestedFinanced > propertyValue * quota / 100) alerts.push({ type: 'warning', message: 'A entrada foi ajustada ao limite de 80% de financiamento.' });
-  if (incomeConditioned) alerts.push({ type: 'warning', message: 'O valor financiado foi limitado pela renda informada.' });
-  if (targetConditioned) alerts.push({ type: 'info', message: 'O valor financiado foi ajustado à parcela desejada.' });
-  if (mip == null || maxTerm < 1) alerts.push({ type: 'error', message: 'A idade não permite contratação dentro do limite de 80 anos e 6 meses.' });
-  if (!alerts.some((alert) => alert.type === 'error' || alert.type === 'warning')) alerts.push({ type: 'success', message: 'Simulação compatível com os parâmetros informados.' });
+  if (requestedFinanced > propertyValue * quota / 100) alerts.push({ type: 'warning', code: 'quota', message: 'A entrada foi ajustada ao limite de 80% de financiamento.' });
+  if (incomeConditioned) alerts.push({ type: 'warning', code: 'income', message: 'O valor financiado foi limitado pela renda informada.' });
+  if (targetConditioned) alerts.push({ type: 'info', code: 'target', message: 'O valor financiado foi ajustado à parcela desejada.' });
+  if (mip == null || maxTerm < 1) alerts.push({ type: 'error', code: 'age', message: 'A idade não permite contratação dentro do limite de 80 anos e 6 meses.' });
+  if (!alerts.some((alert) => alert.type === 'error' || alert.type === 'warning')) alerts.push({ type: 'success', code: 'ok', message: 'Simulação compatível com os parâmetros informados.' });
   return commonResult({ bank: 'BRADESCO', program: `Bradesco ${system}`, system, financed, propertyValue, term, commitment, income, rate, parts, requestedFinanced, quota, age, ageTerm, mip, maxTerm, alerts, fatal: mip == null || maxTerm < 1 });
 }
 
@@ -188,7 +203,7 @@ function calculateCaixa(data, municipality, now) {
   const quota = modality === 'SBPE'
     ? (system === 'SAC' ? 80 : 70)
     : (isClassMedia && propertyCondition === 'Usado' && ['S', 'SE'].includes(region) ? 60 : 80);
-  const maxProgramTerm = modality === 'SBPE' && system === 'PRICE' ? 360 : 420;
+  const maxProgramTerm = programMaxTerm({ bank: 'CAIXA', modality, system });
   const maxTerm = Math.min(maxProgramTerm, ageTerm);
   const term = Math.max(1, Math.min(requestedTerm || maxTerm, maxTerm));
   const commitment = modality === 'SBPE' ? (system === 'SAC' ? .3 : .25) : .3;
@@ -201,9 +216,9 @@ function calculateCaixa(data, municipality, now) {
   const alerts = [];
 
   if (fatalProgram) {
-    if (!municipality) alerts.push({ type: 'error', message: 'Informe o estado e o município para simular o MCMV.' });
-    if (income > 13000) alerts.push({ type: 'error', message: 'A renda ultrapassa o limite de R$ 13.000 do programa.' });
-    if (propertyValue > 600000) alerts.push({ type: 'error', message: 'O imóvel ultrapassa o limite de R$ 600.000 do programa.' });
+    if (!municipality) alerts.push({ type: 'error', code: 'mcmv-municipality', message: 'Informe o estado e o município para simular o MCMV.' });
+    if (income > 13000) alerts.push({ type: 'error', code: 'mcmv-income', message: 'A renda ultrapassa o limite de R$ 13.000 do programa.' });
+    if (propertyValue > 600000) alerts.push({ type: 'error', code: 'mcmv-value', message: 'O imóvel ultrapassa o limite de R$ 600.000 do programa.' });
     const emptyParts = { base: 0, mip: 0, dfi: 0, adminFee: 0, total: 0 };
     return commonResult({ bank: 'CAIXA', program, system, financed: 0, propertyValue, term, commitment, income, rate, riskRate, parts: emptyParts, requestedFinanced, quota, age, ageTerm, mip, maxTerm, alerts, fatal: true });
   }
@@ -223,24 +238,37 @@ function calculateCaixa(data, municipality, now) {
     parts = installment(financed, term, selectedMonthly, system, mip || 0, propertyValue, dfiRate, adminFee);
   }
 
-  if (!requestedTerm) alerts.push({ type: 'info', message: `Prazo máximo disponível aplicado: ${term} meses.` });
+  if (!requestedTerm) alerts.push({ type: 'info', code: 'term-max', message: `Prazo máximo disponível aplicado: ${term} meses.` });
   else if (requestedTerm > term) {
     const productLabel = modality === 'SBPE' && system === 'PRICE' ? 'do SBPE PRICE' : `da modalidade ${modality}`;
     const reason = ageTerm < maxProgramTerm ? 'pela idade' : `pelo limite de ${maxProgramTerm} meses ${productLabel}`;
-    alerts.push({ type: 'warning', message: `Prazo ajustado de ${requestedTerm} para ${term} meses ${reason}.` });
+    alerts.push({ type: 'warning', code: 'term-adjusted', message: `Prazo ajustado de ${requestedTerm} para ${term} meses ${reason}.` });
   }
-  if (requestedFinanced > propertyValue * quota / 100) alerts.push({ type: 'warning', message: `A entrada foi ajustada ao limite de ${quota}% de financiamento.` });
-  if (financed < minimumFinancing) alerts.push({ type: 'warning', message: `O financiamento mínimo desta modalidade é de R$ ${minimumFinancing.toLocaleString('pt-BR')}.` });
-  if (modality === 'SBPE' && relationship !== 'none' && financed < 150000) alerts.push({ type: 'warning', message: 'A bonificação selecionada exige financiamento mínimo de R$ 150.000.' });
-  if (incomeConditioned) alerts.push({ type: 'warning', message: 'O valor financiado foi limitado pela renda informada.' });
-  if (targetConditioned) alerts.push({ type: 'info', message: 'O valor financiado foi ajustado à parcela desejada.' });
-  if (mip == null || maxTerm < 1) alerts.push({ type: 'error', message: 'A idade não permite contratação dentro do limite de 80 anos e 6 meses.' });
+  if (requestedFinanced > propertyValue * quota / 100) alerts.push({ type: 'warning', code: 'quota', message: `A entrada foi ajustada ao limite de ${quota}% de financiamento.` });
+  if (financed < minimumFinancing) alerts.push({ type: 'warning', code: 'min-financing', message: `O financiamento mínimo desta modalidade é de R$ ${minimumFinancing.toLocaleString('pt-BR')}.` });
+  if (modality === 'SBPE' && relationship !== 'none' && financed < 150000) alerts.push({ type: 'warning', code: 'bonus-min', message: 'A bonificação selecionada exige financiamento mínimo de R$ 150.000.' });
+  if (incomeConditioned) alerts.push({ type: 'warning', code: 'income', message: 'O valor financiado foi limitado pela renda informada.' });
+  if (targetConditioned) alerts.push({ type: 'info', code: 'target', message: 'O valor financiado foi ajustado à parcela desejada.' });
+  if (mip == null || maxTerm < 1) alerts.push({ type: 'error', code: 'age', message: 'A idade não permite contratação dentro do limite de 80 anos e 6 meses.' });
   if (modality === 'MCMV' && municipality && municipalLimit != null) {
-    alerts.push({ type: propertyValue > municipalLimit ? 'info' : 'success', message: propertyValue > municipalLimit ? `O imóvel ultrapassa o teto municipal de R$ ${municipalLimit.toLocaleString('pt-BR')} e foi enquadrado na Faixa 3.` : `Teto municipal aplicado: R$ ${municipalLimit.toLocaleString('pt-BR')}.` });
+    alerts.push({ type: propertyValue > municipalLimit ? 'info' : 'success', code: 'municipal-limit', message: propertyValue > municipalLimit ? `O imóvel ultrapassa o teto municipal de R$ ${municipalLimit.toLocaleString('pt-BR')} e foi enquadrado na Faixa 3.` : `Teto municipal aplicado: R$ ${municipalLimit.toLocaleString('pt-BR')}.` });
   }
-  if (!alerts.some((alert) => alert.type === 'error' || alert.type === 'warning')) alerts.unshift({ type: 'success', message: 'Simulação compatível com os parâmetros informados.' });
+  if (!alerts.some((alert) => alert.type === 'error' || alert.type === 'warning')) alerts.unshift({ type: 'success', code: 'ok', message: 'Simulação compatível com os parâmetros informados.' });
 
   return commonResult({ bank: 'CAIXA', program, system, financed, propertyValue, term, commitment, income, rate, riskRate, parts, requestedFinanced, quota, age, ageTerm, mip, maxTerm, alerts, fatal: mip == null || maxTerm < 1 });
+}
+
+// Estimativa da última parcela com a mesma taxa, seguros e tarifas da primeira.
+// No SAC a amortização é fixa e juros e seguro MIP caem com o saldo; no PRICE só o MIP cai.
+// Funciona também com simulações salvas antes deste campo existir.
+export function estimateLastInstallment(result) {
+  const { financed, term, system, installment: first } = result || {};
+  if (!financed || !term || !first?.total) return 0;
+  const monthlyRate = (result.rate?.nominal || 0) / 100 / 12;
+  const mipShare = result.mipRate != null ? result.mipRate / 100 : first.mip / financed;
+  const finalBalance = system === 'SAC' ? financed / term : first.base / (1 + monthlyRate);
+  const base = system === 'SAC' ? finalBalance * (1 + monthlyRate) : first.base;
+  return round2(base + finalBalance * mipShare + first.dfi + first.adminFee);
 }
 
 export function calculateHousingSimulation(input, municipality = null, now = new Date()) {

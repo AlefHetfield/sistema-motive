@@ -1,14 +1,15 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import {
   AlertCircle,
   BadgeCheck,
-  Banknote,
+  Check,
   Building2,
   Calculator,
   CalendarDays,
   CheckCircle2,
   ChevronRight,
+  Circle,
   CircleDollarSign,
   Clock3,
   Copy,
@@ -17,18 +18,16 @@ import {
   Info,
   GitCompareArrows,
   Landmark,
-  MapPin,
   Percent,
   RotateCcw,
   Save,
-  ShieldCheck,
   TriangleAlert,
   WalletCards,
   X,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { MUNICIPAL_LIMITS, MUNICIPAL_TABLE_EFFECTIVE_DATE } from '../data/municipalLimits';
-import { calculateHousingSimulation } from '../utils/housingSimulator';
+import { ageOn, calculateHousingSimulation, estimateLastInstallment, mcmvIncomeBand, monthsUntil80y6m, programMaxTerm } from '../utils/housingSimulator';
 import SaveSimulationModal from '../components/SaveSimulationModal';
 import FancySelect from '../components/FancySelect';
 import Button from '../components/ui/Button';
@@ -37,6 +36,10 @@ import useMobileLayout from '../hooks/useMobileLayout';
 
 const currency = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
 const percent = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const wholePercent = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 0 });
+const bankName = bank => (bank === 'CAIXA' ? 'CAIXA' : 'Bradesco');
+// "Na CAIXA" e "No Bradesco".
+const inBank = bank => (bank === 'CAIXA' ? 'Na CAIXA' : 'No Bradesco');
 const STATE_NAMES = {
   AC: 'Acre', AL: 'Alagoas', AP: 'Amapá', AM: 'Amazonas', BA: 'Bahia', CE: 'Ceará',
   DF: 'Distrito Federal', ES: 'Espírito Santo', GO: 'Goiás', MA: 'Maranhão',
@@ -62,6 +65,26 @@ const INITIAL_FORM = {
   term: '',
   targetInstallment: '',
   relationship: 'b1',
+};
+
+// Espera depois da última tecla antes de recalcular, para não piscar valores intermediários.
+const RECALCULATE_DELAY = 300;
+
+// Onde fica cada campo obrigatório, para levar o foco até ele.
+const FIELD_SELECTORS = {
+  birthDate: '#sim-birth-date',
+  income: '#sim-income',
+  uf: 'button[aria-haspopup="listbox"][aria-label="Estado"]',
+  municipality: 'button[aria-haspopup="listbox"][aria-label="Município"]',
+  propertyValue: '#sim-property-value',
+  downPayment: '#sim-down-payment',
+};
+const REQUIRED_MESSAGES = {
+  birthDate: 'Informe a data de nascimento.',
+  income: 'Informe a renda familiar.',
+  uf: 'Selecione o estado.',
+  municipality: 'Selecione o município.',
+  propertyValue: 'Informe o valor do imóvel.',
 };
 
 function parseCurrency(value) {
@@ -103,6 +126,57 @@ function formatDateTyping(value) {
   return `${digits.slice(0, 2)}/${digits.slice(2, 4)}/${digits.slice(4)}`;
 }
 
+// "420 meses" → "35 anos"; "167 meses" → "13 anos e 11 meses".
+function formatYears(months) {
+  const years = Math.floor(months / 12);
+  const rest = months % 12;
+  if (!years) return '';
+  const yearText = `${years} ${years === 1 ? 'ano' : 'anos'}`;
+  return rest ? `${yearText} e ${rest} ${rest === 1 ? 'mês' : 'meses'}` : yearText;
+}
+
+function municipalityFor(scenario) {
+  const item = (MUNICIPAL_LIMITS[scenario.uf] || []).find(([name]) => name === scenario.municipality);
+  return item ? { uf: scenario.uf, name: item[0], limit: item[1] } : null;
+}
+
+function simulateScenario(scenario) {
+  return calculateHousingSimulation({
+    ...scenario,
+    birthDate: dateBRToISO(scenario.birthDate),
+    income: parseCurrency(scenario.income),
+    propertyValue: parseCurrency(scenario.propertyValue),
+    downPayment: parseCurrency(scenario.downPayment),
+    targetInstallment: parseCurrency(scenario.targetInstallment),
+  }, municipalityFor(scenario));
+}
+
+function alternativeFor(scenario, currentResult) {
+  const bank = currentResult.bank === 'CAIXA' ? 'BRADESCO' : 'CAIXA';
+  return simulateScenario({ ...scenario, bank, modality: bank === 'CAIXA' ? 'SBPE' : scenario.modality });
+}
+
+// Dados necessários para calcular. O resultado aparece assim que todos estão completos.
+function readinessOf(form) {
+  const isMcmv = form.bank === 'CAIXA' && form.modality === 'MCMV';
+  const birthValid = Boolean(dateBRToISO(form.birthDate));
+  const propertyValue = parseCurrency(form.propertyValue);
+  const items = [
+    { key: 'birthDate', label: 'Data de nascimento', done: birthValid },
+    { key: 'income', label: 'Renda familiar', done: parseCurrency(form.income) > 0 },
+    ...(isMcmv ? [
+      { key: 'uf', label: 'Estado do imóvel', done: Boolean(form.uf) },
+      { key: 'municipality', label: 'Município do imóvel', done: Boolean(form.municipality) },
+    ] : []),
+    { key: 'propertyValue', label: 'Valor do imóvel', done: propertyValue > 0 },
+  ];
+  const errors = {};
+  if (form.birthDate.length === 10 && !birthValid) errors.birthDate = 'Data de nascimento inválida. Use dia/mês/ano.';
+  if (propertyValue > 0 && parseCurrency(form.downPayment) > propertyValue) errors.downPayment = 'A entrada não pode ser maior que o valor do imóvel.';
+  const blocking = items.find(item => !item.done)?.key || Object.keys(errors)[0] || null;
+  return { items, errors, blocking, ready: !blocking };
+}
+
 function buildShareSummary(result) {
   const product = result.bank === 'CAIXA' && result.program !== 'SBPE'
     ? `MCMV — ${result.program}`
@@ -136,26 +210,45 @@ function buildShareSummary(result) {
 }
 
 const fieldClass = controlClass;
+const invalidClass = '!border-red-400 focus:!ring-red-100';
 
-function Field({ label, hint, children }) {
+function Field({ label, hint, feedback, error, optional = false, children }) {
   return (
     <label className="block space-y-2">
-      <span className="text-[13px] font-bold text-slate-700">{label}</span>
+      <span className="text-[13px] font-bold text-slate-700">{label}{optional && <span className="ml-1.5 text-[11px] font-medium text-slate-400">opcional</span>}</span>
       {children}
-      {hint && <span className="block text-[11px] leading-4 text-slate-500">{hint}</span>}
+      <FieldNote hint={hint} feedback={feedback} error={error} />
     </label>
   );
 }
 
-function CurrencyField({ value, onChange, placeholder }) {
+// Abaixo do campo: erro, retorno ao vivo (idade, faixa, teto) ou dica, nessa ordem de prioridade.
+function FieldNote({ hint, feedback, error }) {
+  if (error) return <span className="flex items-start gap-1.5 text-xs font-medium leading-4 text-red-600"><AlertCircle className="mt-px h-3.5 w-3.5 shrink-0" aria-hidden="true" />{error}</span>;
+  if (feedback) {
+    const warning = feedback.tone === 'warning';
+    const Icon = warning ? TriangleAlert : Info;
+    return <span className={`flex items-start gap-1.5 text-xs font-semibold leading-4 ${warning ? 'text-amber-700' : 'text-primary'}`}><Icon className="mt-px h-3.5 w-3.5 shrink-0" aria-hidden="true" />{feedback.text}</span>;
+  }
+  return hint ? <span className="block text-[11px] leading-4 text-slate-500">{hint}</span> : null;
+}
+
+function SectionTitle({ icon, children }) {
+  const Icon = icon;
+  return <h2 className="flex items-center gap-2 text-sm font-bold text-slate-800"><Icon className="h-4 w-4 text-primary" aria-hidden="true" />{children}</h2>;
+}
+
+function CurrencyField({ id, value, onChange, placeholder, invalid = false }) {
   return (
     <div className="relative">
       <span className="absolute inset-y-0 left-3.5 flex items-center text-sm font-medium text-gray-400">R$</span>
       <input
-        className={`${fieldClass} pl-10`}
+        id={id}
+        className={`${fieldClass} pl-10 ${invalid ? invalidClass : ''}`}
         inputMode="decimal"
         value={value}
         placeholder={placeholder}
+        aria-invalid={invalid || undefined}
         onChange={(event) => onChange(formatCurrencyTyping(event.target.value))}
         onBlur={() => onChange(formatCurrencyField(value))}
       />
@@ -167,179 +260,382 @@ function ResponsiveSelect({ value, onChange, options, placeholder = 'Selecione',
   return <FancySelect value={value} onChange={onChange} options={options} placeholder={placeholder} disabled={disabled} ariaLabel={ariaLabel} typeahead={typeahead} searchable={searchable} searchPlaceholder={searchPlaceholder} />;
 }
 
-function Choice({ selected, onClick, children, tone = 'blue' }) {
-  const active = tone === 'red'
-    ? 'border-red-200 bg-red-50 text-red-700 shadow-sm ring-1 ring-red-100'
-    : 'border-primary/20 bg-primary text-white shadow-sm ring-1 ring-primary/10';
+// Tons do botão escolhido: azul cheio (banco e modalidade), vermelho (Bradesco) e leve (demais escolhas).
+const CHOICE_TONES = {
+  blue: 'border-primary/20 bg-primary text-white shadow-sm ring-1 ring-primary/10',
+  red: 'border-red-200 bg-red-50 text-red-700 shadow-sm ring-1 ring-red-100',
+  soft: 'border-primary/30 bg-primary/10 text-primary ring-1 ring-primary/20',
+};
+
+function Choice({ selected, onClick, children, tone = 'soft', disabled = false, title }) {
+  const active = CHOICE_TONES[tone] || CHOICE_TONES.soft;
+  const isActive = selected && !disabled;
   return (
-    <button type="button" onClick={onClick} className={`flex-1 rounded-xl border px-4 py-3 text-sm font-bold transition ${selected ? active : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:bg-slate-50'}`}>
-      {children}
+    <button type="button" onClick={onClick} disabled={disabled} title={title} aria-pressed={isActive} className={`min-h-11 min-w-0 flex-1 rounded-xl border px-3 py-2 text-sm font-bold leading-5 transition disabled:cursor-not-allowed disabled:border-transparent disabled:bg-slate-100 disabled:text-slate-400 ${isActive ? active : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:bg-slate-50'}`}>
+      <span className="inline-flex items-center justify-center gap-1.5">
+        {isActive && tone === 'soft' && <Check className="h-4 w-4 shrink-0" strokeWidth={2.5} aria-hidden="true" />}
+        {children}
+      </span>
     </button>
   );
 }
 
-function Metric({ icon, label, value, strong = false }) {
+// Escolha entre poucas opções (Sim/Não, SAC/PRICE...) com botões em vez de lista.
+function ChoiceGroup({ label, hint, feedback, options, value, onChange }) {
+  const id = useId();
+  return (
+    <div role="group" aria-labelledby={id} className="space-y-2">
+      <p id={id} className="text-[13px] font-bold text-slate-700">{label}</p>
+      <div className="flex gap-2">
+        {options.map(option => (
+          <Choice key={String(option.value)} selected={value === option.value} tone={option.tone} disabled={option.disabled} title={option.title} onClick={() => onChange(option.value)}>
+            {option.label}
+          </Choice>
+        ))}
+      </div>
+      <FieldNote hint={hint} feedback={feedback} />
+    </div>
+  );
+}
+
+const TERM_PRESETS = [240, 300, 360, 420];
+
+// Prazo em botões; "Outro" abre um campo para qualquer número de meses.
+function TermPicker({ value, maxTerm, custom, onCustomChange, onChoose, onType }) {
+  const id = useId();
+  const inputRef = useRef(null);
+  const term = Number(value) || 0;
+  const showCustom = custom || (term > 0 && !TERM_PRESETS.includes(term));
+  const years = formatYears(maxTerm);
+  const openCustom = () => {
+    onCustomChange(true);
+    window.requestAnimationFrame(() => inputRef.current?.focus());
+  };
+  return (
+    <div role="group" aria-labelledby={id} className="space-y-2 sm:col-span-2">
+      <p id={id} className="text-[13px] font-bold text-slate-700">Prazo</p>
+      <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
+        <Choice selected={!showCustom && !term} onClick={() => { onCustomChange(false); onChoose(''); }}>Máximo</Choice>
+        {TERM_PRESETS.map(option => (
+          <Choice key={option} selected={!showCustom && term === option} disabled={option > maxTerm} title={option > maxTerm ? `Prazo máximo disponível: ${maxTerm} meses` : undefined} onClick={() => { onCustomChange(false); onChoose(String(option)); }}>
+            {option}
+          </Choice>
+        ))}
+        <Choice selected={showCustom} onClick={openCustom}>Outro</Choice>
+      </div>
+      {showCustom && (
+        <div className="relative max-w-[240px]">
+          <Clock3 className="absolute left-3.5 top-3.5 h-4 w-4 text-gray-400" aria-hidden="true" />
+          <input ref={inputRef} id="sim-term" aria-label="Prazo em meses" className={`${fieldClass} pl-10`} type="number" min="1" max={maxTerm || 420} placeholder="Meses" value={value} onChange={(event) => onType(event.target.value)} />
+        </div>
+      )}
+      <FieldNote hint={maxTerm > 0 ? `Máximo disponível: ${maxTerm} meses${years ? ` (${years})` : ''}.` : ''} />
+    </div>
+  );
+}
+
+function Metric({ icon, label, value, hint }) {
   const Icon = icon;
   return (
-    <div className={`min-w-0 bg-white p-4 ${strong ? 'sm:p-5' : ''}`}>
+    <div className="min-w-0 bg-white p-4">
       <div className="mb-2 flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.08em] text-slate-500">
-        <span className={`flex h-7 w-7 items-center justify-center rounded-lg ${strong ? 'bg-primary/10 text-primary' : 'bg-slate-100 text-slate-500'}`}><Icon className="h-3.5 w-3.5" /></span>
+        <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-slate-100 text-slate-500"><Icon className="h-3.5 w-3.5" /></span>
         <span className="min-w-0 leading-4">{label}</span>
       </div>
-      <p className={`truncate font-bold tracking-tight ${strong ? 'text-lg text-primary sm:text-xl' : 'text-base text-slate-800'}`} title={value}>{value}</p>
+      <p className="truncate text-base font-bold tracking-tight text-slate-800" title={value}>{value}</p>
+      {hint && <p className="mt-0.5 truncate text-xs text-slate-500" title={hint}>{hint}</p>}
     </div>
   );
 }
 
-function Alert({ type, message }) {
-  const style = {
-    success: ['border-emerald-200 bg-emerald-50 text-emerald-800', CheckCircle2],
-    warning: ['border-amber-200 bg-amber-50 text-amber-800', TriangleAlert],
-    error: ['border-red-200 bg-red-50 text-red-800', AlertCircle],
-    info: ['border-blue-200 bg-blue-50 text-blue-800', Info],
-  }[type] || ['border-gray-200 bg-gray-50 text-gray-700', Info];
-  const Icon = style[1];
-  return <div className={`flex gap-2.5 rounded-xl border px-3.5 py-3 text-sm ${style[0]}`}><Icon className="mt-0.5 h-4 w-4 shrink-0" /><span>{message}</span></div>;
-}
-
-function SimulationPreview({ propertyValue, downPayment, income, targetInstallment }) {
-  if (!propertyValue) return null;
-
-  const validEntry = Math.min(Math.max(downPayment, 0), propertyValue);
-  const requestedFinancing = Math.max(0, propertyValue - downPayment);
-  const entryPercentage = propertyValue > 0 ? validEntry / propertyValue * 100 : 0;
-  const incomeCommitment = income > 0 && targetInstallment > 0 ? targetInstallment / income * 100 : 0;
-  const entryAboveProperty = downPayment > propertyValue;
-
+// Destaque: o que o cliente pergunta primeiro — parcela, entrada e quanto o banco financia.
+function ResultHighlight({ result }) {
+  const last = estimateLastInstallment(result);
+  const trend = result.system === 'SAC'
+    ? `Diminui a cada mês até cerca de ${currency.format(last)} na última (SAC).`
+    : `Praticamente estável; a última fica em cerca de ${currency.format(last)} (PRICE).`;
   return (
-    <div className="mt-5 overflow-hidden rounded-xl border border-slate-200 bg-slate-50/80">
-      <div className="flex items-center justify-between gap-3 border-b border-primary/10 px-4 py-3">
-        <div className="flex items-center gap-2 text-sm font-bold text-gray-800"><Calculator className="h-4 w-4 text-primary" /> Resumo em tempo real</div>
-        <span className="flex items-center gap-1.5 text-xs font-medium text-emerald-700"><span className="h-2 w-2 animate-pulse rounded-full bg-emerald-500" /> Atualizado automaticamente</span>
+    <div className={`${result.bank === 'CAIXA' ? 'bg-secondary' : 'bg-red-800'} p-5 text-white sm:p-6`}>
+      <div className="flex items-start justify-between gap-4">
+        <div><p className="text-xs font-semibold uppercase tracking-wider text-white/70">Enquadramento</p><h2 className="mt-1 text-xl font-bold">{result.program}</h2></div>
+        <span className="rounded-full bg-white/15 px-3 py-1 text-xs font-bold backdrop-blur">{result.system}</span>
       </div>
-      <div className="grid gap-px bg-slate-200 sm:grid-cols-3">
-        <div className="bg-white/90 px-4 py-3.5"><p className="text-xs text-gray-500">Entrada</p><p className="mt-1 font-bold text-gray-800">{currency.format(downPayment)}</p><p className="mt-0.5 text-xs font-medium text-primary">{percent.format(entryPercentage)}% do imóvel</p></div>
-        <div className="bg-white/90 px-4 py-3.5"><p className="text-xs text-gray-500">Financiamento solicitado</p><p className="mt-1 font-bold text-gray-800">{currency.format(requestedFinancing)}</p><p className="mt-0.5 text-xs text-gray-400">Antes da análise das regras</p></div>
-        <div className="bg-white/90 px-4 py-3.5"><p className="text-xs text-gray-500">Comprometimento desejado</p><p className="mt-1 font-bold text-gray-800">{targetInstallment > 0 && income > 0 ? `${percent.format(incomeCommitment)}% da renda` : 'Não informado'}</p><p className="mt-0.5 text-xs text-gray-400">Com base na parcela desejada</p></div>
+      <div className="mt-5">
+        <p className="text-sm text-white/75">1ª parcela</p>
+        <p className="mt-1 text-3xl font-bold tracking-tight">{currency.format(result.installment.total)}</p>
+        {last > 0 && <p className="mt-1 text-xs leading-5 text-white/75">{trend}</p>}
       </div>
-      <div className="bg-white/80 px-4 py-3">
-        <div className="mb-1.5 flex justify-between text-xs text-gray-500"><span>Entrada</span><span>Valor solicitado</span></div>
-        <div className="flex h-2.5 overflow-hidden rounded-full bg-gray-200">
-          <div className="bg-emerald-500 transition-all duration-500" style={{ width: `${entryPercentage}%` }} />
-          <div className="bg-primary transition-all duration-500" style={{ width: `${100 - entryPercentage}%` }} />
-        </div>
-        {entryAboveProperty && <p className="mt-2 flex items-center gap-1.5 text-xs font-medium text-red-600"><AlertCircle className="h-3.5 w-3.5" /> A entrada não pode ser maior que o valor do imóvel.</p>}
-      </div>
+      <dl className="mt-5 grid grid-cols-2 gap-4 border-t border-white/15 pt-4">
+        <div className="min-w-0"><dt className="text-xs text-white/70">Entrada necessária</dt><dd className="mt-1 truncate text-lg font-bold tracking-tight">{currency.format(result.requiredEntry)}</dd></div>
+        <div className="min-w-0"><dt className="text-xs text-white/70">Valor financiado</dt><dd className="mt-1 truncate text-lg font-bold tracking-tight">{currency.format(result.financed)}</dd></div>
+      </dl>
     </div>
   );
 }
 
-function ResultDiagnosis({ result }) {
-  const hasError = result.fatal || result.alerts.some((alert) => alert.type === 'error');
-  const hasWarning = result.alerts.some((alert) => alert.type === 'warning');
-  const diagnosis = hasError
-    ? { icon: AlertCircle, title: 'Fora dos parâmetros', text: 'Revise os impedimentos indicados abaixo.', className: 'border-red-200 bg-red-50 text-red-800' }
-    : hasWarning
+// Texto do aviso com o detalhe que ajuda a explicar o número ao cliente.
+function describeAlert(alert, result) {
+  if (alert.code === 'income') {
+    return `Limitado pela renda: a parcela pode ser de até ${currency.format(result.maxPayment)} (${Math.round(result.commitment * 100)}% da renda).`;
+  }
+  if (alert.code === 'term-max' && result.maxTerm === result.ageTerm && result.ageTerm < 420) {
+    return `Prazo máximo de ${result.term} meses, limitado pela idade (o contrato precisa terminar até os 80 anos e 6 meses).`;
+  }
+  return alert.message;
+}
+
+const isGenericSuccess = alert => alert.code === 'ok' || (!alert.code && /^Simulação compatível/.test(alert.message));
+
+// Diagnóstico no topo do resultado: o que mudou, por quê e quanto falta de entrada.
+function ResultDiagnosis({ result, informedEntry }) {
+  const errors = result.alerts.filter(alert => alert.type === 'error');
+  const warnings = result.alerts.filter(alert => alert.type === 'warning');
+  const reasons = [...errors, ...warnings].map(alert => describeAlert(alert, result));
+  const entryGap = result.fatal ? 0 : result.requiredEntry - informedEntry;
+  if (entryGap > .01) {
+    reasons.push(informedEntry > 0
+      ? `Entrada necessária de ${currency.format(result.requiredEntry)}: ${currency.format(entryGap)} a mais que os ${currency.format(informedEntry)} informados.`
+      : `Entrada necessária de ${currency.format(result.requiredEntry)} (nenhuma entrada informada).`);
+  }
+  const notes = result.alerts
+    .filter(alert => alert.type === 'info' || (alert.type === 'success' && !isGenericSuccess(alert)))
+    .map(alert => describeAlert(alert, result));
+
+  const diagnosis = errors.length || result.fatal
+    ? { icon: AlertCircle, title: 'Fora dos parâmetros', text: 'Revise os impedimentos indicados.', className: 'border-red-200 bg-red-50 text-red-800' }
+    : warnings.length
       ? { icon: TriangleAlert, title: 'Simulação com ajustes', text: 'A operação foi recalculada conforme os limites encontrados.', className: 'border-amber-200 bg-amber-50 text-amber-800' }
       : { icon: CheckCircle2, title: 'Dentro dos parâmetros', text: 'Os dados informados são compatíveis com esta simulação.', className: 'border-emerald-200 bg-emerald-50 text-emerald-800' };
   const Icon = diagnosis.icon;
 
   return (
-    <div className={`flex items-start gap-3 rounded-xl border p-4 ${diagnosis.className}`}>
-      <div className="rounded-full bg-white/70 p-2"><Icon className="h-5 w-5" /></div>
-      <div><p className="font-bold">{diagnosis.title}</p><p className="mt-0.5 text-sm opacity-80">{diagnosis.text}</p></div>
+    <div className="space-y-2.5">
+      <div className={`flex items-start gap-3 rounded-xl border p-4 ${diagnosis.className}`} role="status">
+        <div className="rounded-full bg-white/70 p-2"><Icon className="h-5 w-5" aria-hidden="true" /></div>
+        <div className="min-w-0">
+          <p className="font-bold">{diagnosis.title}</p>
+          {reasons.length ? (
+            <ul className="mt-1.5 space-y-1.5 text-sm leading-5" aria-label="Motivos">
+              {reasons.map(reason => <li key={reason} className="flex gap-2"><span aria-hidden="true" className="mt-2 h-1 w-1 shrink-0 rounded-full bg-current" />{reason}</li>)}
+            </ul>
+          ) : <p className="mt-0.5 text-sm opacity-80">{diagnosis.text}</p>}
+        </div>
+      </div>
+      {notes.length > 0 && (
+        <ul className="space-y-1 px-1 text-xs leading-5 text-slate-500" aria-label="Observações">
+          {notes.map(note => <li key={note} className="flex gap-1.5"><Info className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />{note}</li>)}
+        </ul>
+      )}
     </div>
   );
 }
+
+// Enquanto faltam dados: o que ainda precisa ser preenchido, com atalho para cada campo.
+function PendingResult({ readiness, onFocusField }) {
+  const remaining = readiness.items.filter(item => !item.done).length;
+  const errors = Object.entries(readiness.errors);
+  return (
+    <div className={`overflow-hidden ${surfaceClass}`}>
+      <div className="border-b border-slate-200 px-5 py-4"><p className="text-[11px] font-bold uppercase tracking-[0.1em] text-slate-400">Resumo financeiro</p><h2 className="mt-1 font-bold text-slate-900">Resultado da simulação</h2></div>
+      <div className="p-5 sm:p-6">
+        <div className="flex items-start gap-3">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary"><CircleDollarSign className="h-6 w-6" aria-hidden="true" /></div>
+          <div>
+            <h3 className="font-bold text-slate-800">{remaining ? `${remaining === 1 ? 'Falta 1 dado' : `Faltam ${remaining} dados`} para calcular` : readiness.ready ? 'Calculando…' : 'Revise os dados informados'}</h3>
+            <p className="mt-1 text-sm leading-6 text-slate-500">O resultado aparece aqui e é atualizado a cada alteração.</p>
+          </div>
+        </div>
+        <ul className="mt-5 space-y-2" aria-label="Dados necessários para o cálculo">
+          {readiness.items.map(item => (
+            <li key={item.key}>
+              <button type="button" disabled={item.done} onClick={() => onFocusField(item.key)} className={`flex min-h-11 w-full items-center gap-3 rounded-xl border px-3.5 text-left text-sm transition ${item.done ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : 'border-slate-200 bg-white text-slate-700 hover:border-primary/30 hover:bg-primary/5'}`}>
+                {item.done ? <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" aria-hidden="true" /> : <Circle className="h-4 w-4 shrink-0 text-slate-300" aria-hidden="true" />}
+                <span className="flex-1 font-medium">{item.label}</span>
+                <span className={item.done ? 'sr-only' : 'text-xs font-bold text-primary'}>{item.done ? 'preenchido' : 'Preencher'}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+        {errors.length > 0 && (
+          <ul className="mt-3 space-y-2" aria-label="Dados a corrigir">
+            {errors.map(([key, message]) => (
+              <li key={key}>
+                <button type="button" onClick={() => onFocusField(key)} className="flex w-full items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-left text-sm font-medium text-red-700 transition hover:bg-red-100">
+                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />{message}
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// Quando não há financiamento possível: só os impedimentos e o que tentar em seguida.
+function BlockedResult({ result, alternatives }) {
+  return (
+    <div className={`overflow-hidden ${surfaceClass}`}>
+      <div className={`${result.bank === 'CAIXA' ? 'bg-secondary' : 'bg-red-800'} p-5 text-white sm:p-6`}>
+        <p className="text-xs font-semibold uppercase tracking-wider text-white/70">Enquadramento</p>
+        <h2 className="mt-1 text-xl font-bold">{result.program}</h2>
+        <p className="mt-4 text-sm text-white/80">Não há financiamento possível com estes dados.</p>
+      </div>
+      <div className="space-y-4 p-4 sm:p-5">
+        <ResultDiagnosis result={result} informedEntry={0} />
+        {alternatives.length > 0 && (
+          <div>
+            <p className="mb-2 text-xs font-bold uppercase tracking-wide text-slate-500">Simular com os mesmos dados</p>
+            <div className="grid gap-2">
+              {alternatives.map(option => (
+                <Button key={option.label} onClick={option.onClick} variant="primarySoft" size="lg" className="w-full">
+                  <GitCompareArrows className="h-4 w-4" /> {option.label}
+                </Button>
+              ))}
+            </div>
+          </div>
+        )}
+        <p className="text-xs leading-5 text-gray-400">Estimativa comercial sujeita à análise de crédito, avaliação do imóvel e regras vigentes da instituição.</p>
+      </div>
+    </div>
+  );
+}
+
+// Itens comparados; "better" diz o que é melhor para o cliente (null = neutro).
+const COMPARISON_ROWS = [
+  { label: '1ª parcela', noun: 'parcela', get: r => r.installment.total, format: v => currency.format(v), better: 'lower' },
+  { label: 'Entrada necessária', noun: 'entrada', get: r => r.requiredEntry, format: v => currency.format(v), better: 'lower' },
+  { label: 'Valor financiado', noun: 'financiamento', get: r => r.financed, format: v => currency.format(v), better: 'higher' },
+  { label: 'Taxa efetiva', noun: 'taxa', get: r => r.rate.effective, format: v => `${percent.format(v)}% a.a.`, diff: v => `${percent.format(v)} p.p.`, better: 'lower' },
+  { label: 'Prazo', noun: 'prazo', get: r => r.term, format: v => `${v} meses`, diff: v => `${v} ${v === 1 ? 'mês' : 'meses'}`, better: null },
+];
+
+// Diferença do outro banco em relação à simulação atual, com o tom do ponto de vista do cliente.
+function compareRow(row, current, alternative) {
+  const delta = row.get(alternative) - row.get(current);
+  if (Math.abs(delta) < .005) return { delta: 0 };
+  const amount = (row.diff || row.format)(Math.abs(delta));
+  const favorable = row.better === 'lower' ? delta < 0 : row.better === 'higher' ? delta > 0 : null;
+  return {
+    delta,
+    text: `${row.noun} ${amount} ${delta > 0 ? 'maior' : 'menor'}`,
+    signed: `${delta > 0 ? '+' : '−'}${amount}`,
+    favorable,
+  };
+}
+
+const toneChip = favorable => (favorable == null ? 'bg-slate-100 text-slate-600' : favorable ? 'bg-emerald-50 text-emerald-700' : 'bg-red-50 text-red-700');
+const toneText = favorable => (favorable == null ? 'text-slate-500' : favorable ? 'text-emerald-600' : 'text-red-600');
 
 function ComparisonPanel({ current, alternative, onClose }) {
-  const results = current.bank === 'CAIXA' ? [current, alternative] : [alternative, current];
-  const [caixa, bradesco] = results;
-  const rows = [
-    { label: 'Financiamento', caixa: caixa.financed, bradesco: bradesco.financed, format: (value) => currency.format(value), better: 'higher' },
-    { label: 'Entrada necessária', caixa: caixa.requiredEntry, bradesco: bradesco.requiredEntry, format: (value) => currency.format(value), better: 'lower' },
-    { label: 'Valor parcela', caixa: caixa.installment.total, bradesco: bradesco.installment.total, format: (value) => currency.format(value), better: 'lower' },
-    { label: 'Taxa efetiva', caixa: caixa.rate.effective, bradesco: bradesco.rate.effective, format: (value) => `${percent.format(value)}% a.a.`, better: 'lower' },
-    { label: 'Prazo', caixa: caixa.term, bradesco: bradesco.term, format: (value) => `${value} meses`, better: null },
-  ];
-
-  const highlight = (row, side) => {
-    if (!row.better || row.caixa === row.bradesco) return '';
-    const winner = row.better === 'higher'
-      ? (row.caixa > row.bradesco ? 'caixa' : 'bradesco')
-      : (row.caixa < row.bradesco ? 'caixa' : 'bradesco');
-    return winner === side ? 'bg-emerald-50 text-emerald-800' : '';
-  };
+  const currentName = bankName(current.bank);
+  const alternativeName = bankName(alternative.bank);
+  const inAlternative = inBank(alternative.bank);
+  const rows = COMPARISON_ROWS.map(row => ({ ...row, ...compareRow(row, current, alternative) }));
+  const differences = rows.filter(row => row.delta);
+  const blockers = alternative.alerts.filter(alert => alert.type === 'error');
 
   return (
-    <div className={`mt-5 overflow-hidden ${surfaceClass}`}>
-      <div className="flex items-center justify-between gap-3 border-b border-gray-100 px-5 py-4">
-        <div><div className="flex items-center gap-2 font-bold text-gray-900"><GitCompareArrows className="h-5 w-5 text-primary" /> Comparativo de condições</div><p className="mt-1 text-xs text-gray-500">Mesmos dados aplicados às regras de cada instituição.</p></div>
-        <button type="button" onClick={onClose} className="rounded-lg p-2 text-gray-400 transition hover:bg-gray-100 hover:text-gray-700" aria-label="Fechar comparação"><X className="h-4 w-4" /></button>
-      </div>
-      <div className="grid grid-cols-[minmax(100px,1fr)_minmax(105px,1fr)_minmax(105px,1fr)] border-b border-gray-100 bg-gray-50 text-center text-xs font-bold uppercase tracking-wide text-gray-500">
-        <div className="px-2 py-3 text-left">Condição</div>
-        <div className="border-l border-gray-100 px-2 py-3 text-primary">CAIXA</div>
-        <div className="border-l border-gray-100 px-2 py-3 text-red-600">Bradesco</div>
-      </div>
-      <div className="divide-y divide-gray-100 text-sm">
-        <div className="grid grid-cols-[minmax(100px,1fr)_minmax(105px,1fr)_minmax(105px,1fr)] bg-white">
-          <div className="px-3 py-3 text-xs font-medium text-gray-500">Produto</div>
-          <div className="border-l border-gray-100 px-2 py-3 text-center text-xs font-semibold text-gray-700">{caixa.program}</div>
-          <div className="border-l border-gray-100 px-2 py-3 text-center text-xs font-semibold text-gray-700">{bradesco.program}</div>
+    <section aria-labelledby="comparison-title" className="overflow-hidden rounded-xl border border-slate-200">
+      <div className="flex items-start justify-between gap-3 border-b border-slate-100 px-4 py-3">
+        <div className="min-w-0">
+          <h3 id="comparison-title" className="flex items-center gap-2 text-sm font-bold text-slate-800"><GitCompareArrows className="h-4 w-4 text-primary" aria-hidden="true" /> {currentName} × {alternativeName}</h3>
+          <p className="mt-0.5 text-xs text-slate-500">Mesmos dados aplicados às regras de cada banco.</p>
         </div>
-        {rows.map((row) => (
-          <div key={row.label} className="grid grid-cols-[minmax(100px,1fr)_minmax(105px,1fr)_minmax(105px,1fr)]">
-            <div className="px-3 py-3 text-xs font-medium text-gray-500">{row.label}</div>
-            <div className={`border-l border-gray-100 px-2 py-3 text-center text-xs font-bold text-gray-700 ${highlight(row, 'caixa')}`}>{row.format(row.caixa)}</div>
-            <div className={`border-l border-gray-100 px-2 py-3 text-center text-xs font-bold text-gray-700 ${highlight(row, 'bradesco')}`}>{row.format(row.bradesco)}</div>
+        <button type="button" onClick={onClose} className="-mr-1 rounded-lg p-1.5 text-gray-400 transition hover:bg-gray-100 hover:text-gray-700" aria-label="Fechar comparação"><X className="h-4 w-4" /></button>
+      </div>
+      {alternative.fatal ? (
+        <div className="px-4 py-3 text-sm">
+          <p className="font-semibold text-slate-800">{inAlternative} não há financiamento possível com estes dados.</p>
+          {blockers.length > 0 && <ul className="mt-1.5 space-y-1 text-slate-600">{blockers.map(alert => <li key={alert.message}>{describeAlert(alert, alternative)}</li>)}</ul>}
+        </div>
+      ) : (
+        <>
+          <div className="px-4 py-3">
+            <p className="text-[11px] font-bold uppercase tracking-wide text-slate-500">{inAlternative}</p>
+            {differences.length ? (
+              <ul className="mt-2 flex flex-wrap gap-1.5" aria-label={`Diferenças: ${inAlternative}`}>
+                {differences.map(row => <li key={row.label} className={`rounded-lg px-2.5 py-1 text-xs font-semibold ${toneChip(row.favorable)}`}>{row.text}</li>)}
+              </ul>
+            ) : <p className="mt-1 text-sm text-slate-600">Mesmas condições nos dois bancos.</p>}
           </div>
-        ))}
-      </div>
-      <div className="border-t border-gray-100 bg-gray-50 px-4 py-3 text-xs leading-5 text-gray-500">
-        O destaque verde indica somente a condição numericamente mais favorável em cada item. Não representa aprovação de crédito.
-      </div>
-    </div>
+          <table className="w-full text-xs">
+            <thead className="bg-slate-50 text-[11px] uppercase tracking-wide text-slate-500">
+              <tr>
+                <th scope="col" className="px-4 py-2 text-left font-bold">Condição</th>
+                <th scope="col" className="px-2 py-2 text-right font-bold">{currentName} <span className="font-medium normal-case tracking-normal text-slate-400">(atual)</span></th>
+                <th scope="col" className="px-4 py-2 text-right font-bold">{alternativeName}</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr className="border-t border-slate-100">
+                <th scope="row" className="px-4 py-2.5 text-left font-medium text-slate-500">Produto</th>
+                <td className="px-2 py-2.5 text-right font-semibold text-slate-700">{current.program}</td>
+                <td className="px-4 py-2.5 text-right font-semibold text-slate-700">{alternative.program}</td>
+              </tr>
+              {rows.map(row => (
+                <tr key={row.label} className="border-t border-slate-100 align-top">
+                  <th scope="row" className="px-4 py-2.5 text-left font-medium text-slate-500">{row.label}</th>
+                  <td className="whitespace-nowrap px-2 py-2.5 text-right font-bold text-slate-700">{row.format(row.get(current))}</td>
+                  <td className="whitespace-nowrap px-4 py-2.5 text-right">
+                    <span className="block font-bold text-slate-700">{row.format(row.get(alternative))}</span>
+                    {row.delta !== 0 && <span className={`block text-[11px] font-semibold ${toneText(row.favorable)}`}>{row.signed}</span>}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p className="border-t border-slate-100 bg-slate-50 px-4 py-2.5 text-[11px] leading-4 text-slate-500">Verde é melhor para o cliente e vermelho é pior. Não representa aprovação de crédito.</p>
+        </>
+      )}
+    </section>
   );
 }
 
-function ScenarioAdjustments({ form, result, entryAvailability, onAdjust, onEntryChange, onRestore }) {
+// Celular: barra fixa com o resultado ao vivo. Tocar abre o resultado completo ou leva ao dado que falta.
+function MobileResultBar({ result, readiness, pending, tone, onOpen }) {
+  const remaining = readiness.items.filter(item => !item.done).length;
+  const pill = text => (
+    <span className={`flex shrink-0 items-center gap-1 rounded-xl px-3.5 py-2.5 text-sm font-bold text-white ${tone === 'red' ? 'bg-red-600' : 'bg-primary'}`}>
+      {text}<ChevronRight className="h-4 w-4" aria-hidden="true" />
+    </span>
+  );
+  const status = (label, text) => (
+    <span className="min-w-0 flex-1">
+      <span className="block text-[11px] font-semibold uppercase tracking-wide text-slate-500">{label}</span>
+      <span className="block truncate text-sm font-bold text-slate-800">{text}</span>
+    </span>
+  );
+  let body;
+  let ariaLabel;
+  if (!result && readiness.ready) {
+    body = <>{status('Resultado', 'Calculando…')}{pill('Ver')}</>;
+    ariaLabel = 'Calculando. Ver resultado.';
+  } else if (!result) {
+    const text = remaining ? `${remaining === 1 ? 'Falta 1 dado' : `Faltam ${remaining} dados`} para calcular` : 'Revise os dados informados';
+    body = <>{status('Resultado', text)}{pill(remaining ? 'Preencher' : 'Revisar')}</>;
+    ariaLabel = `${text}. Ir para o próximo dado.`;
+  } else if (result.fatal) {
+    body = <>{status(result.program, 'Não há financiamento possível')}{pill('Ver motivos')}</>;
+    ariaLabel = 'Não há financiamento possível. Ver motivos.';
+  } else {
+    const installment = currency.format(result.installment.total);
+    const financed = currency.format(result.financed);
+    body = (
+      <>
+        <span className={`grid min-w-0 flex-1 grid-cols-2 gap-3 transition-opacity ${pending ? 'opacity-60' : ''}`}>
+          <span className="min-w-0"><span className="block text-[11px] font-semibold text-slate-500">1ª parcela</span><span className="block truncate text-base font-bold tracking-tight text-slate-900">{installment}</span></span>
+          <span className="min-w-0"><span className="block text-[11px] font-semibold text-slate-500">Financiado</span><span className="block truncate text-base font-bold tracking-tight text-slate-900">{financed}</span></span>
+        </span>
+        {pill('Ver')}
+      </>
+    );
+    ariaLabel = `Ver resultado completo: 1ª parcela ${installment}, financiado ${financed}.`;
+  }
   return (
-    <details className="group overflow-hidden rounded-xl border border-gray-200 bg-gray-50/70">
-      <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-sm font-bold text-gray-800 transition hover:bg-gray-100">
-        <span className="flex items-center gap-2"><Calculator className="h-4 w-4 text-primary" /> Ajustar cenário</span>
-        <ChevronRight className="h-4 w-4 text-gray-400 transition-transform group-open:rotate-90" />
-      </summary>
-      <div className="space-y-4 border-t border-gray-200 bg-white p-4">
-        <div>
-          <div className="mb-2 flex items-center justify-between gap-3"><span className="text-xs font-semibold text-gray-600">Entrada necessária calculada</span><span className="text-xs font-bold text-gray-800">{currency.format(result.requiredEntry)}</span></div>
-          <div className="grid grid-cols-2 gap-2">
-            <button type="button" disabled={!entryAvailability.decrease} onClick={() => onEntryChange(-10000)} className="rounded-lg border border-gray-200 px-3 py-2 text-xs font-semibold text-gray-600 transition hover:bg-gray-50 disabled:cursor-not-allowed disabled:border-gray-100 disabled:bg-gray-100 disabled:text-gray-300">− R$ 10 mil</button>
-            <button type="button" disabled={!entryAvailability.increase} onClick={() => onEntryChange(10000)} className="rounded-lg border border-gray-200 px-3 py-2 text-xs font-semibold text-gray-600 transition hover:bg-gray-50 disabled:cursor-not-allowed disabled:border-gray-100 disabled:bg-gray-100 disabled:text-gray-300">+ R$ 10 mil</button>
-          </div>
-        </div>
-        <div>
-          <span className="mb-2 block text-xs font-semibold text-gray-600">Prazo desejado</span>
-          <div className="grid grid-cols-4 gap-2">
-            {[240, 300, 360, 420].map((term) => {
-              const unavailable = term > result.maxTerm;
-              const selected = !unavailable && String(form.term) === String(term);
-              return <button key={term} type="button" disabled={unavailable} title={unavailable ? `Prazo máximo disponível: ${result.maxTerm} meses` : ''} onClick={() => onAdjust({ term: String(term) })} className={`rounded-lg border px-2 py-2 text-xs font-bold transition disabled:cursor-not-allowed disabled:border-gray-100 disabled:bg-gray-100 disabled:text-gray-300 ${selected ? 'border-primary bg-primary text-white' : 'border-gray-200 text-gray-600 hover:bg-gray-50'}`}>{term}</button>;
-            })}
-          </div>
-        </div>
-        <div>
-          <span className="mb-2 block text-xs font-semibold text-gray-600">Sistema de amortização</span>
-          <div className="grid grid-cols-2 gap-2">
-            {['SAC', 'PRICE'].map((system) => <button key={system} type="button" onClick={() => onAdjust({ system })} className={`rounded-lg border px-3 py-2 text-xs font-bold transition ${form.system === system ? 'border-primary bg-primary text-white' : 'border-gray-200 text-gray-600 hover:bg-gray-50'}`}>{system}</button>)}
-          </div>
-        </div>
-        <Field label="Parcela máxima desejada">
-          <CurrencyField value={form.targetInstallment} onChange={(value) => onAdjust({ targetInstallment: value })} placeholder="Sem limite" />
-        </Field>
-        <button type="button" onClick={onRestore} className="flex w-full items-center justify-center gap-2 rounded-lg border border-gray-200 px-3 py-2.5 text-xs font-bold text-gray-600 transition hover:bg-gray-50"><RotateCcw className="h-3.5 w-3.5" /> Restaurar simulação original</button>
-      </div>
-    </details>
+    <div className="mobile-safe-bottom fixed inset-x-0 bottom-0 z-40 border-t border-gray-200 bg-white/95 px-4 py-3 shadow-[0_-8px_24px_rgba(15,23,42,0.12)] backdrop-blur">
+      <button type="button" onClick={onOpen} aria-label={ariaLabel} data-result-bar className="mx-auto flex w-full max-w-2xl items-center gap-3 text-left">{body}</button>
+    </div>
   );
 }
 
@@ -351,110 +647,84 @@ function HousingSimulator() {
     ? { ...INITIAL_FORM, ...restoredSimulation.inputSnapshot }
     : INITIAL_FORM;
   const [form, setForm] = useState(restoredForm);
-  const [result, setResult] = useState(restoredSimulation?.resultSnapshot || null);
-  const [comparison, setComparison] = useState(null);
-  const [originalScenario, setOriginalScenario] = useState(restoredSimulation?.inputSnapshot ? restoredForm : null);
+  // Dados usados no cálculo: acompanham o formulário com uma pequena espera enquanto se digita.
+  const [calcForm, setCalcForm] = useState(restoredForm);
+  // Simulação salva reaberta: mostra o resultado gravado até a primeira alteração.
+  const [savedResult, setSavedResult] = useState(restoredSimulation?.resultSnapshot || null);
+  const [showComparison, setShowComparison] = useState(false);
   const [showSaveModal, setShowSaveModal] = useState(false);
-  const [validation, setValidation] = useState('');
+  const [showErrors, setShowErrors] = useState(false);
+  const [customTerm, setCustomTerm] = useState(false);
   const [mobilePane, setMobilePane] = useState(restoredSimulation?.resultSnapshot ? 'result' : 'data');
-  const [mobileFormStep, setMobileFormStep] = useState(0);
+  const comparisonRef = useRef(null);
+
+  useEffect(() => {
+    if (calcForm === form) return undefined;
+    const timer = window.setTimeout(() => setCalcForm(form), RECALCULATE_DELAY);
+    return () => window.clearTimeout(timer);
+  }, [form, calcForm]);
+
+  const readiness = useMemo(() => readinessOf(form), [form]);
+  const calcReady = useMemo(() => readinessOf(calcForm).ready, [calcForm]);
+  const liveResult = useMemo(() => (calcReady ? simulateScenario(calcForm) : null), [calcForm, calcReady]);
+  const result = savedResult || liveResult;
+  const calcPending = calcForm !== form;
+  const comparison = useMemo(() => (showComparison && result && !result.fatal ? alternativeFor(calcForm, result) : null), [showComparison, result, calcForm]);
+
+  useEffect(() => {
+    if (showComparison) comparisonRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
+  }, [showComparison]);
 
   const municipalities = useMemo(() => MUNICIPAL_LIMITS[form.uf] || [], [form.uf]);
-  const selectedMunicipality = useMemo(() => {
-    const item = municipalities.find(([name]) => name === form.municipality);
-    return item ? { uf: form.uf, name: item[0], limit: item[1] } : null;
-  }, [form.municipality, form.uf, municipalities]);
 
-  const set = (field, value) => {
-    setForm((current) => ({ ...current, [field]: value }));
-    setResult(null);
-    setComparison(null);
-    setValidation('');
+  // Campos digitados recalculam após a pausa; escolhas (botões e listas) recalculam na hora.
+  const update = (updates, { immediate = true } = {}) => {
+    const next = { ...form, ...updates };
+    setForm(next);
+    if (immediate) setCalcForm(next);
+    setSavedResult(null);
+  };
+  const type = (field, value) => update({ [field]: value }, { immediate: false });
+  const choose = (field, value) => update({ [field]: value });
+
+  const fieldError = (key) => readiness.errors[key] || (showErrors && !readiness.items.find(item => item.key === key)?.done ? REQUIRED_MESSAGES[key] : '');
+
+  const scrollToTop = () => document.querySelector('.workspace-canvas')?.scrollTo?.({ top: 0, behavior: 'smooth' });
+
+  // Leva até o campo (voltando aos dados no celular) e coloca o cursor nele.
+  const focusField = (key) => {
+    if (mobile) setMobilePane('data');
+    window.requestAnimationFrame(() => {
+      const element = document.querySelector(FIELD_SELECTORS[key]);
+      element?.focus({ preventScroll: true });
+      element?.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
+    });
   };
 
-  const switchBank = (bank) => {
-    setForm((current) => ({ ...current, bank }));
-    setResult(null);
-    setComparison(null);
-    setValidation('');
+  const showMissing = () => {
+    setShowErrors(true);
+    focusField(readiness.blocking);
   };
 
-  const municipalityFor = (scenario) => {
-    const item = (MUNICIPAL_LIMITS[scenario.uf] || []).find(([name]) => name === scenario.municipality);
-    return item ? { uf: scenario.uf, name: item[0], limit: item[1] } : null;
+  const openMobileResult = () => {
+    if (!readiness.ready) {
+      showMissing();
+      return;
+    }
+    setCalcForm(form);
+    setMobilePane('result');
+    scrollToTop();
   };
 
-  const simulate = (scenario) => calculateHousingSimulation({
-    ...scenario,
-    birthDate: dateBRToISO(scenario.birthDate),
-    income: parseCurrency(scenario.income),
-    propertyValue: parseCurrency(scenario.propertyValue),
-    downPayment: parseCurrency(scenario.downPayment),
-    targetInstallment: parseCurrency(scenario.targetInstallment),
-  }, municipalityFor(scenario));
-
-  const alternativeFor = (scenario, currentResult) => {
-    const bank = currentResult.bank === 'CAIXA' ? 'BRADESCO' : 'CAIXA';
-    return simulate({ ...scenario, bank, modality: bank === 'CAIXA' ? 'SBPE' : scenario.modality });
+  const backToData = () => {
+    setMobilePane('data');
+    scrollToTop();
   };
 
-  const calculate = (event) => {
+  const handleSubmit = (event) => {
     event.preventDefault();
-    if (mobile && mobileFormStep < 2) {
-      advanceMobileStep();
-      return;
-    }
-    const birthDate = dateBRToISO(form.birthDate);
-    if (!birthDate || !parseCurrency(form.income)) {
-      setValidation('Preencha uma data de nascimento válida e a renda familiar.');
-      if (mobile) setMobileFormStep(0);
-      return;
-    }
-    if (!parseCurrency(form.propertyValue)) {
-      setValidation('Preencha o valor do imóvel.');
-      if (mobile) setMobileFormStep(1);
-      return;
-    }
-    if (parseCurrency(form.downPayment) > parseCurrency(form.propertyValue)) {
-      setValidation('O valor da entrada não pode ser maior que o valor do imóvel.');
-      return;
-    }
-    if (form.bank === 'CAIXA' && form.modality === 'MCMV' && !selectedMunicipality) {
-      setValidation('Selecione o estado e o município para calcular o enquadramento no MCMV.');
-      if (mobile) setMobileFormStep(1);
-      return;
-    }
-    setResult(simulate(form));
-    setComparison(null);
-    setOriginalScenario({ ...form });
-    if (mobile) setMobilePane('result');
-  };
-
-  const compareBanks = () => {
-    if (!result) return;
-    setComparison(alternativeFor(form, result));
-  };
-
-  const adjustScenario = (updates) => {
-    const nextForm = { ...form, ...updates };
-    const nextResult = simulate(nextForm);
-    setForm(nextForm);
-    setResult(nextResult);
-    if (comparison) setComparison(alternativeFor(nextForm, nextResult));
-  };
-
-  const changeEntry = (difference) => {
-    const propertyValue = parseCurrency(form.propertyValue);
-    const nextEntry = Math.min(propertyValue, Math.max(0, (result?.requiredEntry || 0) + difference));
-    adjustScenario({ downPayment: formatCurrencyField(nextEntry) });
-  };
-
-  const restoreScenario = () => {
-    if (!originalScenario) return;
-    const restoredResult = simulate(originalScenario);
-    setForm({ ...originalScenario });
-    setResult(restoredResult);
-    if (comparison) setComparison(alternativeFor(originalScenario, restoredResult));
+    if (!readiness.ready) showMissing();
+    else if (mobile) openMobileResult();
   };
 
   const copySummary = async () => {
@@ -481,7 +751,7 @@ function HousingSimulator() {
     try {
       // jsPDF e as fontes da Caixa só são baixados quando o PDF é pedido.
       const { downloadHousingSimulationPdf } = await import('../utils/housingSimulationPdf');
-      downloadHousingSimulationPdf(result, new Date(), { ...form, income: parseCurrency(form.income) });
+      downloadHousingSimulationPdf(result, new Date(), { ...calcForm, income: parseCurrency(calcForm.income) });
       toast.success('PDF da simulação gerado com sucesso.');
     } catch {
       toast.error('Não foi possível gerar o PDF da simulação.');
@@ -490,222 +760,164 @@ function HousingSimulator() {
 
   const reset = () => {
     setForm(INITIAL_FORM);
-    setResult(null);
-    setComparison(null);
-    setOriginalScenario(null);
-    setValidation('');
+    setCalcForm(INITIAL_FORM);
+    setSavedResult(null);
+    setShowComparison(false);
+    setShowErrors(false);
+    setCustomTerm(false);
     setMobilePane('data');
-    setMobileFormStep(0);
-  };
-
-  const advanceMobileStep = () => {
-    if (mobileFormStep === 0 && (!dateBRToISO(form.birthDate) || !parseCurrency(form.income))) {
-      setValidation('Preencha uma data de nascimento válida e a renda familiar para continuar.');
-      return;
-    }
-    if (mobileFormStep === 1 && !parseCurrency(form.propertyValue)) {
-      setValidation('Preencha o valor do imóvel para continuar.');
-      return;
-    }
-    if (mobileFormStep === 1 && isMcmv && !selectedMunicipality) {
-      setValidation('Selecione o estado e o município para continuar.');
-      return;
-    }
-    setValidation('');
-    setMobileFormStep(current => Math.min(2, current + 1));
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
-
-  const returnMobileStep = () => {
-    setValidation('');
-    setMobileFormStep(current => Math.max(0, current - 1));
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    scrollToTop();
   };
 
   const isCaixa = form.bank === 'CAIXA';
   const isMcmv = isCaixa && form.modality === 'MCMV';
-  const preview = {
-    propertyValue: parseCurrency(form.propertyValue),
-    downPayment: parseCurrency(form.downPayment),
-    income: parseCurrency(form.income),
-    targetInstallment: parseCurrency(form.targetInstallment),
-  };
-  const entryAvailability = result ? (() => {
-    const propertyValue = parseCurrency(form.propertyValue);
-    const lowerEntry = Math.max(0, result.requiredEntry - 10000);
-    const lowerResult = lowerEntry < result.requiredEntry
-      ? simulate({ ...form, downPayment: formatCurrencyField(lowerEntry) })
-      : null;
-    return {
-      decrease: Boolean(lowerResult && lowerResult.requiredEntry < result.requiredEntry - .01),
-      increase: result.requiredEntry < propertyValue,
-    };
-  })() : { decrease: false, increase: false };
+
+  // Retorno enquanto preenche: idade e prazo máximo, faixa do MCMV pela renda e teto do município.
+  const birthISO = dateBRToISO(form.birthDate);
+  const productMaxTerm = programMaxTerm({ bank: form.bank, modality: form.modality, system: form.system });
+  const termLimit = birthISO ? Math.min(productMaxTerm, monthsUntil80y6m(birthISO)) : productMaxTerm;
+  const ageFeedback = birthISO ? (() => {
+    const age = ageOn(birthISO);
+    if (termLimit < 1) return { tone: 'warning', text: `${age} anos · acima da idade máxima para financiar (80 anos e 6 meses).` };
+    return { text: `${age} anos · prazo máximo de ${termLimit} meses${termLimit < productMaxTerm ? ' pela idade' : ''}.` };
+  })() : null;
+  const incomeBand = isMcmv ? mcmvIncomeBand(parseCurrency(form.income)) : null;
+  const incomeFeedback = !incomeBand ? null : incomeBand === 'Não se enquadra'
+    ? { tone: 'warning', text: 'Renda acima do limite do MCMV (R$ 13.000).' }
+    : { text: `Pela renda: ${incomeBand} do MCMV.` };
+  const selectedMunicipality = isMcmv ? municipalityFor(form) : null;
+  const municipalityFeedback = selectedMunicipality
+    ? { text: `Teto do MCMV em ${selectedMunicipality.name}: ${currency.format(selectedMunicipality.limit)}.` }
+    : null;
+
+  // Alternativas quando o MCMV não se enquadra (renda ou valor acima do programa).
+  const blockedAlternatives = result?.fatal && result.bank === 'CAIXA' && calcForm.modality === 'MCMV' && result.alerts.some(alert => ['mcmv-income', 'mcmv-value'].includes(alert.code) || /ultrapassa o limite/.test(alert.message))
+    ? [
+      { label: 'Simular no SBPE da CAIXA', onClick: () => choose('modality', 'SBPE') },
+      { label: 'Simular no Bradesco', onClick: () => choose('bank', 'BRADESCO') },
+    ]
+    : [];
+
+  const showBar = mobile && mobilePane === 'data';
 
   return (
-    <div className={`min-h-full px-3 py-3 sm:px-7 sm:pb-7 sm:pt-3 ${mobilePane === 'data' ? 'pb-24 sm:pb-7' : ''}`}>
+    <div className={`min-h-full px-3 py-3 sm:px-7 sm:pb-7 sm:pt-3 ${showBar ? 'pb-28' : ''}`}>
       <div className="mx-auto max-w-[1600px]">
-        <header className="mb-3">
-          <div className="flex w-full items-center justify-between gap-2">
-            <div className="flex min-w-0 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2.5">
-              <span className={`h-2 w-2 rounded-full ${isCaixa ? 'bg-primary' : 'bg-red-500'}`} />
-              <span className="truncate text-xs font-bold text-slate-700">{isCaixa ? 'CAIXA' : 'Bradesco'} · {isMcmv ? 'MCMV' : 'SBPE'}</span>
-            </div>
-            <Button onClick={reset} variant="secondary" className="shrink-0">
-              <RotateCcw className="h-4 w-4" /> <span className="hidden sm:inline">Limpar simulação</span><span className="sm:hidden">Limpar</span>
-            </Button>
-          </div>
-        </header>
-        {mobile && <div className="mb-4 grid grid-cols-2 rounded-xl bg-gray-200/70 p-1" aria-label="Etapa da simulação"><button type="button" aria-pressed={mobilePane === 'data'} onClick={() => setMobilePane('data')} className={`min-h-11 rounded-lg text-sm font-bold transition ${mobilePane === 'data' ? 'bg-white text-primary shadow-sm' : 'text-gray-500'}`}>1. Dados</button><button type="button" disabled={!result} aria-pressed={mobilePane === 'result'} onClick={() => result && setMobilePane('result')} className={`min-h-11 rounded-lg text-sm font-bold transition disabled:opacity-40 ${mobilePane === 'result' ? 'bg-white text-primary shadow-sm' : 'text-gray-500'}`}>2. Resultado</button></div>}
-
         <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.28fr)_minmax(400px,.72fr)]">
-          <form id="housing-simulator-form" onSubmit={calculate} className={`${mobile && mobilePane !== 'data' ? 'hidden' : ''} overflow-hidden ${surfaceClass}`}>
-            {!mobile && <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-6 py-3">
+          <form id="housing-simulator-form" noValidate onSubmit={handleSubmit} className={`${mobile && mobilePane !== 'data' ? 'hidden' : ''} overflow-hidden ${surfaceClass}`}>
+            <div className="flex items-center justify-between gap-3 border-b border-slate-200 py-2.5 pl-5 pr-3 sm:pl-6">
               <h2 className="font-bold text-slate-900">Dados da simulação</h2>
-              <nav aria-label="Seções da simulação" className="flex flex-wrap gap-1.5">
-                {['Cliente', 'Imóvel', 'Financiamento'].map((label, index) => <a key={label} href={`#simulation-section-${index}`} className="inline-flex min-h-10 items-center rounded-lg border border-slate-200 px-3 text-xs font-semibold text-primary transition hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30">{label}</a>)}
-              </nav>
-            </div>}
-            {mobile && <div className="border-b border-gray-100 px-4 py-4">
-              <nav aria-label="Etapas dos dados da simulação" aria-describedby="simulation-step-help" className="grid grid-cols-3 gap-2">
-                {['Cliente', 'Imóvel', 'Financiamento'].map((label, index) => <button key={label} type="button" disabled={index > mobileFormStep} aria-current={index === mobileFormStep ? 'step' : undefined} onClick={() => { if (index < mobileFormStep) { setMobileFormStep(index); setValidation(''); } }} className={`relative flex min-h-12 min-w-0 flex-col items-center gap-1.5 text-xs font-semibold disabled:cursor-not-allowed ${index <= mobileFormStep ? 'text-primary' : 'text-gray-400'}`}>
-                  <span className={`relative z-10 flex h-7 w-7 items-center justify-center rounded-full ring-4 ring-[var(--color-surface)] ${index < mobileFormStep ? 'bg-emerald-500 text-white' : index === mobileFormStep ? 'bg-primary text-white' : 'bg-gray-200 text-gray-500'}`}>{index < mobileFormStep ? <CheckCircle2 className="h-4 w-4" /> : index + 1}</span>
-                  <span className="relative z-10">{label}</span>{index < 2 && <span className={`absolute left-[calc(50%+18px)] right-[calc(-50%+18px)] top-3.5 z-0 h-0.5 ${index < mobileFormStep ? 'bg-emerald-400' : 'bg-gray-200'}`} />}
-                </button>)}
-              </nav>
-              <p id="simulation-step-help" className="mt-3 text-xs leading-5 text-gray-500">Etapa {mobileFormStep + 1} de 3 · {['Preencha os dados do cliente para continuar.', 'Informe os dados do imóvel para continuar.', 'Ajuste as condições e calcule o financiamento.'][mobileFormStep]}</p>
-            </div>}
-            <div className={`${mobile && mobileFormStep !== 0 ? 'hidden' : ''} border-b border-slate-200 bg-slate-50/70 p-5 sm:px-6 sm:py-5`}>
-              <p className="mb-3 text-[11px] font-bold uppercase tracking-[0.1em] text-slate-500">Instituição financeira</p>
-              <div className="flex gap-3">
-                <Choice selected={isCaixa} onClick={() => switchBank('CAIXA')}><span className="flex items-center justify-center gap-2"><Landmark className="h-4 w-4" /> CAIXA</span></Choice>
-                <Choice tone="red" selected={!isCaixa} onClick={() => switchBank('BRADESCO')}><span className="flex items-center justify-center gap-2"><Building2 className="h-4 w-4" /> Bradesco</span></Choice>
-              </div>
+              <Button onClick={reset} variant="ghost" size="sm"><RotateCcw className="h-4 w-4" /> Limpar simulação</Button>
             </div>
 
-            <div className="space-y-6 p-5 sm:p-6">
-              {validation && <Alert type="error" message={validation} />}
-              {isCaixa && (
-                <section className={`${mobile && mobileFormStep !== 0 ? 'hidden' : ''} border-b border-slate-100 pb-6`}>
-                  <h2 className="mb-4 flex items-center gap-2 font-bold text-gray-800"><ShieldCheck className="h-5 w-5 text-primary" /> Modalidade</h2>
-                  <div className="flex gap-3">
-                    <Choice selected={form.modality === 'SBPE'} onClick={() => set('modality', 'SBPE')}>SBPE</Choice>
-                    <Choice selected={form.modality === 'MCMV'} onClick={() => set('modality', 'MCMV')}>Minha Casa, Minha Vida</Choice>
-                  </div>
-                </section>
-              )}
+            <div className="grid gap-4 border-b border-slate-200 bg-slate-50/70 px-5 py-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)] sm:px-6">
+              <ChoiceGroup
+                label="Banco"
+                value={form.bank}
+                onChange={value => choose('bank', value)}
+                options={[
+                  { value: 'CAIXA', tone: 'blue', label: <span className="flex items-center justify-center gap-2"><Landmark className="h-4 w-4" aria-hidden="true" /> CAIXA</span> },
+                  { value: 'BRADESCO', tone: 'red', label: <span className="flex items-center justify-center gap-2"><Building2 className="h-4 w-4" aria-hidden="true" /> Bradesco</span> },
+                ]}
+              />
+              <ChoiceGroup
+                label="Modalidade"
+                value={isMcmv ? 'MCMV' : 'SBPE'}
+                onChange={value => choose('modality', value)}
+                options={[
+                  { value: 'SBPE', tone: 'blue', label: 'SBPE' },
+                  { value: 'MCMV', tone: 'blue', label: 'Minha Casa, Minha Vida', disabled: !isCaixa, title: isCaixa ? undefined : 'Disponível só na CAIXA' },
+                ]}
+              />
+            </div>
 
-              <section id="simulation-section-0" tabIndex={-1} className={`${mobile && mobileFormStep !== 0 ? 'hidden' : ''} scroll-mt-24 border-b border-slate-100 pb-6 outline-none`}>
-                <h2 className="mb-4 flex items-center gap-2 font-bold text-gray-800"><WalletCards className="h-5 w-5 text-primary" /> Dados do proponente</h2>
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <Field label="Data de nascimento" hint="Use o formato dia/mês/ano.">
-                    <div className="relative"><CalendarDays className="absolute left-3.5 top-3.5 h-4 w-4 text-gray-400" /><input className={`${fieldClass} pl-10`} inputMode="numeric" placeholder="DD/MM/AAAA" value={form.birthDate} onChange={(event) => set('birthDate', formatDateTyping(event.target.value))} /></div>
-                  </Field>
-                  <Field label="Renda familiar bruta"><CurrencyField value={form.income} onChange={(value) => set('income', value)} placeholder="8.000,00" /></Field>
-                </div>
+            <section id="simulation-section-0" className="space-y-4 p-5 sm:px-6">
+              <SectionTitle icon={WalletCards}>Cliente</SectionTitle>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field label="Data de nascimento" hint="Use o formato dia/mês/ano." feedback={ageFeedback} error={fieldError('birthDate')}>
+                  <div className="relative"><CalendarDays className="absolute left-3.5 top-3.5 h-4 w-4 text-gray-400" /><input id="sim-birth-date" className={`${fieldClass} pl-10 ${fieldError('birthDate') ? invalidClass : ''}`} aria-invalid={Boolean(fieldError('birthDate')) || undefined} inputMode="numeric" placeholder="DD/MM/AAAA" value={form.birthDate} onChange={(event) => type('birthDate', formatDateTyping(event.target.value))} /></div>
+                </Field>
+                <Field label="Renda familiar bruta" feedback={incomeFeedback} error={fieldError('income')}><CurrencyField id="sim-income" value={form.income} onChange={(value) => type('income', value)} invalid={Boolean(fieldError('income'))} /></Field>
                 {isMcmv && (
-                  <div className="mt-4 grid gap-4 sm:grid-cols-2">
-                    <Field label="Possui 3 anos de FGTS?">
-                      <ResponsiveSelect ariaLabel="Possui 3 anos de FGTS?" placeholder="" value={form.fgts3y ? 'yes' : 'no'} onChange={(value) => set('fgts3y', value === 'yes')} options={[{ value: 'no', label: 'Não' }, { value: 'yes', label: 'Sim' }]} />
-                    </Field>
-                    <Field label="Já recebeu subsídio habitacional?">
-                      <ResponsiveSelect ariaLabel="Já recebeu subsídio habitacional?" placeholder="" value={form.previousSubsidy} onChange={(value) => set('previousSubsidy', value)} options={[{ value: 'no', label: 'Não' }, { value: 'yes', label: 'Sim' }]} />
-                    </Field>
-                  </div>
+                  <>
+                    <ChoiceGroup label="Possui 3 anos de FGTS?" value={Boolean(form.fgts3y)} onChange={value => choose('fgts3y', value)} options={[{ value: false, label: 'Não' }, { value: true, label: 'Sim' }]} />
+                    <ChoiceGroup label="Já recebeu subsídio habitacional?" value={form.previousSubsidy} onChange={value => choose('previousSubsidy', value)} options={[{ value: 'no', label: 'Não' }, { value: 'yes', label: 'Sim' }]} />
+                  </>
                 )}
-              </section>
-
-              <div id="simulation-section-1" tabIndex={-1} className={`${mobile && mobileFormStep !== 1 ? 'hidden' : ''} scroll-mt-24 space-y-6 outline-none`}>
-              {isMcmv && (
-                <section className={`${mobile && mobileFormStep !== 1 ? 'hidden' : ''} border-b border-slate-100 pb-6`}>
-                  <h2 className="mb-4 flex items-center gap-2 font-bold text-gray-800"><MapPin className="h-5 w-5 text-primary" /> Localização do imóvel</h2>
-                  <div className="grid gap-4 sm:grid-cols-2">
-                    <Field label="Estado">
-                      <ResponsiveSelect typeahead searchable searchPlaceholder="Digite o estado ou a UF" ariaLabel="Estado" value={form.uf} onChange={(value) => { setForm((current) => ({ ...current, uf: value, municipality: '' })); setResult(null); setComparison(null); }} options={Object.keys(MUNICIPAL_LIMITS).sort().map((uf) => ({ value: uf, label: uf, searchText: STATE_NAMES[uf] }))} />
-                    </Field>
-                    <Field label="Município" hint={`Tabela vigente desde ${MUNICIPAL_TABLE_EFFECTIVE_DATE}.`}>
-                      <ResponsiveSelect typeahead searchable searchPlaceholder="Digite a cidade" ariaLabel="Município" disabled={!form.uf} value={form.municipality} onChange={(value) => set('municipality', value)} options={municipalities.map(([name]) => ({ value: name, label: name }))} />
-                    </Field>
-                  </div>
-                </section>
-              )}
-
-              <section className={`${mobile && mobileFormStep !== 1 ? 'hidden' : ''} border-b border-slate-100 pb-6`}>
-                <h2 className="mb-4 flex items-center gap-2 font-bold text-gray-800"><Home className="h-5 w-5 text-primary" /> {mobile ? 'Dados do imóvel' : 'Imóvel e financiamento'}</h2>
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <Field label="Valor do imóvel"><CurrencyField value={form.propertyValue} onChange={(value) => set('propertyValue', value)} placeholder="350.000,00" /></Field>
-                  <Field label="Condição do imóvel">
-                    <ResponsiveSelect ariaLabel="Condição do imóvel" placeholder="" value={form.propertyCondition} onChange={(value) => set('propertyCondition', value)} options={[{ value: 'Novo', label: 'Novo' }, { value: 'Usado', label: 'Usado' }]} />
-                  </Field>
-                </div>
-              </section>
-
               </div>
-              <section id="simulation-section-2" tabIndex={-1} className={`${mobile && mobileFormStep !== 2 ? 'hidden' : ''} scroll-mt-24 outline-none`}>
-                <h2 className="mb-4 flex items-center gap-2 font-bold text-gray-800"><Calculator className="h-5 w-5 text-primary" /> Condições do financiamento</h2>
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <Field label="Valor da entrada"><CurrencyField value={form.downPayment} onChange={(value) => set('downPayment', value)} placeholder="70.000,00" /></Field>
-                  <Field label="Sistema de amortização">
-                    <ResponsiveSelect ariaLabel="Sistema de amortização" placeholder="" value={form.system} onChange={(value) => set('system', value)} options={[{ value: 'SAC', label: 'SAC' }, { value: 'PRICE', label: 'PRICE' }]} />
-                  </Field>
-                  <Field label="Prazo desejado" hint="Deixe vazio para usar o máximo permitido."><div className="relative"><Clock3 className="absolute left-3.5 top-3.5 h-4 w-4 text-gray-400" /><input className={`${fieldClass} pl-10`} type="number" min="1" max="420" placeholder="Meses" value={form.term} onChange={(event) => set('term', event.target.value)} /></div></Field>
-                  <Field label="Parcela desejada" hint="Opcional: limita o financiamento."><CurrencyField value={form.targetInstallment} onChange={(value) => set('targetInstallment', value)} placeholder="2.500,00" /></Field>
-                </div>
-                {isCaixa && form.modality === 'SBPE' && (
-                  <div className="mt-4"><Field label="Relacionamento CAIXA"><ResponsiveSelect ariaLabel="Relacionamento CAIXA" placeholder="" value={form.relationship} onChange={(value) => set('relationship', value)} options={[{ value: 'none', label: 'Sem relacionamento' }, { value: 'b1', label: 'Bonificação 1' }, { value: 'b2', label: 'Bonificação 2 / Plus' }]} /></Field></div>
-                )}
-                <SimulationPreview {...preview} />
-              </section>
+            </section>
 
-              <Button type="submit" size="lg" variant={isCaixa ? 'primary' : 'danger'} className={`${mobile ? 'hidden' : 'inline-flex'} w-full`}>
-                <Calculator className="h-5 w-5" /> Calcular financiamento <ChevronRight className="h-4 w-4" />
-              </Button>
-            </div>
+            <section id="simulation-section-1" className="space-y-4 border-t border-slate-100 p-5 sm:px-6">
+              <SectionTitle icon={Home}>Imóvel</SectionTitle>
+              <div className="grid gap-4 sm:grid-cols-2">
+                {isMcmv && (
+                  <>
+                    <Field label="Estado" error={fieldError('uf')}>
+                      <ResponsiveSelect typeahead searchable searchPlaceholder="Digite o estado ou a UF" ariaLabel="Estado" value={form.uf} onChange={(value) => update({ uf: value, municipality: '' })} options={Object.keys(MUNICIPAL_LIMITS).sort().map((uf) => ({ value: uf, label: uf, searchText: STATE_NAMES[uf] }))} />
+                    </Field>
+                    <Field label="Município" hint={`Tabela vigente desde ${MUNICIPAL_TABLE_EFFECTIVE_DATE}.`} feedback={municipalityFeedback} error={fieldError('municipality')}>
+                      <ResponsiveSelect typeahead searchable searchPlaceholder="Digite a cidade" ariaLabel="Município" disabled={!form.uf} value={form.municipality} onChange={(value) => choose('municipality', value)} options={municipalities.map(([name]) => ({ value: name, label: name }))} />
+                    </Field>
+                  </>
+                )}
+                <Field label="Valor do imóvel" error={fieldError('propertyValue')}><CurrencyField id="sim-property-value" value={form.propertyValue} onChange={(value) => type('propertyValue', value)} invalid={Boolean(fieldError('propertyValue'))} /></Field>
+                <ChoiceGroup label="Condição do imóvel" value={form.propertyCondition} onChange={value => choose('propertyCondition', value)} options={[{ value: 'Novo', label: 'Novo' }, { value: 'Usado', label: 'Usado' }]} />
+              </div>
+            </section>
+
+            <section id="simulation-section-2" className="space-y-4 border-t border-slate-100 p-5 sm:px-6">
+              <SectionTitle icon={Calculator}>Financiamento</SectionTitle>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field label="Valor da entrada" optional hint="Se ficar vazio, o resultado mostra a entrada necessária." error={fieldError('downPayment')}><CurrencyField id="sim-down-payment" value={form.downPayment} onChange={(value) => type('downPayment', value)} invalid={Boolean(fieldError('downPayment'))} /></Field>
+                <ChoiceGroup label="Sistema de amortização" hint={form.system === 'SAC' ? 'Parcelas começam maiores e diminuem a cada mês.' : 'Parcelas praticamente fixas.'} value={form.system} onChange={value => choose('system', value)} options={[{ value: 'SAC', label: 'SAC' }, { value: 'PRICE', label: 'PRICE' }]} />
+                <TermPicker value={form.term} maxTerm={termLimit} custom={customTerm} onCustomChange={setCustomTerm} onChoose={value => choose('term', value)} onType={value => type('term', value)} />
+                <Field label="Parcela desejada" optional hint="Limita o financiamento a esta parcela."><CurrencyField id="sim-target-installment" value={form.targetInstallment} onChange={(value) => type('targetInstallment', value)} /></Field>
+                {isCaixa && form.modality === 'SBPE' && (
+                  <Field label="Relacionamento CAIXA"><ResponsiveSelect ariaLabel="Relacionamento CAIXA" placeholder="" value={form.relationship} onChange={(value) => choose('relationship', value)} options={[{ value: 'none', label: 'Sem relacionamento' }, { value: 'b1', label: 'Bonificação 1' }, { value: 'b2', label: 'Bonificação 2 / Plus' }]} /></Field>
+                )}
+              </div>
+              {!mobile && (
+                <p className="flex items-center gap-2 rounded-xl bg-slate-50 px-4 py-3 text-xs leading-5 text-slate-500">
+                  <Info className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+                  O resultado ao lado é recalculado automaticamente a cada alteração.
+                </p>
+              )}
+            </section>
           </form>
 
-          <aside className={`${mobile && mobilePane !== 'result' ? 'hidden' : ''} xl:sticky xl:top-4`}>
+          <aside aria-label="Resultado da simulação" className={`${mobile && mobilePane !== 'result' ? 'hidden' : ''} xl:sticky xl:top-4`}>
+            {mobile && mobilePane === 'result' && (
+              <Button onClick={backToData} variant="secondary" className="mb-3"><ChevronRight className="h-4 w-4 rotate-180" aria-hidden="true" /> Editar dados</Button>
+            )}
             {!result ? (
-              <div className="app-card overflow-hidden bg-white">
-                <div className="border-b border-slate-200 px-5 py-4"><p className="text-[11px] font-bold uppercase tracking-[0.1em] text-slate-400">Resumo financeiro</p><h2 className="mt-1 font-bold text-slate-900">Resultado da simulação</h2></div>
-                <div className="flex min-h-[390px] flex-col items-center justify-center p-8 text-center">
-                  <div className="mb-5 flex h-14 w-14 items-center justify-center rounded-2xl bg-primary/10 text-primary"><CircleDollarSign className="h-7 w-7" /></div>
-                  <h3 className="font-bold text-slate-800">Aguardando os dados</h3>
-                  <p className="mt-2 max-w-sm text-sm leading-6 text-slate-500">O financiamento, a entrada, a parcela e a taxa aparecerão aqui após o cálculo.</p>
-                  <div className="mt-6 grid w-full max-w-sm grid-cols-3 gap-px overflow-hidden rounded-xl border border-slate-200 bg-slate-200"><div className="bg-slate-50 p-3"><p className="text-[10px] font-bold uppercase text-slate-400">Entrada</p><p className="mt-1 font-bold text-slate-300">—</p></div><div className="bg-slate-50 p-3"><p className="text-[10px] font-bold uppercase text-slate-400">Parcela</p><p className="mt-1 font-bold text-slate-300">—</p></div><div className="bg-slate-50 p-3"><p className="text-[10px] font-bold uppercase text-slate-400">Prazo</p><p className="mt-1 font-bold text-slate-300">—</p></div></div>
-                </div>
-              </div>
+              <PendingResult readiness={readiness} onFocusField={focusField} />
+            ) : result.fatal ? (
+              <BlockedResult result={result} alternatives={blockedAlternatives} />
             ) : (
-              <div className={`overflow-hidden ${surfaceClass}`}>
-                <div className={`${result.bank === 'CAIXA' ? 'bg-secondary' : 'bg-red-800'} p-5 text-white sm:p-6`}>
-                  <div className="flex items-start justify-between gap-4">
-                    <div><p className="text-xs font-semibold uppercase tracking-wider text-white/70">Enquadramento</p><h2 className="mt-1 text-xl font-bold">{result.program}</h2></div>
-                    <span className="rounded-full bg-white/15 px-3 py-1 text-xs font-bold backdrop-blur">{result.system}</span>
-                  </div>
-                  <div className="mt-5 sm:mt-6"><p className="text-sm text-white/75">Valor estimado do financiamento</p><p className="mt-1 text-2xl font-bold tracking-tight sm:text-3xl">{currency.format(result.financed)}</p></div>
-                </div>
+              <div className={`overflow-hidden ${surfaceClass} transition-opacity duration-150 ${calcPending ? 'opacity-80' : ''}`} aria-busy={calcPending}>
+                <ResultHighlight result={result} />
                 <div className="space-y-5 p-4 sm:p-5">
-                  <ResultDiagnosis result={result} />
-                  <ScenarioAdjustments form={form} result={result} entryAvailability={entryAvailability} onAdjust={adjustScenario} onEntryChange={changeEntry} onRestore={restoreScenario} />
+                  <ResultDiagnosis result={result} informedEntry={parseCurrency(calcForm.downPayment)} />
+                  <div className="space-y-3">
+                    <Button onClick={() => setShowComparison(value => !value)} aria-expanded={showComparison} aria-controls="simulation-comparison" variant="primarySoft" size="lg" className="w-full">
+                      <GitCompareArrows className="h-4 w-4" /> {showComparison ? 'Ocultar comparação' : `Comparar com ${bankName(result.bank === 'CAIXA' ? 'BRADESCO' : 'CAIXA')}`}
+                    </Button>
+                    {comparison && <div id="simulation-comparison" ref={comparisonRef} className="scroll-mt-4"><ComparisonPanel current={result} alternative={comparison} onClose={() => setShowComparison(false)} /></div>}
+                  </div>
                   <div className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-slate-200 bg-slate-200">
-                    <Metric icon={Banknote} label="Entrada necessária" value={currency.format(result.requiredEntry)} strong />
-                    <Metric icon={CircleDollarSign} label="Valor parcela" value={currency.format(result.installment.total)} strong />
-                    <Metric icon={Clock3} label="Prazo" value={`${result.term} meses`} />
-                    <Metric icon={Percent} label="Taxa efetiva" value={`${percent.format(result.rate.effective)}% a.a.`} />
-                    <Metric icon={BadgeCheck} label="Cota utilizada" value={`${percent.format(result.quota)}%`} />
-                    <Metric icon={WalletCards} label="Limite pela renda" value={currency.format(result.maxPayment)} />
+                    <Metric icon={Clock3} label="Prazo" value={`${result.term} meses`} hint={formatYears(result.term)} />
+                    <Metric icon={Percent} label="Taxa efetiva" value={`${percent.format(result.rate.effective)}% a.a.`} hint={result.bank === 'CAIXA' ? result.rate.label : ''} />
+                    <Metric icon={BadgeCheck} label="Parte financiada" value={`${wholePercent.format(result.quota)}% do imóvel`} hint={result.quotaLimit ? `Máximo de ${result.quotaLimit}%` : ''} />
+                    <Metric icon={WalletCards} label="Parcela máxima" value={currency.format(result.maxPayment)} hint={result.commitment ? `${Math.round(result.commitment * 100)}% da renda` : ''} />
                   </div>
 
                   <div className="rounded-xl border border-gray-100">
-                    <div className="border-b border-gray-100 px-4 py-3"><h3 className="text-sm font-bold text-gray-800">Composição da parcela</h3></div>
+                    <div className="border-b border-gray-100 px-4 py-3"><h3 className="text-sm font-bold text-gray-800">Composição da 1ª parcela</h3></div>
                     <div className="divide-y divide-gray-100 px-4 text-sm">
                       {[['Amortização + juros', result.installment.base], ['Seguro MIP', result.installment.mip], ['Seguro DFI', result.installment.dfi], ['Tarifa administrativa', result.installment.adminFee]].map(([label, value]) => <div key={label} className="flex justify-between gap-4 py-2.5"><span className="text-gray-500">{label}</span><strong className="text-gray-700">{currency.format(value)}</strong></div>)}
                     </div>
                   </div>
 
-                  <div className="space-y-2.5">{result.alerts.map((alert, index) => <Alert key={`${alert.type}-${index}`} {...alert} />)}</div>
-                  <Button onClick={compareBanks} variant="primarySoft" size="lg" className="w-full">
-                    <GitCompareArrows className="h-4 w-4" /> Comparar com {result.bank === 'CAIXA' ? 'Bradesco' : 'CAIXA'}
-                  </Button>
                   <Button onClick={() => setShowSaveModal(true)} variant="successSoft" size="lg" className="w-full">
                     <Save className="h-4 w-4" /> Salvar no cadastro do cliente
                   </Button>
@@ -717,14 +929,13 @@ function HousingSimulator() {
                 </div>
               </div>
             )}
-            {result && comparison && <ComparisonPanel current={result} alternative={comparison} onClose={() => setComparison(null)} />}
           </aside>
         </div>
       </div>
-      {mobile && mobilePane === 'data' && <div className="mobile-safe-bottom fixed inset-x-0 bottom-0 z-40 border-t border-gray-200 bg-white/95 px-4 py-3 shadow-[0_-8px_24px_rgba(15,23,42,0.12)] backdrop-blur"><div className="mx-auto flex max-w-2xl gap-3">{mobileFormStep > 0 && <Button onClick={returnMobileStep} size="lg" variant="secondary" className="min-w-[108px]"><ChevronRight className="h-4 w-4 rotate-180" />Voltar</Button>}{mobileFormStep < 2 ? <Button key="continue-step" onClick={advanceMobileStep} size="lg" className="flex-1">Continuar<ChevronRight className="h-4 w-4" /></Button> : <Button key="calculate-financing" form="housing-simulator-form" type="submit" size="lg" variant={isCaixa ? 'primary' : 'danger'} className="flex-1"><Calculator className="h-5 w-5" />Calcular<ChevronRight className="h-4 w-4" /></Button>}</div></div>}
+      {showBar && <MobileResultBar result={result} readiness={readiness} pending={calcPending} tone={isCaixa ? 'blue' : 'red'} onOpen={openMobileResult} />}
       {showSaveModal && result && (
         <SaveSimulationModal
-          simulationData={{ inputSnapshot: form, resultSnapshot: result }}
+          simulationData={{ inputSnapshot: calcForm, resultSnapshot: result }}
           onClose={() => setShowSaveModal(false)}
           onSaved={(_, client) => {
             setShowSaveModal(false);
