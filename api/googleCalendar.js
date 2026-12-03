@@ -135,35 +135,36 @@ export const listCalendarEvents = async ({ timeMin, timeMax }) => {
 
 // Na edição (patch), o Google mantém as chaves que não forem enviadas; para apagar uma, envia-se null.
 // Assim, trocar uma visita por folga não deixa cliente ou imóvel antigos para trás.
-const systemProperties = (input, { clearEmpty }) => {
+const systemProperties = (input, { patch }) => {
   const properties = { source: 'sistema-motive' };
   SYSTEM_PROPERTY_KEYS.forEach(key => {
     const value = input[key] === null || input[key] === undefined ? '' : String(input[key]).trim();
     if (value) properties[key] = value;
-    else if (clearEmpty) properties[key] = null;
+    else if (patch) properties[key] = null;
   });
   return properties;
 };
 
-export const buildEventPayload = (input, { clearEmpty = false } = {}) => {
-  const timing = input.allDay
-    ? { start: { date: input.start }, end: { date: input.end } }
-    : {
-        start: { dateTime: input.start, timeZone: DEFAULT_TIME_ZONE },
-        end: { dateTime: input.end, timeZone: DEFAULT_TIME_ZONE },
-      };
-  return {
-    summary: String(input.title || '').trim(),
-    description: String(input.description || '').trim(),
-    location: String(input.location || '').trim(),
-    ...timing,
-    reminders: {
-      useDefault: false,
-      overrides: [{ method: 'popup', minutes: Number(input.reminderMinutes) || 30 }],
-    },
-    extendedProperties: { private: systemProperties(input, { clearEmpty }) },
-  };
+// Pelo mesmo motivo, ao trocar dia inteiro por horário (ou o contrário) o formato antigo é apagado:
+// sem isso o Google fica com data e horário juntos e recusa ("Invalid start time").
+const eventTiming = (input, { patch }) => {
+  const moment = value => input.allDay
+    ? { date: value, ...(patch ? { dateTime: null, timeZone: null } : {}) }
+    : { dateTime: value, timeZone: DEFAULT_TIME_ZONE, ...(patch ? { date: null } : {}) };
+  return { start: moment(input.start), end: moment(input.end) };
 };
+
+export const buildEventPayload = (input, { patch = false } = {}) => ({
+  summary: String(input.title || '').trim(),
+  description: String(input.description || '').trim(),
+  location: String(input.location || '').trim(),
+  ...eventTiming(input, { patch }),
+  reminders: {
+    useDefault: false,
+    overrides: [{ method: 'popup', minutes: Number(input.reminderMinutes) || 30 }],
+  },
+  extendedProperties: { private: systemProperties(input, { patch }) },
+});
 
 export const createCalendarEvent = async input => normalizeEvent(await calendarRequest(calendarPath('events'), {
   method: 'POST',
@@ -174,7 +175,7 @@ export const createCalendarEvent = async input => normalizeEvent(await calendarR
 export const updateCalendarEvent = async (eventId, input) => normalizeEvent(await calendarRequest(calendarPath(`events/${encodeURIComponent(eventId)}`), {
   method: 'PATCH',
   params: { sendUpdates: 'none' },
-  body: buildEventPayload(input, { clearEmpty: true }),
+  body: buildEventPayload(input, { patch: true }),
 }));
 
 export const deleteCalendarEvent = eventId => calendarRequest(calendarPath(`events/${encodeURIComponent(eventId)}`), {

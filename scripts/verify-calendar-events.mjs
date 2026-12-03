@@ -51,7 +51,20 @@ test('editar apaga no Google o que ficou vazio (visita virou folga)', async () =
   assert.equal(calls[0].method, 'PATCH');
   assert.match(calls[0].path, /\/events\/evento-1$/);
   assert.deepEqual(calls[0].body.extendedProperties.private, { source: 'sistema-motive', eventType: 'folga', propertyId: null, clientName: null, brokerName: 'Diego' });
-  assert.deepEqual(calls[0].body.start, { date: '2026-12-06' });
+  assert.deepEqual(calls[0].body.start, { date: '2026-12-06', dateTime: null, timeZone: null }, 'Virou dia inteiro: o horário antigo é apagado');
+  assert.deepEqual(calls[0].body.end, { date: '2026-12-07', dateTime: null, timeZone: null });
+});
+
+test('editar folga para engenharia com horário apaga a data antiga (evita "Invalid start time")', async () => {
+  calls.length = 0;
+  await updateCalendarEvent('evento-1', normalizeInput({ title: 'Engenharia - (alef)', start: '2026-12-10T12:00:00.000Z', end: '2026-12-10T13:30:00.000Z', allDay: false, eventType: 'engenharia', brokerName: 'alef' }));
+  assert.deepEqual(calls[0].body.start, { dateTime: '2026-12-10T12:00:00.000Z', timeZone: 'America/Sao_Paulo', date: null });
+  assert.deepEqual(calls[0].body.end, { dateTime: '2026-12-10T13:30:00.000Z', timeZone: 'America/Sao_Paulo', date: null });
+});
+
+test('criar não manda campos nulos de horário', () => {
+  assert.deepEqual(buildEventPayload({ ...base, allDay: false }).start, { dateTime: base.start, timeZone: 'America/Sao_Paulo' });
+  assert.deepEqual(buildEventPayload({ ...base, allDay: true, start: '2026-12-06', end: '2026-12-07' }).start, { date: '2026-12-06' });
 });
 
 test('sem limpar na criação nem tipo inventado na leitura', () => {
