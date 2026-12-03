@@ -1,0 +1,63 @@
+// Tipo do compromisso na agenda: grava, lê e limpa campos antigos na edição.
+// Nenhuma chamada sai para o Google: credenciais falsas e fetch substituído.
+import assert from 'node:assert/strict';
+import { generateKeyPairSync } from 'node:crypto';
+import { test } from 'node:test';
+
+const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
+process.env.GOOGLE_CALENDAR_CLIENT_EMAIL = 'teste@exemplo.invalid';
+process.env.GOOGLE_CALENDAR_PRIVATE_KEY = privateKey.export({ type: 'pkcs8', format: 'pem' });
+process.env.GOOGLE_CALENDAR_ID = 'agenda-de-teste';
+
+const calls = [];
+globalThis.fetch = async (url, options = {}) => {
+  const target = new URL(url);
+  if (target.href === 'https://oauth2.googleapis.com/token') {
+    return new Response(JSON.stringify({ access_token: 'token-falso', expires_in: 3600 }), { status: 200 });
+  }
+  assert.equal(target.origin, 'https://www.googleapis.com', 'Só o endereço esperado (simulado)');
+  const body = options.body ? JSON.parse(options.body) : null;
+  calls.push({ method: options.method || 'GET', path: target.pathname, body });
+  return new Response(JSON.stringify({ id: 'evento-1', summary: body?.summary, start: body?.start, end: body?.end, extendedProperties: body?.extendedProperties }), { status: 200 });
+};
+
+const { normalizeInput } = await import('../api/calendarRoutes.js');
+const { buildEventPayload, createCalendarEvent, normalizeEvent, updateCalendarEvent } = await import('../api/googleCalendar.js');
+
+const base = { title: 'Visita - Alfa', start: '2026-12-03T12:00:00.000Z', end: '2026-12-03T13:30:00.000Z' };
+
+test('aceita só os tipos conhecidos', () => {
+  assert.equal(normalizeInput({ ...base, eventType: 'captacao' }).eventType, 'captacao');
+  assert.equal(normalizeInput({ ...base, eventType: 'reuniao' }).eventType, '');
+  assert.equal(normalizeInput(base).eventType, '');
+  assert.equal(normalizeInput({ ...base, propertyId: '12' }).propertyId, 12);
+  assert.equal(normalizeInput({ ...base, propertyId: 'abc' }).propertyId, null, 'Imóvel inválido não vira "NaN"');
+  assert.equal(normalizeInput({ ...base, propertyId: null }).propertyId, null);
+});
+
+test('criar grava o tipo e só os campos preenchidos', async () => {
+  calls.length = 0;
+  const saved = await createCalendarEvent(normalizeInput({ ...base, eventType: 'visita', propertyId: 7, clientName: 'Ana', brokerName: '' }));
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].method, 'POST');
+  assert.deepEqual(calls[0].body.extendedProperties.private, { source: 'sistema-motive', eventType: 'visita', propertyId: '7', clientName: 'Ana' });
+  assert.equal(saved.eventType, 'visita');
+  assert.equal(saved.clientName, 'Ana');
+});
+
+test('editar apaga no Google o que ficou vazio (visita virou folga)', async () => {
+  calls.length = 0;
+  await updateCalendarEvent('evento-1', normalizeInput({ title: 'Folga Diego', start: '2026-12-06', end: '2026-12-07', allDay: true, eventType: 'folga', brokerName: 'Diego', propertyId: null, clientName: '' }));
+  assert.equal(calls[0].method, 'PATCH');
+  assert.match(calls[0].path, /\/events\/evento-1$/);
+  assert.deepEqual(calls[0].body.extendedProperties.private, { source: 'sistema-motive', eventType: 'folga', propertyId: null, clientName: null, brokerName: 'Diego' });
+  assert.deepEqual(calls[0].body.start, { date: '2026-12-06' });
+});
+
+test('sem limpar na criação nem tipo inventado na leitura', () => {
+  const payload = buildEventPayload({ ...base, eventType: '', propertyId: null, clientName: '', brokerName: '' });
+  assert.deepEqual(payload.extendedProperties.private, { source: 'sistema-motive' });
+  assert.equal(normalizeEvent({ id: 'x', extendedProperties: { private: { eventType: 'engenharia' } } }).eventType, 'engenharia');
+  assert.equal(normalizeEvent({ id: 'x', extendedProperties: { private: { eventType: 'qualquer' } } }).eventType, '');
+  assert.equal(normalizeEvent({ id: 'x' }).eventType, '', 'Evento antigo, sem tipo: o título decide');
+});

@@ -1,5 +1,6 @@
 import express from 'express';
 import {
+  CALENDAR_EVENT_TYPES,
   createCalendarEvent,
   deleteCalendarEvent,
   googleCalendarIsConfigured,
@@ -9,14 +10,15 @@ import {
 
 const validDate = value => value && Number.isFinite(new Date(value).getTime());
 
-const normalizeInput = body => ({
+export const normalizeInput = body => ({
+  eventType: CALENDAR_EVENT_TYPES.includes(body?.eventType) ? body.eventType : '',
   title: String(body?.title || '').trim(),
   description: String(body?.description || '').trim(),
   location: String(body?.location || '').trim(),
   start: body?.start,
   end: body?.end,
   reminderMinutes: Math.max(0, Math.min(40320, Number(body?.reminderMinutes) || 30)),
-  propertyId: body?.propertyId ? Number(body.propertyId) : null,
+  propertyId: Number.isInteger(Number(body?.propertyId)) && Number(body.propertyId) > 0 ? Number(body.propertyId) : null,
   clientName: String(body?.clientName || '').trim().slice(0, 120),
   brokerName: String(body?.brokerName || '').trim().slice(0, 120),
   allDay: Boolean(body?.allDay),
