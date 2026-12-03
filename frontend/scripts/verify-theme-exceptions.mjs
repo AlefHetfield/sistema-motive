@@ -22,7 +22,8 @@ for (const color of noteColors) {
   assert.ok((luminance('e8eef4') + .05) / (luminance(background) + .05) >= 4.5, `Texto legível na nota ${color.id}`);
 }
 assert.equal(noteBackground('invalid'), noteBackground('default'));
-assert.equal(propertyMapThemeOptions('light').styles, null, 'Tema claro restaura a cartografia padrão');
+assert.notDeepEqual(propertyMapThemeOptions('light').styles, propertyMapThemeOptions('dark').styles, 'Tema claro tem estilo próprio, sem as cores escuras');
+assert.ok(propertyMapThemeOptions('light').styles.some(rule => rule.featureType === 'poi.business' && rule.stylers.some(styler => styler.visibility === 'off')), 'Tema claro esconde os comércios do mapa');
 assert.ok(propertyMapThemeOptions('dark').styles.length > 0);
 
 const dom = new JSDOM('<!doctype html><html><body><div id="map"></div></body></html>', { url: 'http://localhost:5173/properties-map', pretendToBeVisual: true });
@@ -72,7 +73,7 @@ try {
   maps[0].setCenter({ lat: -22.8, lng: -47.2 });
   globalThis.__mapTestTheme = 'light';
   await act(async () => render());
-  assert.equal(maps[0].options.styles, null, 'Alteração para claro limpa estilos escuros');
+  assert.deepEqual(maps[0].options.styles, propertyMapThemeOptions('light').styles, 'Alteração para claro troca os estilos escuros pelos claros');
   assert.equal(maps.length, 1, 'Trocar tema não recria o mapa');
   assert.equal(markers.length, 1, 'Trocar tema preserva os pins');
   assert.equal(markers[0].detached, false);

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { AlertTriangle, Copy, MapPin, MapPinned, Plus } from 'lucide-react';
+import { AlertTriangle, Copy, Expand, Focus, MapPin, MapPinned, Minus, Plus, Shrink } from 'lucide-react';
 import { toast } from 'sonner';
 import { googleMapsIsConfigured, loadGoogleMaps } from '../../lib/googleMaps';
 import { propertyMarkerColor } from './propertyConstants';
@@ -74,18 +74,72 @@ const markerGlyph = (propertyType, foreground = '#ffffff', detail = '#64748b') =
   return `<path fill="${foreground}" d="m14 21 10-8 10 8v11H27v-7h-6v7h-7Z"/>`;
 };
 
-const markerIcon = (property, selected) => {
+const cachedIcon = (cacheKey, build) => {
+  if (!markerIcons.has(cacheKey)) markerIcons.set(cacheKey, build());
+  return markerIcons.get(cacheKey);
+};
+
+const svgIcon = (svg, width, height, anchorX, anchorY) => ({
+  url: `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(svg)}`,
+  scaledSize: new window.google.maps.Size(width, height),
+  anchor: new window.google.maps.Point(anchorX, anchorY),
+});
+
+const myMapsIcon = (property, size) => {
   const asset = myMapsMarkerAsset(property);
-  const cacheKey = `mymaps:${asset}:${selected ? 'selected' : 'default'}`;
-  if (markerIcons.has(cacheKey)) return markerIcons.get(cacheKey);
-  const size = selected ? 48 : 40;
-  const icon = {
+  return cachedIcon(`mymaps:${asset}:${size}`, () => ({
     url: asset,
     scaledSize: new window.google.maps.Size(size, size),
     anchor: new window.google.maps.Point(size / 2, size),
-  };
-  markerIcons.set(cacheKey, icon);
-  return icon;
+  }));
+};
+
+// Os pins mudam com o zoom. De longe, os ícones se amontoam (na região de Sumaré, 9 em cada 10 se sobrepõem),
+// então viram pontos; aproximando, voltam os ícones do My Maps; bem perto, aparece o preço.
+const markerTier = zoom => (zoom >= 17 ? 'prices' : zoom >= 16 ? 'icons' : zoom >= 15 ? 'icons-sm' : 'dots');
+
+const starPath = (cx, cy, outer) => `${Array.from({ length: 10 }, (_, index) => {
+  const radius = index % 2 ? outer * 0.48 : outer;
+  const angle = -Math.PI / 2 + index * Math.PI / 5;
+  return `${index ? 'L' : 'M'}${(cx + radius * Math.cos(angle)).toFixed(2)} ${(cy + radius * Math.sin(angle)).toFixed(2)}`;
+}).join('')}Z`;
+
+// Ponto na cor do pin (status ou cidade); favorito vira estrela. A imagem é maior que o desenho para facilitar o clique.
+const DOT_BOX = 22;
+const dotMarkerIcon = property => {
+  const color = propertyMarkerColor(property);
+  const favorite = Boolean(property.isFavorite);
+  return cachedIcon(`dot:${color}:${favorite}`, () => {
+    const center = DOT_BOX / 2;
+    const shape = favorite
+      ? `<path d="${starPath(center, center, 10.5)}" fill="none" stroke="rgba(15,23,42,.35)" stroke-width="1.5" stroke-linejoin="round"/><path d="${starPath(center, center, 9.5)}" fill="${color}" stroke="#ffffff" stroke-width="2" stroke-linejoin="round"/>`
+      : `<circle cx="${center}" cy="${center}" r="8" fill="rgba(15,23,42,.3)"/><circle cx="${center}" cy="${center}" r="6.5" fill="${color}" stroke="#ffffff" stroke-width="2"/>`;
+    return svgIcon(`<svg xmlns="http://www.w3.org/2000/svg" width="${DOT_BOX}" height="${DOT_BOX}" viewBox="0 0 ${DOT_BOX} ${DOT_BOX}">${shape}</svg>`, DOT_BOX, DOT_BOX, center, center);
+  });
+};
+
+// Imóvel sem preço em destaque quando o mapa está em pontos: o ponto cresce no mesmo lugar.
+const activeDotIcon = property => {
+  const color = propertyMarkerColor(property);
+  return cachedIcon(`dot-active:${color}`, () => svgIcon(`<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32"><circle cx="16" cy="16" r="15" fill="${color}" opacity=".25"/><circle cx="16" cy="16" r="9" fill="${color}" stroke="#ffffff" stroke-width="3"/></svg>`, 32, 32, 16, 16));
+};
+
+// Etiqueta de preço compacta, para o zoom mais próximo.
+const compactPriceIcon = property => {
+  const price = Number(property.price);
+  if (!Number.isFinite(price) || price <= 0) return null;
+  const color = propertyMarkerColor(property);
+  const label = priceFormatter.format(price);
+  const favorite = Boolean(property.isFavorite);
+  return cachedIcon(`compact:${color}:${label}:${favorite}`, () => {
+    const favoriteSpace = favorite ? 14 : 0;
+    const width = Math.ceil(label.length * 6.6 + 34 + favoriteSpace);
+    const height = 32;
+    const textCenter = (22 + width - 10 - favoriteSpace) / 2;
+    const star = favorite ? `<path d="${starPath(width - 15, 13, 5.5)}" fill="#f59e0b"/>` : '';
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"><defs><filter id="shadow" x="-10%" y="-20%" width="120%" height="160%"><feDropShadow dx="0" dy="1" stdDeviation="1.2" flood-color="#0f172a" flood-opacity=".25"/></filter></defs><path filter="url(#shadow)" fill="#ffffff" stroke="${color}" stroke-width="1.5" d="M13 2H${width - 13}a11 11 0 0 1 0 22H${width / 2 + 5}l-5 6-5-6H13a11 11 0 0 1 0-22Z"/><circle cx="13" cy="13" r="4.5" fill="${color}" stroke="rgba(15,23,42,.25)" stroke-width=".75"/><text x="${textCenter}" y="17" fill="#1f2937" font-family="Arial, sans-serif" font-size="11.5" font-weight="700" text-anchor="middle">${label}</text>${star}</svg>`;
+    return svgIcon(svg, width, height, width / 2, 30);
+  });
 };
 
 const locationMarkerIcon = () => {
@@ -103,30 +157,25 @@ const locationMarkerIcon = () => {
   return icon;
 };
 
-const favoriteMarkerIcon = () => {
-  const cacheKey = 'favorite-badge';
-  if (markerIcons.has(cacheKey)) return markerIcons.get(cacheKey);
-  const size = 24;
+// Estrela no canto do ícone do My Maps (tamanho 40 ou 32).
+const favoriteBadgeIcon = pinSize => cachedIcon(`favorite-badge:${pinSize}`, () => {
+  const size = pinSize >= 40 ? 24 : 20;
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 24 24"><path fill="#f59e0b" stroke="#ffffff" stroke-width="2.5" stroke-linejoin="round" d="m12 2.2 2.9 5.88 6.49.94-4.7 4.58 1.11 6.47L12 17.02l-5.8 3.05 1.11-6.47-4.7-4.58 6.49-.94Z"/></svg>`;
-  const icon = {
-    url: `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(svg)}`,
-    scaledSize: new window.google.maps.Size(size, size),
-    anchor: new window.google.maps.Point(-1, 42),
-  };
-  markerIcons.set(cacheKey, icon);
-  return icon;
-};
+  return pinSize >= 40 ? svgIcon(svg, size, size, -1, 42) : svgIcon(svg, size, size, 0, 34);
+});
 
-const priceMarkerIcon = (property, selected, hovered) => {
+// withDot: no zoom de pontos a etiqueta fica em cima do ponto e a imagem cobre o ponto,
+// senão o mouse sairia da etiqueta e ela piscaria.
+const priceMarkerIcon = (property, selected, hovered, withDot = false) => {
   const color = propertyMarkerColor(property);
   const price = Number(property.price);
-  if (!Number.isFinite(price) || price <= 0) return markerIcon(property, selected || hovered);
+  if (!Number.isFinite(price) || price <= 0) return withDot ? activeDotIcon(property) : myMapsIcon(property, 48);
   const label = `R$ ${priceFormatter.format(price)}`;
   const favoriteSpace = property.isFavorite ? 18 : 0;
   const width = Math.max(94, Math.min(148, Math.ceil(label.length * 7.2 + 44 + favoriteSpace)));
   const height = selected || hovered ? 44 : 40;
   const normalizedType = normalizePropertyType(property.propertyType) || 'imovel';
-  const cacheKey = `price:${color}:${normalizedType}:${label}:${property.isFavorite ? 'favorite' : 'default'}:${selected ? 'selected' : hovered ? 'hovered' : 'default'}`;
+  const cacheKey = `price:${color}:${normalizedType}:${label}:${property.isFavorite ? 'favorite' : 'default'}:${selected ? 'selected' : hovered ? 'hovered' : 'default'}:${withDot ? 'dot' : 'pin'}`;
   if (markerIcons.has(cacheKey)) return markerIcons.get(cacheKey);
   const active = selected || hovered;
   const background = selected ? color : '#ffffff';
@@ -138,17 +187,45 @@ const priceMarkerIcon = (property, selected, hovered) => {
   const textX = property.isFavorite ? (width + 10) / 2 : (width + 20) / 2;
   const typeIcon = `<circle cx="15" cy="15" r="10" fill="${selected ? 'rgba(255,255,255,.2)' : color}"/><g transform="translate(5 5) scale(.42)">${markerGlyph(property.propertyType, '#ffffff', selected ? color : '#ffffff')}</g>`;
   const glow = selected ? '<defs><filter id="selected-glow" x="-30%" y="-40%" width="160%" height="180%"><feDropShadow dx="0" dy="2" stdDeviation="2.5" flood-color="#0f172a" flood-opacity=".28"/></filter></defs>' : '';
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">${glow}<path ${selected ? 'filter="url(#selected-glow)"' : ''} fill="${background}" stroke="${color}" stroke-width="${strokeWidth}" d="M9 2h${width - 18}a7 7 0 0 1 7 7v15a7 7 0 0 1-7 7H${width / 2 + 7}L${width / 2} ${height - 2}l-7-9H9a7 7 0 0 1-7-7V9a7 7 0 0 1 7-7Z"/>${typeIcon}<text x="${textX}" y="20" fill="${foreground}" font-family="Arial, sans-serif" font-size="12" font-weight="700" text-anchor="middle">${label}</text>${favorite}</svg>`;
-  const icon = {
-    url: `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(svg)}`,
-    scaledSize: new window.google.maps.Size(width, height),
-    anchor: new window.google.maps.Point(width / 2, height),
-  };
+  const dotSpace = withDot ? 10 : 0;
+  const dot = withDot ? `<circle cx="${width / 2}" cy="${height + 4}" r="5" fill="${color}" stroke="#ffffff" stroke-width="2"/>` : '';
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height + dotSpace}" viewBox="0 0 ${width} ${height + dotSpace}">${glow}<path ${selected ? 'filter="url(#selected-glow)"' : ''} fill="${background}" stroke="${color}" stroke-width="${strokeWidth}" d="M9 2h${width - 18}a7 7 0 0 1 7 7v15a7 7 0 0 1-7 7H${width / 2 + 7}L${width / 2} ${height - 2}l-7-9H9a7 7 0 0 1-7-7V9a7 7 0 0 1 7-7Z"/>${typeIcon}<text x="${textX}" y="20" fill="${foreground}" font-family="Arial, sans-serif" font-size="12" font-weight="700" text-anchor="middle">${label}</text>${favorite}${dot}</svg>`;
+  const icon = svgIcon(svg, width, height + dotSpace, width / 2, withDot ? height + 4 : height);
   markerIcons.set(cacheKey, icon);
   return icon;
 };
 
-export default function PropertyMap({ properties, selectedPropertyId, hoveredPropertyId, locatedAddress, onSelect, onHover, onCreateAtLocation }) {
+const markerIconFor = (property, { selected, hovered, tier }) => {
+  if (selected || hovered) return priceMarkerIcon(property, selected, hovered, tier === 'dots');
+  if (tier === 'dots') return dotMarkerIcon(property);
+  if (tier === 'prices') return compactPriceIcon(property) || myMapsIcon(property, 40);
+  return myMapsIcon(property, tier === 'icons-sm' ? 32 : 40);
+};
+
+// Tamanho do ícone do My Maps em que a estrela de favorito aparece; null quando o próprio pin já mostra.
+const favoriteBadgePinSize = (property, tier) => {
+  if (tier === 'icons') return 40;
+  if (tier === 'icons-sm') return 32;
+  if (tier === 'prices' && !compactPriceIcon(property)) return 40;
+  return null;
+};
+
+const fitToProperties = (map, mapped) => {
+  if (mapped.length === 1) {
+    map.setCenter({ lat: Number(mapped[0].latitude), lng: Number(mapped[0].longitude) });
+    map.setZoom(16);
+  } else if (mapped.length > 1) {
+    const bounds = new window.google.maps.LatLngBounds();
+    mapped.forEach(property => bounds.extend({ lat: Number(property.latitude), lng: Number(property.longitude) }));
+    map.fitBounds(bounds, 60);
+  }
+};
+
+function MapControlButton({ label, onClick, pressed, children }) {
+  return <button type="button" onClick={onClick} aria-label={label} title={label} aria-pressed={pressed} className="flex h-10 w-10 items-center justify-center text-gray-600 transition hover:bg-gray-50 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/40">{children}</button>;
+}
+
+export default function PropertyMap({ properties, selectedPropertyId, hoveredPropertyId, locatedAddress, onSelect, onHover, onCreateAtLocation, expanded = false, onToggleExpanded }) {
   const { resolvedTheme } = useTheme();
   const mapThemeRef = useRef(resolvedTheme);
   const wrapperRef = useRef(null);
@@ -157,13 +234,16 @@ export default function PropertyMap({ properties, selectedPropertyId, hoveredPro
   const markersRef = useRef([]);
   const locatedMarkerRef = useRef(null);
   const fittedPropertiesKeyRef = useRef('');
+  const mappedRef = useRef([]);
   const onSelectRef = useRef(onSelect);
   const onHoverRef = useRef(onHover);
   const onCreateAtLocationRef = useRef(onCreateAtLocation);
   const selectedPropertyIdRef = useRef(selectedPropertyId);
+  const zoomTierRef = useRef('dots');
   const [mapError, setMapError] = useState('');
   const [mapReady, setMapReady] = useState(false);
   const [contextMenu, setContextMenu] = useState(null);
+  const [zoomTier, setZoomTier] = useState('dots');
 
   useEffect(() => {
     mapThemeRef.current = resolvedTheme;
@@ -186,8 +266,11 @@ export default function PropertyMap({ properties, selectedPropertyId, hoveredPro
           zoom: 12,
           mapTypeId: 'roadmap',
           mapTypeControl: false,
+          // Zoom, enquadrar e tela cheia são botões próprios (no visual do sistema); o Street View continua.
+          zoomControl: false,
+          cameraControl: false,
+          fullscreenControl: false,
           streetViewControl: true,
-          fullscreenControl: true,
           gestureHandling: 'greedy',
           clickableIcons: false,
           ...propertyMapThemeOptions(mapThemeRef.current),
@@ -197,7 +280,12 @@ export default function PropertyMap({ properties, selectedPropertyId, hoveredPro
           onSelectRef.current(null);
         });
         mapRef.current.addListener('dragstart', () => setContextMenu(null));
-        mapRef.current.addListener('zoom_changed', () => setContextMenu(null));
+        mapRef.current.addListener('zoom_changed', () => {
+          setContextMenu(null);
+          const tier = markerTier(mapRef.current?.getZoom() ?? 12);
+          zoomTierRef.current = tier;
+          setZoomTier(tier);
+        });
         mapRef.current.addListener('contextmenu', event => {
           if (!event.latLng || !wrapperRef.current) return;
           const bounds = wrapperRef.current.getBoundingClientRect();
@@ -241,16 +329,15 @@ export default function PropertyMap({ properties, selectedPropertyId, hoveredPro
       favoriteMarker?.setMap(null);
     });
 
-    const mapped = properties.filter(property => Number.isFinite(Number(property.latitude)) && Number.isFinite(Number(property.longitude)));
-    const bounds = new window.google.maps.LatLngBounds();
+    // Sem coordenada não entra no mapa (Number(null) daria 0 e jogaria o pin no meio do oceano).
+    const mapped = properties.filter(property => [property.latitude, property.longitude].every(value => value !== null && value !== undefined && value !== '' && Number.isFinite(Number(value))));
     const markers = mapped.map(property => {
       const position = { lat: Number(property.latitude), lng: Number(property.longitude) };
       const marker = new window.google.maps.Marker({
         map,
         position,
         title: property.title,
-        icon: markerIcon(property, property.id === selectedPropertyIdRef.current),
-        zIndex: property.id === selectedPropertyIdRef.current ? 1000 : undefined,
+        icon: markerIconFor(property, { selected: property.id === selectedPropertyIdRef.current, hovered: false, tier: zoomTierRef.current }),
         optimized: true,
       });
       marker.addListener('click', () => onSelectRef.current(property));
@@ -260,40 +347,40 @@ export default function PropertyMap({ properties, selectedPropertyId, hoveredPro
         map,
         position,
         title: `${property.title} — favorito`,
-        icon: favoriteMarkerIcon(),
-        zIndex: property.id === selectedPropertyIdRef.current ? 2100 : 1100,
+        icon: favoriteBadgeIcon(40),
+        visible: false,
+        zIndex: 1100,
         optimized: true,
       }) : null;
       favoriteMarker?.addListener('click', () => onSelectRef.current(property));
       favoriteMarker?.addListener('mouseover', () => onHoverRef.current?.(property.id));
       favoriteMarker?.addListener('mouseout', () => onHoverRef.current?.(null));
-      bounds.extend(position);
       return { marker, favoriteMarker, property };
     });
     markersRef.current = markers;
+    mappedRef.current = mapped;
 
     const propertiesKey = mapped.map(property => `${property.id}:${property.latitude}:${property.longitude}`).sort().join('|');
     if (propertiesKey !== fittedPropertiesKeyRef.current) {
       fittedPropertiesKeyRef.current = propertiesKey;
-      if (mapped.length === 1) {
-        map.setCenter({ lat: Number(mapped[0].latitude), lng: Number(mapped[0].longitude) });
-        map.setZoom(16);
-      } else if (mapped.length > 1) {
-        map.fitBounds(bounds, 60);
-      }
+      fitToProperties(map, mapped);
     }
   }, [mapReady, properties]);
 
+  // Também roda depois de recriar os pins (properties), para aplicar destaque e zoom atuais.
   useEffect(() => {
     if (!mapReady) return;
     markersRef.current.forEach(({ marker, favoriteMarker, property }) => {
       const selected = property.id === selectedPropertyId;
       const hovered = property.id === hoveredPropertyId;
-      marker.setIcon(selected || hovered ? priceMarkerIcon(property, selected, hovered) : markerIcon(property, false));
-      marker.setZIndex(selected ? 2000 : hovered ? 1500 : undefined);
-      favoriteMarker?.setVisible(!selected && !hovered);
+      marker.setIcon(markerIconFor(property, { selected, hovered, tier: zoomTier }));
+      marker.setZIndex(selected ? 2000 : hovered ? 1500 : property.isFavorite ? 500 : undefined);
+      if (!favoriteMarker) return;
+      const pinSize = favoriteBadgePinSize(property, zoomTier);
+      if (pinSize) favoriteMarker.setIcon(favoriteBadgeIcon(pinSize));
+      favoriteMarker.setVisible(Boolean(pinSize) && !selected && !hovered);
     });
-  }, [hoveredPropertyId, mapReady, selectedPropertyId]);
+  }, [hoveredPropertyId, mapReady, properties, selectedPropertyId, zoomTier]);
 
   useEffect(() => {
     locatedMarkerRef.current?.setMap(null);
@@ -318,6 +405,15 @@ export default function PropertyMap({ properties, selectedPropertyId, hoveredPro
     const location = { latitude: contextMenu.latitude, longitude: contextMenu.longitude };
     setContextMenu(null);
     onCreateAtLocationRef.current?.(location);
+  };
+
+  const zoomBy = delta => {
+    const map = mapRef.current;
+    if (map) map.setZoom((map.getZoom() ?? 12) + delta);
+  };
+  const showAllProperties = () => {
+    setContextMenu(null);
+    if (mapRef.current) fitToProperties(mapRef.current, mappedRef.current);
   };
 
   const copyCoordinates = async () => {
@@ -348,6 +444,17 @@ export default function PropertyMap({ properties, selectedPropertyId, hoveredPro
   return (
     <div ref={wrapperRef} className="relative h-full min-h-0 lg:min-h-[520px] w-full" onContextMenu={event => event.preventDefault()}>
       <div ref={containerRef} data-theme-surface="paper" className="absolute inset-0" aria-label="Mapa dos imóveis" />
+      {mapReady && <div role="group" aria-label="Controles do mapa" className="absolute bottom-[76px] right-2.5 z-10 flex flex-col gap-2">
+        <div className="hidden flex-col overflow-hidden rounded-xl border border-gray-200 bg-white shadow-lg sm:flex">
+          <MapControlButton label="Aproximar" onClick={() => zoomBy(1)}><Plus className="h-[18px] w-[18px]" /></MapControlButton>
+          <span className="h-px bg-gray-200" aria-hidden="true" />
+          <MapControlButton label="Afastar" onClick={() => zoomBy(-1)}><Minus className="h-[18px] w-[18px]" /></MapControlButton>
+        </div>
+        <div className="flex flex-col overflow-hidden rounded-xl border border-gray-200 bg-white shadow-lg">
+          <MapControlButton label="Ver todos os imóveis" onClick={showAllProperties}><Focus className="h-[18px] w-[18px]" /></MapControlButton>
+          {onToggleExpanded && <><span className="h-px bg-gray-200" aria-hidden="true" /><MapControlButton label={expanded ? 'Sair da tela cheia' : 'Tela cheia'} pressed={expanded} onClick={onToggleExpanded}>{expanded ? <Shrink className="h-[18px] w-[18px]" /> : <Expand className="h-[18px] w-[18px]" />}</MapControlButton></>}
+        </div>
+      </div>}
       {contextMenu && (
         <div className="absolute z-30 w-[230px] overflow-hidden rounded-xl border border-gray-200 bg-white p-1.5 shadow-2xl" style={{ left: contextMenu.x, top: contextMenu.y }} role="menu">
           <button type="button" onClick={createAtLocation} className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm font-bold text-gray-800 hover:bg-primary/10 hover:text-primary" role="menuitem">
