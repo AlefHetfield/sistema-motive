@@ -21,6 +21,7 @@
     "test:releases": "node scripts/verify-release-announcements.mjs",
     "test:client-commissions": "node scripts/verify-client-commissions-ui.mjs && node scripts/verify-client-commission-form.mjs",
     "test:task-refresh": "node scripts/verify-task-refresh.mjs",
+    "test:calendar": "node scripts/verify-calendar-ui.mjs",
     "preview": "vite preview"
   },
   "dependencies": {
