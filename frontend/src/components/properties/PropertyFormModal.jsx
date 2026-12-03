@@ -7,10 +7,10 @@ import PropertyAddressSearch from './PropertyAddressSearch';
 import FancySelect from '../FancySelect';
 import useDialog from '../ui/useDialog';
 import { controlClass, formLabelClass, textAreaClass } from '../ui/styles';
+import { LAND_CONFIGURATIONS, LAND_CONFIGURATION_RANGES, landConfigurationFromArea, landConfigurationOptionLabel } from '../../utils/landConfiguration';
 
 const PROPERTY_TYPES = ['Casa', 'Apartamento', 'Lote', 'Terreno', 'Sobrado', 'Chácara', 'Comercial', 'Outro'];
 const CONDITIONS = ['Novo', 'Usado', 'Em construção', 'Reformado', 'Para reforma'];
-const LAND_CONFIGURATIONS = ['Meio', 'Intermediário', 'Inteiro'];
 const currency = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
 const LISTING_FIELD_LABELS = {
   price: 'valor', area: 'área construída', landArea: 'terreno', bedrooms: 'dormitórios', suites: 'suítes', bathrooms: 'banheiros', parkingSpaces: 'vagas',
@@ -86,6 +86,8 @@ export default function PropertyFormModal({ property, initialLocation, propertie
   const dialogRef = useRef(null);
   useDialog(dialogRef, { onClose, escape: 'pristine', busy: isSaving });
   const [form, setForm] = useState(() => initialForm(property, initialLocation));
+  // Casa/sobrado com metragem do terreno: a configuração é calculada (até 125 m² Meio, abaixo de 250 m² Intermediário, 250 m² ou mais Inteiro).
+  const automaticLandConfiguration = ['Casa', 'Sobrado'].includes(form.propertyType) ? landConfigurationFromArea(form.landArea) : null;
   const [isLocating, setIsLocating] = useState(Boolean(initialLocation));
   const [isGeneratingCode, setIsGeneratingCode] = useState(!property);
   const [isLoadingPhoto, setIsLoadingPhoto] = useState(false);
@@ -306,7 +308,9 @@ export default function PropertyFormModal({ property, initialLocation, propertie
               <Field label="Valor" inputMode="numeric" value={currency.format(Number(form.price) || 0)} onChange={event => update('price', Number(event.target.value.replace(/\D/g, '')) / 100)} />
               <Field label="Área construída (m²)" type="number" min="0" step="0.01" value={form.area ?? ''} onChange={event => update('area', event.target.value)} />
               <Field label="Terreno (m²)" type="number" min="0" step="0.01" value={form.landArea ?? ''} onChange={event => update('landArea', event.target.value)} />
-              {['Casa', 'Sobrado'].includes(form.propertyType) && <Select label="Configuração do terreno" value={form.landConfiguration || ''} onChange={value => update('landConfiguration', value)} placeholder="Não informado" options={[{ value: '', label: 'Não informado' }, ...LAND_CONFIGURATIONS.map(item => ({ value: item, label: item }))]} />}
+              {['Casa', 'Sobrado'].includes(form.propertyType) && (automaticLandConfiguration
+                ? <div title={`Calculado pela metragem do terreno (${LAND_CONFIGURATION_RANGES[automaticLandConfiguration]})`}><span className={formLabelClass}>Configuração do terreno</span><div aria-live="polite" className={`${controlClass} flex items-center justify-between gap-2 bg-gray-50`}><span className="font-semibold text-gray-800">{automaticLandConfiguration}<span className="sr-only">, calculado pela metragem do terreno ({LAND_CONFIGURATION_RANGES[automaticLandConfiguration]})</span></span><span aria-hidden="true" className="rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-bold text-primary">Automático</span></div></div>
+                : <Select label="Configuração do terreno" value={form.landConfiguration || ''} onChange={value => update('landConfiguration', value)} placeholder="Não informado" options={[{ value: '', label: 'Não informado' }, ...LAND_CONFIGURATIONS.map(item => ({ value: item, label: landConfigurationOptionLabel(item) }))]} />)}
               {form.propertyType === 'Apartamento' && <Field label="Andar" type="number" min="0" value={form.floor ?? ''} onChange={event => update('floor', event.target.value)} placeholder="0 para térreo" />}
               <Field label="Dormitórios" type="number" min="0" value={form.bedrooms ?? ''} onChange={event => update('bedrooms', event.target.value)} />
               <Field label="Suítes" type="number" min="0" value={form.suites ?? ''} onChange={event => update('suites', event.target.value)} />

@@ -2,6 +2,7 @@ import express from 'express';
 import { parsePropertyImport } from './propertyImporter.js';
 import { fetchDriveImage, listDriveFolderImages, normalizeDriveFolderUrl } from './googleDrive.js';
 import { createPropertyListingRefresh } from './propertyListingRefresh.js';
+import { LAND_CONFIGURATION_TYPES, landConfigurationFromArea, withLandConfiguration } from './landConfiguration.js';
 
 const PROPERTY_STATUSES = ['Disponível', 'Com engenharia', 'Em negociação', 'Indisponível', 'Confirmando disponibilidade'];
 const LAND_CONFIGURATIONS = ['Meio', 'Intermediário', 'Inteiro'];
@@ -299,7 +300,7 @@ const normalizeProperty = (payload, user, { partial = false } = {}) => {
   } else if (typeof source.isFavorite === 'boolean') {
     data.isFavorite = source.isFavorite;
   }
-  return data;
+  return withLandConfiguration(data);
 };
 
 const validateProperty = (data) => {
@@ -417,7 +418,8 @@ const enrichPropertyFromListing = (data, listing) => {
     const value = listing[field];
     if (empty(data[field]) && !empty(value)) data[field] = value;
   }
-  return data;
+  // A metragem do terreno pode ter vindo agora do site: classifica de novo.
+  return withLandConfiguration(data);
 };
 
 export function createPropertyRouter(prisma, requireAuth, { listingRefreshOptions = {} } = {}) {
@@ -433,6 +435,10 @@ export function createPropertyRouter(prisma, requireAuth, { listingRefreshOption
         const value = preview.property?.[field];
         if (value !== null && value !== undefined && value !== '') data[field] = value;
       }
+      // Casa ou sobrado com metragem do terreno (nova ou já salva) fica classificado pela metragem.
+      const propertyType = data.propertyType ?? property.propertyType;
+      const landConfiguration = LAND_CONFIGURATION_TYPES.includes(propertyType) ? landConfigurationFromArea(data.landArea ?? property.landArea) : null;
+      if (landConfiguration) data.landConfiguration = landConfiguration;
       if (!property.title) data.title = automaticPropertyTitle({ ...property, ...data });
       return data;
     },

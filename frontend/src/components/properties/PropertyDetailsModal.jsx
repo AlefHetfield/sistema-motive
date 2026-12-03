@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ExternalLink, ImageIcon, LoaderCircle, X } from 'lucide-react';
 import { fetchPropertyDetails, propertyDriveImageUrl } from '../../services/api';
+import { LAND_CONFIGURATION_RANGES, propertyLandConfiguration } from '../../utils/landConfiguration';
 
 const currency = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
 const decimal = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 2 });
@@ -112,6 +113,7 @@ export default function PropertyDetailsModal({ propertyId, onClose }) {
   }, []);
 
   const cover = property && (safeUrl(property.photoUrl) || (property.driveCoverFileId ? propertyDriveImageUrl(property.driveCoverFileId) : ''));
+  const landConfiguration = property && propertyLandConfiguration(property);
   return createPortal(
     <div className="mobile-safe-overlay fixed inset-0 z-[90] flex h-full items-center justify-center overflow-hidden bg-slate-950/40 p-3 backdrop-blur-[2px] sm:p-6">
       <button type="button" tabIndex={-1} onClick={onClose} aria-label="Fechar visualização do imóvel" className="absolute inset-0" />
@@ -143,7 +145,7 @@ export default function PropertyDetailsModal({ propertyId, onClose }) {
                 <Field label="Valor" value={money(property.price)} />
                 <Field label="Área construída (m²)" value={number(property.area)} />
                 <Field label="Terreno (m²)" value={number(property.landArea)} />
-                {['Casa', 'Sobrado'].includes(property.propertyType) && <Field label="Configuração do terreno" value={property.landConfiguration} />}
+                {['Casa', 'Sobrado'].includes(property.propertyType) && <Field label="Configuração do terreno" value={landConfiguration ? `${landConfiguration} · ${LAND_CONFIGURATION_RANGES[landConfiguration]}` : null} />}
                 {property.propertyType === 'Apartamento' && <Field label="Andar" value={number(property.floor)} />}
                 <Field label="Dormitórios" value={number(property.bedrooms)} />
                 <Field label="Suítes" value={number(property.suites)} />

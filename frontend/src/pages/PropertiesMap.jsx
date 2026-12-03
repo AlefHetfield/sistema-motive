@@ -59,13 +59,13 @@ import PropertyAddressSearch from '../components/properties/PropertyAddressSearc
 import PropertyPhotoViewer from '../components/properties/PropertyPhotoViewer';
 import RefreshListingsModal from '../components/properties/RefreshListingsModal';
 import { downloadPhoto, downloadPhotosZip, safeFileName, zipEntryNames } from '../utils/photoDownload';
+import { LAND_CONFIGURATIONS, LAND_CONFIGURATION_RANGES, landConfigurationOptionLabel, propertyLandConfiguration } from '../utils/landConfiguration';
 import { AVAILABILITY_REVIEW_DAYS, PROPERTY_CITY_PRIORITY, PROPERTY_STATUSES, propertyCityColor } from '../components/properties/propertyConstants';
 import { createProperty, deleteProperty, fetchProperties, fetchPropertyDrivePhotos, geocodePropertyPlace, propertyDriveImageUrl, setPropertyFavorite, updateProperty } from '../services/api';
 
 const currency = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 });
 const number = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 2 });
 const initialFilters = { search: '', status: '', city: '', propertyType: '', bedrooms: '', floorGroup: '', suite: '', landConfiguration: '', minPrice: '', maxPrice: '' };
-const LAND_CONFIGURATIONS = ['Meio', 'Intermediário', 'Inteiro'];
 
 const formatDate = value => value ? new Date(value).toLocaleDateString('pt-BR', { timeZone: 'UTC' }) : 'Não confirmada';
 const whatsappDigits = value => String(value || '').replace(/\D/g, '');
@@ -200,8 +200,8 @@ const propertyFilter = filters => {
     if (filters.floorGroup === 'unknown' && property.floor !== null && property.floor !== undefined) return false;
     if (filters.suite === 'yes' && (property.suites === null || property.suites === undefined || Number(property.suites) < 1)) return false;
     if (filters.suite === 'no' && Number(property.suites || 0) > 0) return false;
-    if (filters.landConfiguration === 'unknown' && property.landConfiguration) return false;
-    if (filters.landConfiguration && filters.landConfiguration !== 'unknown' && property.landConfiguration !== filters.landConfiguration) return false;
+    if (filters.landConfiguration === 'unknown' && propertyLandConfiguration(property)) return false;
+    if (filters.landConfiguration && filters.landConfiguration !== 'unknown' && propertyLandConfiguration(property) !== filters.landConfiguration) return false;
     const hasPrice = property.price !== null && property.price !== undefined && property.price !== '' && Number.isFinite(Number(property.price));
     if ((minPrice !== null || maxPrice !== null) && !hasPrice) return false;
     if (minPrice !== null && Number(property.price) < minPrice) return false;
@@ -432,8 +432,9 @@ function PropertyDetail({ property, onClose, onEdit, onDelete, onToggleFavorite,
   const mapsUrl = propertyMapsUrl(property);
   const availability = propertyAvailability(property.lastAvailabilityCheck);
   const metrics = propertyMetrics(property);
+  const landConfiguration = propertyLandConfiguration(property);
   const otherData = [
-    ['Casa', 'Sobrado'].includes(property.propertyType) && property.landConfiguration ? { label: 'Configuração do terreno', value: property.landConfiguration } : null,
+    landConfiguration ? { label: 'Configuração do terreno', value: `${landConfiguration} · ${LAND_CONFIGURATION_RANGES[landConfiguration]}` } : null,
     property.captador ? { label: 'Captador', value: property.captador, icon: UserRound } : null,
   ].filter(Boolean);
   const photoFailed = id => setFailedPhotoIds(current => new Set(current).add(id));
@@ -918,7 +919,7 @@ export default function PropertiesMap({ active = true, onOpenEngineering, onCrea
               <PriceRangeFilter minPrice={filters.minPrice} maxPrice={filters.maxPrice} onChange={updateFilter} />
               <label className="block"><span className="mb-1.5 block text-xs font-bold text-gray-600">Suíte</span><FancySelect size="compact" ariaLabel="Filtrar por suíte" value={filters.suite} onChange={value => updateFilter('suite', value)} placeholder="Todas" options={[{ value: '', label: 'Todas' }, { value: 'yes', label: 'Sim' }, { value: 'no', label: 'Não' }]} /></label>
               {(!filters.propertyType || filters.propertyType === 'Apartamento') && <label className="block"><span className="mb-1.5 block text-xs font-bold text-gray-600">Andar</span><FancySelect size="compact" ariaLabel="Filtrar por andar" value={filters.floorGroup} onChange={value => updateFilter('floorGroup', value)} placeholder="Todos" options={[{ value: '', label: 'Todos' }, { value: 'ground', label: 'Térreo' }, { value: 'upper', label: '1º andar ou superior' }, { value: 'unknown', label: 'Não informado' }]} /></label>}
-              {(!filters.propertyType || ['Casa', 'Sobrado'].includes(filters.propertyType)) && <label className="block"><span className="mb-1.5 block text-xs font-bold text-gray-600">Configuração do terreno</span><FancySelect size="compact" ariaLabel="Filtrar por configuração do terreno" value={filters.landConfiguration} onChange={value => updateFilter('landConfiguration', value)} placeholder="Todas" options={[{ value: '', label: 'Todas' }, ...LAND_CONFIGURATIONS.map(item => ({ value: item, label: item })), { value: 'unknown', label: 'Não informado' }]} /></label>}
+              {(!filters.propertyType || ['Casa', 'Sobrado'].includes(filters.propertyType)) && <label className="block"><span className="mb-1.5 block text-xs font-bold text-gray-600">Configuração do terreno</span><FancySelect size="compact" ariaLabel="Filtrar por configuração do terreno" value={filters.landConfiguration} onChange={value => updateFilter('landConfiguration', value)} placeholder="Todas" options={[{ value: '', label: 'Todas' }, ...LAND_CONFIGURATIONS.map(item => ({ value: item, label: landConfigurationOptionLabel(item) })), { value: 'unknown', label: 'Não informado' }]} /></label>}
             </div>
           </details>
         </div>
@@ -938,7 +939,7 @@ export default function PropertiesMap({ active = true, onOpenEngineering, onCrea
               <div className="col-span-2"><PriceRangeFilter minPrice={filters.minPrice} maxPrice={filters.maxPrice} onChange={updateFilter} /></div>
               <FancySelect size="compact" ariaLabel="Filtrar por suíte" value={filters.suite} onChange={value => updateFilter('suite', value)} placeholder="Todas as suítes" options={[{ value: '', label: 'Todas as suítes' }, { value: 'yes', label: 'Com suíte' }, { value: 'no', label: 'Sem suíte' }]} />
               {(!filters.propertyType || filters.propertyType === 'Apartamento') && <FancySelect size="compact" ariaLabel="Filtrar por andar" value={filters.floorGroup} onChange={value => updateFilter('floorGroup', value)} placeholder="Todos os andares" options={[{ value: '', label: 'Todos os andares' }, { value: 'ground', label: 'Térreo' }, { value: 'upper', label: '1º andar ou superior' }, { value: 'unknown', label: 'Andar não informado' }]} />}
-              {(!filters.propertyType || ['Casa', 'Sobrado'].includes(filters.propertyType)) && <FancySelect size="compact" className="col-span-2" ariaLabel="Filtrar por configuração do terreno" value={filters.landConfiguration} onChange={value => updateFilter('landConfiguration', value)} placeholder="Todos os terrenos" options={[{ value: '', label: 'Todos os terrenos' }, ...LAND_CONFIGURATIONS.map(item => ({ value: item, label: item })), { value: 'unknown', label: 'Não informado' }]} />}
+              {(!filters.propertyType || ['Casa', 'Sobrado'].includes(filters.propertyType)) && <FancySelect size="compact" className="col-span-2" ariaLabel="Filtrar por configuração do terreno" value={filters.landConfiguration} onChange={value => updateFilter('landConfiguration', value)} placeholder="Todos os terrenos" options={[{ value: '', label: 'Todos os terrenos' }, ...LAND_CONFIGURATIONS.map(item => ({ value: item, label: landConfigurationOptionLabel(item) })), { value: 'unknown', label: 'Não informado' }]} />}
             </div>
             {activeFilterChips.length > 0 && <button type="button" onClick={() => setFilters(initialFilters)} className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-gray-100 text-sm font-bold text-gray-600"><FilterX className="h-4 w-4" />Limpar todos os filtros</button>}
             <div className="border-t border-gray-100 pt-4"><p className="mb-3 text-xs font-bold uppercase tracking-wider text-gray-400">Ações rápidas</p><div className="grid gap-2"><Button variant="secondary" onClick={() => { setMobileFilters(false); openListingRefresh(); }} disabled={!listingRefreshTotal && !listingRefresh.job} className="w-full"><RefreshCw className="h-4 w-4" />{listingRefreshLabel}</Button><Button onClick={() => { setMobileFilters(false); setCreationLocation(null); setEditingProperty(null); }} className="w-full"><Plus className="h-4 w-4" />Cadastrar imóvel</Button></div></div>
@@ -972,8 +973,8 @@ export default function PropertiesMap({ active = true, onOpenEngineering, onCrea
         </main>
       </div>
 
-      {selectedProperty && <PropertyDetail key={selectedProperty.id} property={selectedProperty} onClose={() => setSelectedProperty(null)} onEdit={() => setEditingProperty(selectedProperty)} onDelete={() => setDeletePending(selectedProperty)} onToggleFavorite={toggleFavorite} isFavoriteUpdating={favoritePending.has(selectedProperty.id)} canManageEngineerings={canManageEngineerings} onOpenEngineering={onOpenEngineering} onCreateEngineering={onCreateEngineering} engineeringRevision={engineeringRevision} mapExpanded={mapExpanded} active={active && editingProperty === undefined && !deletePending && !mobileFilters && !showListingRefresh} />}
-      {active && editingProperty !== undefined && <PropertyFormModal key={editingProperty?.id || `${creationLocation?.latitude || 'new'}:${creationLocation?.longitude || ''}`} property={editingProperty} initialLocation={editingProperty ? null : creationLocation} properties={properties} onClose={closePropertyForm} onSave={saveProperty} isSaving={isSaving} />}
+      {selectedProperty && <PropertyDetail key={`detail-${selectedProperty.id}`}property={selectedProperty} onClose={() => setSelectedProperty(null)} onEdit={() => setEditingProperty(selectedProperty)} onDelete={() => setDeletePending(selectedProperty)} onToggleFavorite={toggleFavorite} isFavoriteUpdating={favoritePending.has(selectedProperty.id)} canManageEngineerings={canManageEngineerings} onOpenEngineering={onOpenEngineering} onCreateEngineering={onCreateEngineering} engineeringRevision={engineeringRevision} mapExpanded={mapExpanded} active={active && editingProperty === undefined && !deletePending && !mobileFilters && !showListingRefresh} />}
+      {active && editingProperty !== undefined && <PropertyFormModal key={editingProperty ? `form-${editingProperty.id}` : `form-${creationLocation?.latitude || 'new'}:${creationLocation?.longitude || ''}`}property={editingProperty} initialLocation={editingProperty ? null : creationLocation} properties={properties} onClose={closePropertyForm} onSave={saveProperty} isSaving={isSaving} />}
       {showListingRefresh && <RefreshListingsModal total={listingRefreshTotal} {...listingRefresh} onClose={closeListingRefresh} onStart={listingRefresh.start} onResume={listingRefresh.resume} onCancel={listingRefresh.cancel} onRetry={listingRefresh.refresh} />}
       {deletePending && <DeleteModal property={deletePending} onClose={() => setDeletePending(null)} onConfirm={confirmDelete} isDeleting={isDeleting} />}
     </div>
