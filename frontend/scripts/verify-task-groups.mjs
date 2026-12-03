@@ -47,3 +47,21 @@ test('criadas agora ficam no topo; fila manual e concluídas têm grupos própri
   assert.deepEqual(groupTasks(done, { today, mode: 'done' }).map(group => [group.label, group.items.map(item => item.task.id)]),
     [['Hoje', [1]], ['Ontem', [2]], ['Últimos 7 dias', [3]], ['Anteriores', [4, 5]]]);
 });
+
+test('grade: cada cartão vai para a coluna mais baixa', async () => {
+  const { balanceColumns, estimateTaskHeight } = await import('../src/utils/taskGroups.js');
+  const simple = { id: 1, title: 'Ligar', steps: [] };
+  const withSteps = { id: 2, title: 'Postar', steps: [{}, {}], status: 'WAITING' };
+  const withProperty = { id: 3, title: 'Publicar', steps: [], property: { id: 9 } };
+  assert.equal(estimateTaskHeight(simple), 48);
+  assert.equal(estimateTaskHeight(withSteps), 48 + 24 + 48 + 68);
+  assert.equal(estimateTaskHeight({ ...simple, assigneeId: 5 }, { userId: 5 }), 48, 'A própria tarefa não mostra responsável');
+  assert.equal(estimateTaskHeight({ ...simple, assigneeId: 6 }, { userId: 5 }), 72);
+  assert.equal(estimateTaskHeight({ ...simple, title: 'x'.repeat(120) }), 96);
+  // Paridade daria [alto, alto] x [baixo, baixo]; equilibrando, os altos ficam um em cada coluna.
+  const heights = { a: 300, b: 50, c: 300, d: 50, e: 50 };
+  const columns = balanceColumns(Object.keys(heights), key => heights[key]);
+  assert.deepEqual(columns, [['a', 'd', 'e'], ['b', 'c']]);
+  assert.deepEqual(balanceColumns([], () => 10), [[], []]);
+  assert.deepEqual(balanceColumns([withProperty, simple, simple], task => estimateTaskHeight(task)).map(column => column.length), [1, 2]);
+});

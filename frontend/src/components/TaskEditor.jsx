@@ -2,7 +2,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import TaskClientPicker from './TaskClientPicker';
 import TaskPropertyPicker from './TaskPropertyPicker';
-import { X, Plus, Circle, CheckCircle2, Star, Sun, CalendarDays, UserRound, Users, ListTodo, StickyNote, Clock, ChevronDown, Check, LockKeyhole } from 'lucide-react';
+import { X, Plus, Circle, CheckCircle2, Star, Sun, CalendarDays, UserRound, Users, ListTodo, StickyNote, Hourglass, ChevronDown, Check, LockKeyhole } from 'lucide-react';
 import { taskApi } from '../services/api';
 import { taskToday, addTaskDays, taskDateLabel, taskDueBadge } from '../utils/taskDates';
 import FancySelect from './FancySelect';
@@ -205,7 +205,7 @@ export default function TaskEditor({ task, options, initialClient, initialList, 
           {!social && <Action icon={ListTodo} label={list ? `Lista: ${list.name}` : 'Adicionar a uma lista'} expanded={expanded === 'list'} onClick={() => toggle('list')}>
             <FancySelect inlineMenu ariaLabel="Lista" value={String(form.listId)} onChange={value => { set('listId', value); setExpanded(''); }} placeholder="Sem lista" options={[{ value: '', label: 'Sem lista' }, ...options.lists.filter(item => item.shared || item.ownerId === Number(form.assigneeId)).map(item => ({ value: String(item.id), label: `${item.name}${item.shared ? ' · Equipe' : ' · Pessoal'}` }))]} />
           </Action>}
-          {!completed && !social && <Action icon={Clock} label="Aguardando retorno" active={form.status === 'WAITING'} onClick={() => set('status', form.status === 'WAITING' ? 'TODO' : 'WAITING')} />}
+          {!completed && !social && <Action icon={Hourglass} label="Aguardando retorno" active={form.status === 'WAITING'} onClick={() => set('status', form.status === 'WAITING' ? 'TODO' : 'WAITING')} />}
           </section>
           {!social && <section className="rounded-2xl border border-slate-200 bg-white px-4 py-3 transition focus-within:border-primary/40 focus-within:ring-2 focus-within:ring-primary/10">
             <label htmlFor={notesId} className="flex items-center gap-2 text-xs font-semibold text-slate-500"><StickyNote size={15} aria-hidden="true" />Anotação</label>

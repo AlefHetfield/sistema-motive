@@ -42,3 +42,26 @@ export function groupTasks(tasks, { mode = 'due', today = taskToday(), recentIds
   });
   return groups.filter(group => group.items.length);
 }
+
+// Altura aproximada do cartão na grade (px). Só serve para equilibrar as colunas,
+// então basta ser proporcional: título, linha de prazo/responsável, anotação, subtarefas e imóvel.
+export function estimateTaskHeight(task, { userId } = {}) {
+  const titleLines = Math.max(1, Math.ceil(String(task.title || '').length / 55));
+  const assigneeId = task.assigneeId ?? task.assignee?.id;
+  const hasMeta = Boolean(task.dueDate || task.status === 'WAITING' || task.isPrivate || task.client || (assigneeId != null && assigneeId !== userId));
+  const hasNote = Boolean(task.notes?.trim());
+  const steps = task.steps?.length || 0;
+  return 48 + (titleLines - 1) * 24 + (hasMeta ? 24 : 0) + (hasNote ? 20 : 0) + (steps ? 48 + steps * 34 : 0) + (task.property ? 150 : 0);
+}
+
+// Distribui os cartões em colunas: cada um vai para a coluna mais baixa até agora (empate: a da esquerda).
+// Lendo da esquerda para a direita e de cima para baixo, a ordem continua próxima da original.
+export function balanceColumns(items, estimate, count = 2, gap = 12) {
+  const columns = Array.from({ length: count }, () => ({ height: 0, items: [] }));
+  items.forEach(item => {
+    const shortest = columns.reduce((best, column) => column.height < best.height ? column : best, columns[0]);
+    shortest.items.push(item);
+    shortest.height += estimate(item) + gap;
+  });
+  return columns.map(column => column.items);
+}
