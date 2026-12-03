@@ -1,20 +1,20 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import TaskClientPicker from './TaskClientPicker';
 import TaskPropertyPicker from './TaskPropertyPicker';
 import { X, Plus, Circle, CheckCircle2, Star, Sun, CalendarDays, UserRound, Users, ListTodo, StickyNote, Clock, ChevronDown, Check, LockKeyhole } from 'lucide-react';
 import { taskApi } from '../services/api';
-import { taskToday, addTaskDays, taskDateLabel } from '../utils/taskDates';
+import { taskToday, addTaskDays, taskDateLabel, taskDueBadge } from '../utils/taskDates';
 import FancySelect from './FancySelect';
 
 const field = 'w-full rounded-xl border border-gray-200 bg-white p-2.5 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/10';
 const dateValue = value => value?.slice(0, 10) || '';
 
-function Action({ icon, label, active, expanded, onClick, children }) {
+function Action({ icon, label, active, danger, expanded, onClick, children }) {
   const Icon = icon;
   return <section className={`relative first:rounded-t-2xl last:rounded-b-2xl ${expanded ? 'z-20 bg-slate-50/50' : 'z-0'}`}>
     <button type="button" onClick={onClick} aria-expanded={children ? expanded : undefined} aria-pressed={!children ? Boolean(active) : undefined}
-      className={`flex min-h-12 w-full items-center gap-3 rounded-[inherit] px-4 py-3 text-left text-sm outline-none transition hover:bg-slate-50 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/30 ${active ? 'font-medium text-primary' : 'text-slate-600'}`}>
+      className={`flex min-h-12 w-full items-center gap-3 rounded-[inherit] px-4 py-3 text-left text-sm outline-none transition hover:bg-slate-50 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/30 ${danger ? 'font-medium text-rose-700' : active ? 'font-medium text-primary' : 'text-slate-600'}`}>
       <Icon size={18} className="shrink-0" /><span className="min-w-0 flex-1 break-words">{label}</span>
       {children ? <ChevronDown size={15} className={expanded ? 'rotate-180' : ''} /> : active ? <Check size={16} /> : null}
     </button>
@@ -37,13 +37,24 @@ export default function TaskEditor({ task, options, initialClient, initialList, 
       const padding = (Number.parseFloat(style.paddingTop) || 0) + (Number.parseFloat(style.paddingBottom) || 0);
       const maximum = lineHeight * 3 + padding;
       title.style.height = 'auto';
-      title.style.height = `${Math.min(Math.max(title.scrollHeight, lineHeight * 2 + padding), maximum)}px`;
+      title.style.height = `${Math.min(Math.max(title.scrollHeight, lineHeight + padding), maximum)}px`;
       title.style.overflowY = title.scrollHeight > maximum ? 'auto' : 'hidden';
     };
     resizeTitle();
     window.addEventListener('resize', resizeTitle);
     return () => window.removeEventListener('resize', resizeTitle);
   }, [form.title]);
+  // A anotação fica sempre à vista e cresce com o texto (de 3 até 14 linhas; depois rola).
+  const notesId = useId();
+  const notesRef = useRef(null);
+  useLayoutEffect(() => {
+    const notes = notesRef.current;
+    if (!notes) return;
+    const lineHeight = Number.parseFloat(window.getComputedStyle(notes).lineHeight) || 24;
+    notes.style.height = 'auto';
+    notes.style.height = `${Math.min(Math.max(notes.scrollHeight, lineHeight * 3), lineHeight * 14)}px`;
+    notes.style.overflowY = notes.scrollHeight > lineHeight * 14 ? 'auto' : 'hidden';
+  }, [form.notes]);
   const [expanded, setExpanded] = useState(requireDelegation ? 'assignee' : initialProperty || task?.property ? 'property' : '');
   const [customDate, setCustomDate] = useState(false);
   const [today, setToday] = useState(taskToday);
@@ -106,6 +117,12 @@ export default function TaskEditor({ task, options, initialClient, initialList, 
   const ownTask = Number(form.assigneeId) === options.userId;
   const canChangePrivacy = !task || task.createdById === options.userId;
   const selectDate = value => { set('dueDate', value); setExpanded(''); setCustomDate(false); };
+  // Prazo vencido aparece em vermelho, com há quanto tempo ("venceu ontem", "atrasada há 3 dias").
+  const dueBadge = form.dueDate && !completed ? taskDueBadge(form.dueDate, today) : null;
+  const overdue = dueBadge?.tone === 'overdue';
+  const dueLabel = form.dueDate
+    ? `${social ? 'Publicação prevista' : 'Prazo'}: ${taskDateLabel(form.dueDate, today)}${overdue ? ` · ${dueBadge.label.charAt(0).toLowerCase()}${dueBadge.label.slice(1)}` : ''}`
+    : social ? 'Data prevista da publicação' : 'Adicionar prazo';
   const addStep = () => {
     if (stepTitle.trim() && form.steps.length < 100) { set('steps', [...form.steps, { title: stepTitle.trim(), done: false }]); setStepTitle(''); }
   };
@@ -141,14 +158,14 @@ export default function TaskEditor({ task, options, initialClient, initialList, 
           </section>}
           <section className="rounded-2xl border border-slate-200 bg-white p-4">
             <div className="flex items-start gap-3">
-              <button type="button" onClick={() => set('status', completed ? 'TODO' : 'DONE')} aria-label={completed ? 'Marcar como pendente' : 'Concluir tarefa'} aria-pressed={completed} className={`mt-2 ${completed ? 'text-emerald-600' : 'text-gray-400 hover:text-primary'}`}>{completed ? <CheckCircle2 size={22} /> : <Circle size={22} />}</button>
-              <textarea ref={titleRef} autoFocus aria-label="Título da tarefa" required maxLength={250} rows={2} placeholder="O que precisa ser feito?" className={`min-w-0 flex-1 resize-none rounded-lg bg-transparent py-2 text-lg font-semibold leading-7 outline-none focus:ring-2 focus:ring-primary/20 ${completed ? 'text-slate-500 line-through' : 'text-slate-800'}`} value={form.title} onChange={e => set('title', e.target.value)} onKeyDown={event => {
+              <button type="button" onClick={() => set('status', completed ? 'TODO' : 'DONE')} aria-label={completed ? 'Marcar como pendente' : 'Concluir tarefa'} aria-pressed={completed} className={`mt-[11px] max-lg:mt-0 ${completed ? 'text-emerald-600' : 'text-gray-400 hover:text-primary'}`}>{completed ? <CheckCircle2 size={22} /> : <Circle size={22} />}</button>
+              <textarea ref={titleRef} autoFocus aria-label="Título da tarefa" required maxLength={250} rows={1} placeholder="O que precisa ser feito?" className={`min-w-0 flex-1 resize-none rounded-lg bg-transparent py-2 text-lg font-semibold leading-7 outline-none focus:ring-2 focus:ring-primary/20 ${completed ? 'text-slate-500 line-through' : 'text-slate-800'}`} value={form.title} onChange={e => set('title', e.target.value)} onKeyDown={event => {
                 if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
                   event.preventDefault();
                   event.currentTarget.form?.requestSubmit();
                 }
               }} />
-              <button type="button" aria-label="Marcar como importante" aria-pressed={form.important} onClick={() => set('important', !form.important)} className={`mt-2 ${form.important ? 'text-amber-500' : 'text-gray-400'}`}><Star size={20} fill={form.important ? 'currentColor' : 'none'} /></button>
+              <button type="button" aria-label="Marcar como importante" aria-pressed={form.important} onClick={() => set('important', !form.important)} className={`mt-3 max-lg:mt-0 ${form.important ? 'text-amber-500' : 'text-gray-400'}`}><Star size={20} fill={form.important ? 'currentColor' : 'none'} /></button>
             </div>
             {!social && <section aria-label="Subtarefas" className="mt-4 rounded-xl bg-slate-50 p-3">
               <p className="text-xs font-semibold text-slate-600">Subtarefas <span aria-hidden="true">·</span> {completedSteps} de {form.steps.length}</p>
@@ -167,7 +184,7 @@ export default function TaskEditor({ task, options, initialClient, initialList, 
           </section>
           <section aria-label="Detalhes da tarefa" className="divide-y divide-slate-100 rounded-2xl border border-slate-200 bg-white">
           <Action icon={Sun} active={inMyDay} label={ownTask ? inMyDay ? 'Adicionada ao Meu dia' : 'Adicionar ao Meu dia' : inMyDay ? `No dia de ${assignee?.nome || 'responsável'}` : `Adicionar ao dia de ${assignee?.nome || 'responsável'}`} onClick={() => set('myDay', inMyDay ? '' : today)} />
-          <Action icon={CalendarDays} active={Boolean(form.dueDate)} label={form.dueDate ? `${social ? 'Publicação prevista' : 'Prazo'}: ${taskDateLabel(form.dueDate, today)}` : social ? 'Data prevista da publicação' : 'Adicionar prazo'} expanded={expanded === 'date'} onClick={() => toggle('date')}>
+          <Action icon={CalendarDays} active={Boolean(form.dueDate)} danger={overdue} label={dueLabel} expanded={expanded === 'date'} onClick={() => toggle('date')}>
             <div className="space-y-1">{[['Hoje', today], ['Amanhã', addTaskDays(today, 1)], ['Próxima semana', addTaskDays(today, 7)]].map(([label, value]) => <button key={label} type="button" onClick={() => selectDate(value)} className="flex w-full items-center justify-between rounded-lg px-3 py-2.5 text-sm text-gray-700 hover:bg-primary/5"><span>{label}</span><span className="text-xs text-gray-400">{new Date(`${value}T12:00:00Z`).toLocaleDateString('pt-BR', { timeZone: 'UTC' })}</span></button>)}
               <button type="button" onClick={() => setCustomDate(!customDate)} aria-expanded={customDate} className="w-full rounded-lg px-3 py-2.5 text-left text-sm text-primary hover:bg-primary/5">Escolher uma data</button>
               {customDate && <label className="block px-3 text-xs text-gray-500">{social ? 'Data prevista da publicação' : 'Data do prazo'}<input type="date" className={`${field} mt-1`} value={form.dueDate} onChange={e => set('dueDate', e.target.value)} /></label>}
@@ -189,10 +206,11 @@ export default function TaskEditor({ task, options, initialClient, initialList, 
             <FancySelect inlineMenu ariaLabel="Lista" value={String(form.listId)} onChange={value => { set('listId', value); setExpanded(''); }} placeholder="Sem lista" options={[{ value: '', label: 'Sem lista' }, ...options.lists.filter(item => item.shared || item.ownerId === Number(form.assigneeId)).map(item => ({ value: String(item.id), label: `${item.name}${item.shared ? ' · Equipe' : ' · Pessoal'}` }))]} />
           </Action>}
           {!completed && !social && <Action icon={Clock} label="Aguardando retorno" active={form.status === 'WAITING'} onClick={() => set('status', form.status === 'WAITING' ? 'TODO' : 'WAITING')} />}
-          {!social && <Action icon={StickyNote} active={Boolean(form.notes)} label={form.notes ? 'Anotação adicionada' : 'Adicionar anotação'} expanded={expanded === 'notes'} onClick={() => toggle('notes')}>
-            <textarea aria-label="Anotação" className={field} rows={4} maxLength={10000} value={form.notes} onChange={e => set('notes', e.target.value)} placeholder="Escreva algo sobre esta tarefa…" />
-          </Action>}
           </section>
+          {!social && <section className="rounded-2xl border border-slate-200 bg-white px-4 py-3 transition focus-within:border-primary/40 focus-within:ring-2 focus-within:ring-primary/10">
+            <label htmlFor={notesId} className="flex items-center gap-2 text-xs font-semibold text-slate-500"><StickyNote size={15} aria-hidden="true" />Anotação</label>
+            <textarea id={notesId} ref={notesRef} rows={3} maxLength={10000} value={form.notes} onChange={e => set('notes', e.target.value)} placeholder="Escreva algo sobre esta tarefa…" className="mt-1.5 block w-full resize-none bg-transparent text-sm leading-6 text-slate-700 outline-none placeholder:text-slate-400" />
+          </section>}
         </fieldset>
         <footer className="flex shrink-0 items-center justify-between gap-3 border-t border-gray-200 bg-white px-5 py-4"><span className="text-xs text-gray-400">{task ? `Criada em ${new Date(task.createdAt).toLocaleDateString('pt-BR')}` : 'Só o título é obrigatório.'}</span><button type="submit" disabled={saving} className="rounded-xl bg-primary px-5 py-2.5 text-sm font-semibold text-white disabled:opacity-50">{saving ? 'Salvando…' : 'Salvar'}</button></footer>
       </form>

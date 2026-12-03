@@ -24,8 +24,9 @@ body { overflow-x: hidden; }
     input,
     select,
     textarea { touch-action: manipulation; }
-    .task-page button { min-height: 44px; }
-    .task-page article button { min-width: 44px; }
+    /* A linha de prazo/responsável do cartão é um atalho extra para abrir a tarefa (o título já abre): não precisa de 44px. */
+    .task-page button:not([data-task-meta]) { min-height: 44px; }
+    .task-page article button:not([data-task-meta]) { min-width: 44px; }
     /* O card inteiro abre o painel; o nome é só um atalho de texto e não precisa da altura de toque. */
     #active-clients-content article button:not([data-inline-link]) { min-height: 44px; }
     #sidebar nav a { min-height: 44px; }
@@ -363,4 +364,29 @@ aside nav a {
 .kanban-scroll::-webkit-scrollbar-thumb:active {
   background: #203F56;
   box-shadow: 0 2px 8px rgba(49, 91, 120, 0.35);
+}
+
+/* Tarefas: estrela, Meu dia e "…" aparecem ao passar o mouse no computador.
+   Continuam visíveis quando ativos (estrela marcada, no Meu dia), com o menu aberto ou com foco do teclado. */
+@media (hover: hover) and (pointer: fine) {
+    .task-card .task-quiet-action { opacity: 0; transition: opacity .15s ease, background-color .15s ease, color .15s ease; }
+    .task-card:hover .task-quiet-action,
+    .task-card:focus-within .task-quiet-action,
+    .task-card .task-quiet-action[data-active="true"],
+    .task-card .task-quiet-action[aria-expanded="true"] { opacity: 1; }
+}
+
+/* Concluir: o círculo vira check com um "pulo" e o cartão sai suave. O tempo total (.14s + .26s) cabe nos 420 ms do Tasks.jsx. */
+@keyframes task-check-pop {
+    0% { transform: scale(.5); }
+    60% { transform: scale(1.15); }
+    100% { transform: scale(1); }
+}
+@keyframes task-leave {
+    to { opacity: 0; transform: translateX(8px) scale(.98); }
+}
+.task-check-pop { animation: task-check-pop .3s cubic-bezier(.34, 1.56, .64, 1) both; }
+.task-leaving { animation: task-leave .26s ease-in .14s forwards; pointer-events: none; }
+@media (prefers-reduced-motion: reduce) {
+    .task-check-pop, .task-leaving { animation: none; }
 }

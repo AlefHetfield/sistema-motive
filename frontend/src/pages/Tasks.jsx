@@ -2,36 +2,41 @@ import useMobileLayout from '../hooks/useMobileLayout';
 import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import TaskPropertyCard from '../components/TaskPropertyCard';
-import { Check, Circle, Star, Sun, ListTodo, CalendarDays, Clock, Plus, Trash2, Users, UserRound, ArrowLeft, ArrowRight, ArrowUp, ArrowDown, MoreHorizontal, StickyNote, LockKeyhole, PanelLeftClose, PanelLeftOpen, LayoutList, LayoutGrid, LoaderCircle, AlertCircle } from 'lucide-react';
+import { Check, Star, Sun, ListTodo, CalendarDays, Clock, Plus, Trash2, Users, UserRound, ArrowLeft, ArrowRight, ArrowUp, ArrowDown, MoreHorizontal, StickyNote, LockKeyhole, PanelLeftClose, PanelLeftOpen, LayoutList, LayoutGrid, LoaderCircle, AlertCircle, Contact } from 'lucide-react';
 import { toast } from 'sonner';
 import { taskApi } from '../services/api';
 import TaskEditor from '../components/TaskEditor';
 import FancySelect from '../components/FancySelect';
 import SearchInput from '../components/SearchInput';
-import { taskToday, taskDateLabel } from '../utils/taskDates';
+import { taskToday, taskDueBadge } from '../utils/taskDates';
+import { groupTasks } from '../utils/taskGroups';
 
 const views = [['all','Tarefas',ListTodo],['day','Meu dia',Sun],['important','Importantes',Star],['overdue','Atrasadas',Clock],['planned','Planejadas',CalendarDays],['waiting','Aguardando retorno',UserRound],['social','Redes Sociais',Users],['delegated','Delegadas por mim',Users],['done','Concluídas',Check]];
 const today = taskToday;
-const statusLabels = { TODO: 'Pendente', IN_PROGRESS: 'Pendente', WAITING: 'Aguardando retorno', DONE: 'Concluída' };
 const inputClass = 'rounded-xl border border-gray-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-primary';
 const summaryKey = { all: 'all', day: 'myDay', important: 'important', overdue: 'overdue', planned: 'planned', waiting: 'waiting', social: 'social', delegated: 'delegated', done: 'done' };
 const focusRefreshInterval = 30000;
-const taskVisual = task => {
-  if (task.status === 'DONE') return { badge: 'bg-emerald-50 text-emerald-800', dot: 'bg-emerald-500', label: 'Concluída' };
-  const due = task.dueDate?.slice(0, 10);
-  if (due && due < today()) return { badge: 'bg-rose-50 text-rose-700', dot: 'bg-red-500', label: 'Atrasada' };
-  if (due === today()) return { badge: 'bg-amber-50 text-amber-800', dot: 'bg-amber-500', label: 'Vence hoje' };
-  if (task.status === 'WAITING') return { badge: 'bg-[#F4EDDE] text-[#765B2D]', dot: 'bg-orange-400', label: 'Aguardando retorno' };
-  if (task.isPrivate) return { badge: 'bg-slate-100 text-slate-600', dot: 'bg-violet-500', label: 'Pendente' };
-  if (due) return { badge: 'bg-sky-50 text-sky-800', dot: 'bg-sky-500', label: 'Planejada' };
-  return { badge: 'bg-slate-100 text-slate-600', dot: 'bg-slate-400', label: statusLabels[task.status] };
+// Tempo da animação de saída do cartão (concluir, excluir, tirar da visualização). Igual ao .task-leaving do CSS.
+const leaveAnimationMs = 420;
+const chipClass = 'inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium';
+const dueChipClass = {
+  overdue: `${chipClass} bg-rose-50 text-rose-700`,
+  today: `${chipClass} bg-amber-50 text-amber-800`,
+  soon: `${chipClass} bg-sky-50 text-sky-800`,
+  later: `${chipClass} bg-slate-100 text-slate-600`,
+  muted: 'inline-flex items-center gap-1 text-[11px] text-slate-400',
 };
+// Ações do cartão: no computador aparecem ao passar o mouse (ver .task-quiet-action no CSS).
+const quietActionClass = 'task-quiet-action flex h-8 w-8 items-center justify-center rounded-lg transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30';
+const groupTitleClass = { overdue: 'text-rose-700', today: 'text-primary' };
+// Celular: visualizações e listas em chips com rolagem lateral, no lugar do menu lateral.
+const mobileChipClass = 'inline-flex h-10 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 text-[13px] font-semibold transition';
 
 export default function Tasks() {
   const [params, setParams] = useSearchParams();
   const mobile = useMobileLayout();
-  const [showTaskLists, setShowTaskLists] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const mobileChipsRef = useRef(null);
   const [taskLayout, setTaskLayout] = useState(() => typeof window !== 'undefined' && window.localStorage.getItem('motive-task-layout') === 'list' ? 'list' : 'grid');
   const [openActionTaskId, setOpenActionTaskId] = useState(null);
   useEffect(() => {
@@ -93,6 +98,11 @@ export default function Tasks() {
   const pauseFocusRefresh = useRef(false);
   const mounted = useRef(true);
   const [optimisticChanges, setOptimisticChanges] = useState(new Map());
+  // Cartões saindo da lista com animação: id → versão salva (já concluída/excluída).
+  const leavingRef = useRef(new Map());
+  const [leaving, setLeaving] = useState(new Map());
+  // Tarefas criadas pelo campo rápido ficam no topo ("Adicionadas agora") até trocar a visualização.
+  const [recentlyAdded, setRecentlyAdded] = useState({ key: '', ids: [] });
   const [stepSaveFeedback, setStepSaveFeedback] = useState(new Map());
   const stepFeedbackTimers = useRef(new Map());
   useEffect(() => {
@@ -198,10 +208,20 @@ export default function Tasks() {
     return () => controller.abort();
   }, [clientId, options?.canReadClients]);
   const filter = (nextView, nextList = '') => {
-    setShowTaskLists(false);
     if (nextView === view && nextList === listId && page === 1) return;
     setView(nextView); setListId(nextList); setPage(1); setLoading(true);
   };
+  // No celular, o chip escolhido fica visível (centralizado) na faixa de chips, sem mexer na rolagem da página.
+  const listsLoaded = Boolean(options);
+  useEffect(() => {
+    const container = mobileChipsRef.current;
+    const chip = container?.querySelector('[data-active]');
+    if (!mobile || !container || !chip) return;
+    const chipBox = chip.getBoundingClientRect();
+    const left = container.scrollLeft + chipBox.left - container.getBoundingClientRect().left - (container.clientWidth - chipBox.width) / 2;
+    const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    container.scrollTo?.({ left: Math.max(0, left), behavior: reduceMotion ? 'auto' : 'smooth' });
+  }, [mobile, view, listId, listsLoaded]);
   const taskIsVisible = task => {
     if (!task || task.deletedAt) return false;
     const { view: currentView, socialDone: showSocialDone, delegatedStatus: currentDelegatedStatus, assigneeId: currentAssigneeId, clientId: currentClientId, listId: currentListId, search: currentSearch, userId } = taskViewRef.current;
@@ -265,8 +285,22 @@ export default function Tasks() {
     }, feedback === 'saved' ? 2500 : 5000);
     stepFeedbackTimers.current.set(taskId, timer);
   };
+  const syncLeaving = () => setLeaving(new Map(leavingRef.current));
+  // O cartão some com uma animação curta; só depois sai dos dados (e do total).
+  const leaveTask = (saved, startedQueryKey) => {
+    leavingRef.current.set(saved.id, saved);
+    syncLeaving();
+    const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    window.setTimeout(() => {
+      if (!mounted.current || leavingRef.current.get(saved.id) !== saved) return;
+      leavingRef.current.delete(saved.id);
+      syncLeaving();
+      if (startedQueryKey === queryKeyRef.current) reconcileTask(saved);
+    }, reduceMotion ? 0 : leaveAnimationMs);
+  };
   const changeTask = async (task, patch, undo = false) => {
     if (busy || pendingChanges.current.has(task.id)) return;
+    if (leavingRef.current.delete(task.id)) syncLeaving();
     const updatesSteps = Array.isArray(patch.steps);
     if (updatesSteps) showStepFeedback(task.id, null);
     const startedQueryKey = queryKeyRef.current;
@@ -279,8 +313,9 @@ export default function Tasks() {
       if (!mounted.current) return;
       if (updatesSteps) showStepFeedback(task.id, 'saved');
       setSummaryRevision(value => value + 1);
-      if (startedQueryKey === queryKeyRef.current) reconcileTask(saved);
-      else reload();
+      if (startedQueryKey !== queryKeyRef.current) reload();
+      else if (taskIsVisible(saved)) reconcileTask(saved);
+      else leaveTask(saved, startedQueryKey);
       if (undo) toast.success(patch.remove ? 'Tarefa removida.' : 'Tarefa concluída.', { action:{label:'Desfazer',onClick:async () => {
         if (!mounted.current) return;
         await changeTask(saved, patch.remove ? {restore:true} : {status:task.status});
@@ -312,9 +347,11 @@ export default function Tasks() {
         ...(view === 'day' ? {myDay:today(),assigneeId:options.userId} : {}), ...(view === 'important' ? {important:true} : {}), ...(view === 'waiting' ? {status:'WAITING'} : {}) };
       const created = await taskApi('',{method:'POST',body});
       setSummaryRevision(value => value + 1);
-      if (startedQueryKey === queryKeyRef.current) reconcileTask(created);
-      else reload();
-      setNewTitle(''); toast.success('Tarefa criada.');
+      if (startedQueryKey === queryKeyRef.current) {
+        reconcileTask(created);
+        setRecentlyAdded(current => ({ key: startedQueryKey, ids: [created.id, ...(current.key === startedQueryKey ? current.ids : [])] }));
+      } else reload();
+      setNewTitle(''); toast.success(view === 'social' ? 'Publicação criada.' : 'Tarefa criada.');
     } catch(err) {toast.error(err.message);} finally {setCreatingTask(false);}
   };
   const createList = async event => {
@@ -324,10 +361,22 @@ export default function Tasks() {
   };
   const activeList = options?.lists.find(list=>String(list.id)===listId);
   const compactSidebar = sidebarCollapsed && !mobile;
-  const indexedTasks = (data?.tasks || []).map((task, index) => ({ task, index }));
-  const taskColumns = taskLayout === 'grid'
-    ? [indexedTasks.filter(item => item.index % 2 === 0), indexedTasks.filter(item => item.index % 2 === 1)]
-    : [indexedTasks];
+  const viewTitle = activeList?.name || views.find(item => item[0] === view)?.[1];
+  // Grupos por prazo (ou por conclusão em "Concluídas"); a fila manual de publicações fica sem grupos.
+  const groupMode = view === 'done' ? 'done'
+    : (view === 'social' && (socialOrder === 'manual' || socialDone)) || (view === 'delegated' && delegatedStatus !== 'pending') ? 'none' : 'due';
+  const taskGroups = groupTasks(data?.tasks || [], { mode: groupMode, today: currentDay, recentIds: recentlyAdded.key === queryKey ? recentlyAdded.ids : [], noDateLabel: view === 'social' ? 'Sem data prevista' : 'Sem prazo' });
+  const showGroupTitles = taskGroups.length > 1;
+  // Na grade, cada grupo vira duas colunas; no celular a ordem original volta pelo "order".
+  const groupColumns = items => {
+    const positioned = items.map((item, position) => ({ ...item, position }));
+    return taskLayout === 'grid' ? [positioned.filter(item => item.position % 2 === 0), positioned.filter(item => item.position % 2 === 1)] : [positioned];
+  };
+  // O campo rápido só aparece onde a tarefa nova continua visível depois de criada.
+  const canQuickAdd = !['done', 'overdue', 'planned', 'delegated'].includes(view) && !(view === 'social' && socialDone);
+  const quickAddPlaceholder = view === 'social' ? 'Adicionar publicação' : activeList ? `Adicionar tarefa em ${activeList.name}` : view === 'day' ? 'Adicionar tarefa ao Meu dia' : view === 'important' ? 'Adicionar tarefa importante' : view === 'waiting' ? 'Adicionar tarefa aguardando retorno' : 'Adicionar tarefa';
+  const countNoun = view === 'social' ? ['publicação', 'publicações'] : ['tarefa', 'tarefas'];
+  const newTaskLabel = view === 'social' ? 'Nova publicação' : 'Nova tarefa';
   const changeTaskLayout = layout => {
     setTaskLayout(layout);
     window.localStorage.setItem('motive-task-layout', layout);
@@ -340,17 +389,119 @@ export default function Tasks() {
     catch (err) { toast.error(err.message); }
     finally { setBusy(false); reload(); }
   };
+  const renderTask = ({ task: originalTask, position }) => {
+    const patch = optimisticChanges.get(originalTask.id);
+    const leavingTask = leaving.get(originalTask.id);
+    const task = { ...originalTask, ...leavingTask, ...patch };
+    const taskBusy = busy || Boolean(patch) || Boolean(leavingTask);
+    const done = task.status === 'DONE';
+    const justCompleted = done && (patch?.status === 'DONE' || Boolean(leavingTask));
+    const inMyDay = task.myDay?.slice(0, 10) === today();
+    const savingSteps = Array.isArray(patch?.steps);
+    const stepFeedback = savingSteps ? 'saving' : stepSaveFeedback.get(task.id);
+    const completedSteps = task.steps.filter(step => step.done).length;
+    const due = taskDueBadge(task.dueDate, currentDay, { done });
+    const showAssignee = Boolean(task.assignee) && (task.assigneeId ?? task.assignee.id) !== options?.userId;
+    const note = task.notes?.trim().split('\n').find(line => line.trim())?.trim();
+    const hasMeta = due || task.status === 'WAITING' || task.isPrivate || showAssignee || task.client || note;
+    return <article key={task.id} style={taskLayout === 'grid' ? { order: position } : undefined} aria-busy={Boolean(patch)} className={`task-card group relative grid grid-cols-[1.5rem_minmax(0,1fr)] items-start gap-x-2.5 rounded-xl border border-slate-200 bg-white px-3 py-2.5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition hover:border-slate-300 hover:shadow-md sm:px-3.5 ${leavingTask ? 'task-leaving' : ''}`}>
+      <span role="status" aria-live="polite" className="sr-only">{patch && !savingSteps ? `${task.title}: ${patch.remove ? 'removendo…' : 'salvando…'}` : ''}</span>
+      <button type="button" disabled={taskBusy} aria-label={done ? `Reabrir ${task.title}` : `Concluir ${task.title}`} onClick={() => changeTask(task, { status: done ? 'TODO' : 'DONE' }, !done)} className="group/check mt-[3px] flex h-[22px] w-[22px] items-center justify-start rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30">
+        {done
+          ? <span className={`flex h-[22px] w-[22px] items-center justify-center rounded-full bg-emerald-500 text-white ${justCompleted ? 'task-check-pop' : ''}`}><Check size={14} strokeWidth={3} aria-hidden="true" /></span>
+          : <span className="flex h-[22px] w-[22px] items-center justify-center rounded-full border-2 border-slate-400 text-primary transition group-hover/check:border-primary"><Check size={12} strokeWidth={3} aria-hidden="true" className="opacity-0 transition group-hover/check:opacity-70" /></span>}
+      </button>
+      <div className="min-w-0">
+        <div className="flex items-start gap-2">
+          <button type="button" disabled={taskBusy} onClick={() => openTask(task)} className="min-w-0 flex-1 rounded-md py-0.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30">
+            <span className={`break-words text-[15px] font-semibold leading-6 transition-colors ${done ? 'text-slate-500 line-through' : 'text-slate-800'}`}>
+              {task.title}{task.isNew && <span className="ml-2 inline-block rounded-full bg-sky-100 px-2 py-0.5 align-middle text-[10px] font-extrabold uppercase leading-4 tracking-wide text-sky-700 no-underline">Nova</span>}
+            </span>
+          </button>
+          <div data-task-actions className="relative -my-0.5 flex shrink-0 items-center gap-0.5">
+            {canReorder && <div className="hidden items-center lg:flex">
+              <button type="button" disabled={busy || optimisticChanges.size > 0 || (data.page === 1 && data.tasks[0]?.id === task.id)} aria-label={`Subir ${task.title} na fila`} onClick={() => movePublication(task, 'up')} className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600 disabled:opacity-30"><ArrowUp size={17} /></button>
+              <button type="button" disabled={busy || optimisticChanges.size > 0 || (data.page === data.pages && data.tasks.at(-1)?.id === task.id)} aria-label={`Descer ${task.title} na fila`} onClick={() => movePublication(task, 'down')} className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600 disabled:opacity-30"><ArrowDown size={17} /></button>
+            </div>}
+            <button type="button" disabled={taskBusy} aria-label={`Importância de ${task.title}`} aria-pressed={task.important} data-active={task.important || undefined} onClick={() => changeTask(task, { important: !task.important })} className={`${quietActionClass} hover:bg-amber-50 ${task.important ? 'text-amber-500' : 'text-slate-400 hover:text-amber-500'}`}><Star size={18} fill={task.important ? 'currentColor' : 'none'} /></button>
+            <button type="button" disabled={taskBusy} aria-label={`${inMyDay ? 'Remover' : 'Adicionar'} ${task.title} ${inMyDay ? 'do' : 'ao'} meu dia`} data-active={inMyDay || undefined} onClick={() => changeTask(task, { myDay: inMyDay ? null : today() })} className={`${quietActionClass} hidden hover:bg-primary/5 sm:flex ${inMyDay ? 'text-primary' : 'text-slate-400 hover:text-primary'}`}><Sun size={18} /></button>
+            <button id={`task-actions-trigger-${task.id}`} type="button" disabled={taskBusy} aria-label={`Ações de ${task.title}`} aria-expanded={openActionTaskId === task.id} aria-controls={`task-actions-${task.id}`} onClick={() => setOpenActionTaskId(current => current === task.id ? null : task.id)} className={`${quietActionClass} text-slate-400 hover:bg-slate-100 hover:text-slate-600`}><MoreHorizontal size={19} /></button>
+            {openActionTaskId === task.id && <div id={`task-actions-${task.id}`} role="group" aria-label={`Ações de ${task.title}`} className="absolute right-0 top-9 z-20 w-48 rounded-xl border border-slate-200 bg-white p-1.5 shadow-lg">
+              {canReorder && <div className="lg:hidden">
+                <button type="button" disabled={busy || optimisticChanges.size > 0 || (data.page === 1 && data.tasks[0]?.id === task.id)} onClick={() => { setOpenActionTaskId(null); movePublication(task, 'up'); }} className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-sm text-slate-600 hover:bg-slate-50 disabled:opacity-40"><ArrowUp size={17} />Subir na fila</button>
+                <button type="button" disabled={busy || optimisticChanges.size > 0 || (data.page === data.pages && data.tasks.at(-1)?.id === task.id)} onClick={() => { setOpenActionTaskId(null); movePublication(task, 'down'); }} className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-sm text-slate-600 hover:bg-slate-50 disabled:opacity-40"><ArrowDown size={17} />Descer na fila</button>
+              </div>}
+              <button type="button" disabled={taskBusy} onClick={() => { setOpenActionTaskId(null); changeTask(task, { myDay: inMyDay ? null : today() }); }} className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-sm text-slate-600 hover:bg-slate-50 sm:hidden"><Sun size={17} />{inMyDay ? 'Remover do meu dia' : 'Adicionar ao meu dia'}</button>
+              <button type="button" disabled={taskBusy} aria-label={`Excluir ${task.title}`} onClick={() => { setOpenActionTaskId(null); changeTask(task, { remove: true }, true); }} className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-sm text-red-600 hover:bg-red-50"><Trash2 size={17} />Excluir tarefa</button>
+            </div>}
+          </div>
+        </div>
+        {hasMeta && <button type="button" data-task-meta disabled={taskBusy} onClick={() => openTask(task)} className="mt-1 block w-full rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30">
+          <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500">
+            {due && <span title={due.title} className={dueChipClass[due.tone]}><CalendarDays size={12} aria-hidden="true" />{due.label}</span>}
+            {task.status === 'WAITING' && <span className={`${chipClass} bg-orange-50 text-orange-800`}><Clock size={12} aria-hidden="true" />Aguardando retorno</span>}
+            {task.isPrivate && <span className={`${chipClass} bg-violet-50 text-violet-700`}><LockKeyhole size={11} aria-hidden="true" />Pessoal</span>}
+            {showAssignee && <span className="inline-flex min-w-0 max-w-full items-center gap-1.5 font-medium text-slate-600" title={`Responsável: ${task.assignee.nome}`}><span aria-hidden="true" className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-slate-200 text-[10px] font-semibold text-slate-700">{task.assignee.nome.charAt(0)}</span><span className="truncate"><span className="sr-only">Responsável: </span>{task.assignee.nome}</span></span>}
+            {task.client && <span className="inline-flex min-w-0 max-w-full items-center gap-1" title={`Cliente: ${task.client.nome}`}><Contact size={12} aria-hidden="true" className="shrink-0 text-slate-400" /><span className="truncate"><span className="sr-only">Cliente: </span>{task.client.nome}</span></span>}
+          </span>
+          {note && <span className="mt-1 flex min-w-0 items-center gap-1.5 text-xs text-slate-500"><StickyNote size={12} aria-hidden="true" className="shrink-0 text-slate-400" /><span className="truncate"><span className="sr-only">Anotação: </span>{note}</span></span>}
+        </button>}
+        {task.steps.length > 0 && <section aria-label={`Subtarefas de ${task.title}`} className="mt-2 rounded-lg bg-slate-50 px-2.5 py-2">
+          <div className="flex min-h-4 items-center gap-2.5">
+            <p className="shrink-0 text-[11px] font-semibold text-slate-500">Subtarefas <span aria-hidden="true" className="px-0.5 text-slate-400">·</span> {completedSteps} de {task.steps.length}</p>
+            <div role="progressbar" aria-label={`Progresso das subtarefas de ${task.title}`} aria-valuemin={0} aria-valuemax={task.steps.length} aria-valuenow={completedSteps} className="h-1 min-w-8 flex-1 overflow-hidden rounded-full bg-slate-200">
+              <div className={`h-full rounded-full transition-[width] ${completedSteps === task.steps.length ? 'bg-emerald-500' : 'bg-primary/70'}`} style={{ width: `${completedSteps / task.steps.length * 100}%` }} />
+            </div>
+            <span role="status" aria-live="polite" aria-atomic="true" className={`inline-flex shrink-0 items-center gap-1 text-[10px] font-medium ${stepFeedback === 'error' ? 'text-red-600' : stepFeedback === 'saved' ? 'text-emerald-700' : 'text-slate-500'}`}>
+              {stepFeedback && <span className="sr-only">{task.title}: </span>}
+              {stepFeedback === 'saving' && <><LoaderCircle aria-hidden="true" size={12} className="motion-safe:animate-spin" />Salvando…</>}
+              {stepFeedback === 'saved' && <><Check aria-hidden="true" size={12} />Salvo</>}
+              {stepFeedback === 'error' && <><AlertCircle aria-hidden="true" size={12} />Não salvo</>}
+            </span>
+          </div>
+          <ul className="mt-1.5 space-y-0.5">
+            {task.steps.map((step, index) => <li key={index}>
+              <label className={`flex min-h-8 items-start gap-2 rounded-md px-1 py-1 text-[13px] leading-5 transition ${taskBusy ? 'cursor-wait opacity-60' : 'cursor-pointer hover:bg-white'}`}>
+                <input type="checkbox" aria-label={`${step.done ? 'Reabrir' : 'Concluir'} subtarefa ${step.title}`} checked={step.done} disabled={taskBusy} onChange={event => changeTask(task, { steps: task.steps.map((item, itemIndex) => itemIndex === index ? { ...item, done: event.target.checked } : item) })} className="mt-0.5 h-4 w-4 shrink-0 rounded border-slate-300 accent-primary focus:ring-2 focus:ring-primary/20 disabled:cursor-wait" />
+                <span className={`min-w-0 break-words ${step.done ? 'text-slate-500 line-through' : 'text-slate-700'}`}>{step.title}</span>
+              </label>
+            </li>)}
+          </ul>
+        </section>}
+        {task.property && <div className="mt-2.5"><TaskPropertyCard property={task.property} compact /></div>}
+      </div>
+    </article>;
+  };
+  const listFormNode = <form onSubmit={createList} className="space-y-2 p-2"><input required maxLength={80} aria-label="Nome da lista" value={newList} onChange={e=>setNewList(e.target.value)} placeholder="Nome da lista" className={`${inputClass} w-full`}/>{options?.canManageAll&&<label className="flex gap-2 text-xs"><input type="checkbox" checked={shared} onChange={e=>setShared(e.target.checked)}/> Compartilhar com a equipe</label>}<button disabled={busy} className="rounded-lg bg-primary px-3 py-2 text-xs text-white">Criar</button></form>;
+  const navViews = views.filter(item => item[0] !== 'delegated' || options?.canManageAll);
   return <div className="task-page mx-auto max-w-[1500px] p-3 sm:p-4 md:p-7">
-    <div className="mb-3 flex items-center justify-between gap-3"><div className="min-w-0">{mobile ? <h2 className="truncate text-base font-semibold text-slate-900">{activeList?.name || views.find(item => item[0] === view)?.[1]}</h2> : <p className="text-sm text-slate-500">{options?.canManageAll ? 'Tarefas da equipe' : 'Minhas tarefas'}</p>}</div><button type="button" disabled={!options} onClick={()=>setEditor({new:true})} className="flex min-h-11 shrink-0 items-center gap-2 rounded-xl bg-primary px-3 py-2.5 text-sm font-semibold text-white disabled:opacity-40 lg:px-4"><Plus size={18}/> {view === 'social' ? 'Nova publicação' : 'Nova tarefa'}</button></div>
-    {mobile && <button type="button" aria-expanded={showTaskLists} aria-controls="task-lists" onClick={() => setShowTaskLists(value => !value)} className="mb-3 flex min-h-10 w-full items-center justify-between rounded-xl border bg-white px-3 py-2 text-left text-sm font-semibold text-primary"><span>Lista e visualização</span><span>{showTaskLists ? 'Fechar' : 'Trocar'}</span></button>}
+    {mobile && <div className="mb-3 flex items-center justify-between gap-3"><div className="min-w-0"><h2 className="truncate text-base font-semibold text-slate-900">{viewTitle}</h2>{!loading && data && <p className="text-xs text-slate-500">{data.total} {data.total === 1 ? countNoun[0] : countNoun[1]}</p>}</div><button type="button" disabled={!options} onClick={()=>setEditor({new:true})} className="flex min-h-11 shrink-0 items-center gap-2 rounded-xl bg-primary px-3 py-2.5 text-sm font-semibold text-white disabled:opacity-40"><Plus size={18}/> {newTaskLabel}</button></div>}
+    {mobile && <div ref={mobileChipsRef} role="group" aria-label="Visualizações e listas de tarefas" className="no-scrollbar -mx-3 mb-3 flex gap-2 overflow-x-auto px-3 pb-0.5 [-webkit-mask-image:linear-gradient(to_right,#000_calc(100%-1.5rem),transparent)] [mask-image:linear-gradient(to_right,#000_calc(100%-1.5rem),transparent)] sm:-mx-4 sm:px-4">
+      {navViews.map(item => {
+        const [key, label, Icon] = item;
+        const active = view === key && !listId;
+        const count = summary?.[summaryKey[key]];
+        return <button key={key} type="button" aria-pressed={active} data-active={active || undefined} onClick={() => filter(key)} className={`${mobileChipClass} ${active ? 'border-primary bg-primary text-white shadow-sm' : 'border-slate-200 bg-white text-slate-600'}`}>
+          <Icon size={15} aria-hidden="true" className="shrink-0" />{label}
+          {count > 0 && <span className={`rounded-full px-1.5 text-[11px] font-bold leading-5 ${active ? 'bg-white/20 text-white' : key === 'overdue' ? 'bg-red-100 text-red-700' : 'bg-slate-100 text-slate-500'}`}>{count}</span>}
+        </button>;
+      })}
+      {options?.lists.map(list => {
+        const active = listId === String(list.id);
+        return <button key={`list-${list.id}`} type="button" aria-pressed={active} data-active={active || undefined} onClick={() => filter('all', String(list.id))} className={`${mobileChipClass} max-w-[14rem] ${active ? 'border-primary bg-primary text-white shadow-sm' : 'border-slate-200 bg-white text-slate-600'}`}>
+          {list.shared ? <Users size={15} aria-hidden="true" className="shrink-0" /> : <ListTodo size={15} aria-hidden="true" className="shrink-0" />}<span className="truncate">{list.name}</span>
+        </button>;
+      })}
+      <button type="button" aria-expanded={listForm} onClick={() => setListForm(value => !value)} className={`${mobileChipClass} border-dashed border-slate-300 bg-transparent text-primary`}><Plus size={15} aria-hidden="true" />Nova lista</button>
+    </div>}
+    {mobile && listForm && <div className="mb-3 rounded-2xl border border-slate-200 bg-white p-1">{listFormNode}</div>}
     <div className={`grid gap-5 ${compactSidebar ? 'lg:grid-cols-[72px_minmax(0,1fr)]' : 'lg:grid-cols-[230px_minmax(0,1fr)]'}`}>
-      <aside id="task-lists" hidden={mobile && !showTaskLists} className={`self-start rounded-2xl border border-gray-200 bg-white transition-all ${compactSidebar ? 'p-2' : 'p-3'}`}>
-        <button type="button" onClick={() => setSidebarCollapsed(value => !value)} className={`mb-2 hidden w-full items-center rounded-xl p-2 text-xs font-semibold text-slate-500 hover:bg-slate-50 hover:text-primary lg:flex ${compactSidebar ? 'justify-center' : 'justify-between'}`} aria-label={compactSidebar ? 'Expandir painel de tarefas' : 'Recolher painel de tarefas'}>{!compactSidebar&&<span>Navegação</span>}{compactSidebar?<PanelLeftOpen size={18}/>:<PanelLeftClose size={18}/>}</button>
+      <aside id="task-lists" hidden={mobile} className={`self-start rounded-2xl border border-gray-200 bg-white transition-all ${compactSidebar ? 'p-2' : 'p-3'}`}>
         <nav aria-label="Listas de tarefas" className="space-y-1">{views.filter(item => item[0] !== 'delegated' || options?.canManageAll).map(item=>{const [key,label,Icon]=item; const count=summary?.[summaryKey[key]]; return <button key={key} type="button" title={compactSidebar?label:undefined} onClick={()=>filter(key)} className={`flex w-full items-center rounded-xl py-3 text-sm ${compactSidebar?'justify-center px-2':'gap-3 px-3'} ${view===key&&!listId?'bg-primary/10 font-semibold text-primary':'text-gray-600 hover:bg-gray-50'}`}><Icon size={18} className="shrink-0"/>{!compactSidebar&&<><span className="min-w-0 flex-1 text-left">{label}</span>{count>0&&<span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${key==='overdue'?'bg-red-100 text-red-700':'bg-slate-100 text-slate-500'}`}>{count}</span>}</>}</button>;})}</nav>
-        {!compactSidebar&&<div className="mt-4 border-t pt-4"><p className="mb-2 px-3 text-xs font-semibold uppercase text-gray-400">Suas listas</p>{options?.lists.map(list=><button key={list.id} type="button" onClick={()=>filter('all',String(list.id))} className={`flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm ${listId===String(list.id)?'bg-primary/10 text-primary':'text-gray-600'}`}>{list.shared?<Users size={15}/>:<ListTodo size={15}/>}<span className="truncate">{list.name}</span></button>)}<button type="button" onClick={()=>setListForm(!listForm)} className="mt-2 flex items-center gap-2 px-3 py-2 text-sm font-semibold text-primary"><Plus size={16}/> Criar lista</button>{listForm&&<form onSubmit={createList} className="space-y-2 p-2"><input required maxLength={80} aria-label="Nome da lista" value={newList} onChange={e=>setNewList(e.target.value)} placeholder="Nome da lista" className={`${inputClass} w-full`}/>{options?.canManageAll&&<label className="flex gap-2 text-xs"><input type="checkbox" checked={shared} onChange={e=>setShared(e.target.checked)}/> Compartilhar com a equipe</label>}<button disabled={busy} className="rounded-lg bg-primary px-3 py-2 text-xs text-white">Criar</button></form>}</div>}
+        {!compactSidebar&&<div className="mt-4 border-t pt-4"><p className="mb-2 px-3 text-xs font-semibold uppercase text-gray-400">Suas listas</p>{options?.lists.map(list=><button key={list.id} type="button" onClick={()=>filter('all',String(list.id))} className={`flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm ${listId===String(list.id)?'bg-primary/10 text-primary':'text-gray-600'}`}>{list.shared?<Users size={15}/>:<ListTodo size={15}/>}<span className="truncate">{list.name}</span></button>)}<button type="button" onClick={()=>setListForm(!listForm)} className="mt-2 flex items-center gap-2 px-3 py-2 text-sm font-semibold text-primary"><Plus size={16}/> Criar lista</button>{listForm&&listFormNode}</div>}
       </aside>
       <main className="min-w-0 space-y-4">
-        <div className="flex items-center justify-between gap-3"><h3 className="hidden text-xl font-bold text-slate-800 lg:block">{activeList?.name||views.find(item=>item[0]===view)?.[1]} <span className="text-sm font-normal text-gray-400">{!loading&&data?`(${data.total})`:''}</span></h3>{mobile && !loading && data && <p className="text-xs font-semibold text-gray-500">{data.total} tarefa(s)</p>}<div className="hidden items-center rounded-xl border border-slate-200 bg-white p-1 shadow-sm xl:flex" role="group" aria-label="Visualização das tarefas"><button type="button" onClick={()=>changeTaskLayout('list')} aria-pressed={taskLayout==='list'} className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition ${taskLayout==='list'?'bg-primary text-white shadow-sm':'text-slate-500 hover:bg-slate-50'}`}><LayoutList size={15}/>Lista</button><button type="button" onClick={()=>changeTaskLayout('grid')} aria-pressed={taskLayout==='grid'} className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition ${taskLayout==='grid'?'bg-primary text-white shadow-sm':'text-slate-500 hover:bg-slate-50'}`}><LayoutGrid size={15}/>Grade</button></div></div>
+        {!mobile && <div className="flex min-h-10 items-center justify-between gap-3"><div className="flex min-w-0 items-center gap-1.5"><button type="button" onClick={() => setSidebarCollapsed(value => !value)} aria-controls="task-lists" aria-expanded={!sidebarCollapsed} aria-label={sidebarCollapsed ? 'Expandir painel de tarefas' : 'Recolher painel de tarefas'} title={sidebarCollapsed ? 'Mostrar o menu de tarefas' : 'Recolher o menu de tarefas'} className="-ml-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-slate-400 transition hover:bg-slate-100 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30">{sidebarCollapsed ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}</button><h3 className="min-w-0 truncate text-xl font-bold text-slate-800">{viewTitle} <span className="text-sm font-normal text-gray-400">{!loading&&data?`(${data.total})`:''}</span></h3></div><div className="flex shrink-0 items-center gap-2"><div className="hidden items-center rounded-xl border border-slate-200 bg-white p-1 shadow-sm xl:flex" role="group" aria-label="Visualização das tarefas"><button type="button" onClick={()=>changeTaskLayout('list')} aria-pressed={taskLayout==='list'} className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition ${taskLayout==='list'?'bg-primary text-white shadow-sm':'text-slate-500 hover:bg-slate-50'}`}><LayoutList size={15}/>Lista</button><button type="button" onClick={()=>changeTaskLayout('grid')} aria-pressed={taskLayout==='grid'} className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition ${taskLayout==='grid'?'bg-primary text-white shadow-sm':'text-slate-500 hover:bg-slate-50'}`}><LayoutGrid size={15}/>Grade</button></div><button type="button" disabled={!options} onClick={()=>setEditor({new:true})} className="flex min-h-10 items-center gap-2 rounded-xl bg-primary px-4 py-2 text-sm font-semibold text-white shadow-sm disabled:opacity-40"><Plus size={18}/> {newTaskLabel}</button></div></div>}
         {view === 'social' && <div className="space-y-3 rounded-xl bg-primary/5 p-3"><p className="text-sm text-gray-600">Organize a fila de publicações e as datas previstas.</p><div className="flex flex-wrap gap-3"><FancySelect className="min-w-48" size="compact" ariaLabel="Ordenar publicações" value={socialOrder} onChange={value => { setSocialOrder(value); setPage(1); setLoading(true); }} options={[{ value: 'date', label: 'Data prevista' }, { value: 'manual', label: 'Ordem da fila' }]} /><button type="button" aria-expanded={socialDone} onClick={() => { setSocialDone(value => !value); setPage(1); setLoading(true); }} className="text-sm font-semibold text-primary">{socialDone ? 'Voltar às pendentes' : 'Mostrar concluídas'}</button></div>{socialOrder === 'manual' && options?.canManageAll && !socialDone && <p className="text-xs text-gray-500">Use as setas para ordenar a fila da equipe. Remova os filtros para habilitar a ordenação.</p>}</div>}
         {view === 'delegated' && <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-primary/5 p-3"><p className="text-sm text-gray-600">Demandas que você atribuiu a outras pessoas.</p><FancySelect className="min-w-44" size="compact" ariaLabel="Situação das tarefas delegadas" value={delegatedStatus} onChange={value => { setDelegatedStatus(value); setPage(1); setLoading(true); }} options={[{ value: 'pending', label: 'Pendentes' }, { value: 'done', label: 'Concluídas' }, { value: 'all', label: 'Todas' }]} /></div>}
         {clientId&&<div className="flex items-center justify-between rounded-xl bg-blue-50 p-3 text-sm text-blue-800"><span>Tarefas do cliente {initialClient?.nome||`#${clientId}`}</span><button type="button" onClick={()=>{setParams({});setInitialClient(null);setPage(1);}}>Remover filtro</button></div>}
@@ -359,74 +510,21 @@ export default function Tasks() {
           {options?.canManageAll && view !== 'day' && <FancySelect className={mobile ? 'w-full' : 'min-w-52 border-l border-slate-100 pl-2'} size="compact" ariaLabel="Filtrar responsável" value={String(assigneeId)} onChange={value => { setAssigneeId(value); setPage(1); setLoading(true); }} placeholder="Toda a equipe" options={[{ value: '', label: 'Toda a equipe' }, ...options.users.map(user => ({ value: String(user.id), label: `${user.id === options.userId ? 'Minhas tarefas' : user.nome}${!user.isActive ? ' (inativo)' : ''}` }))]} />}
         </div>
         {error&&<p role="alert" className="rounded-xl bg-red-50 p-4 text-sm text-red-700">{error} <button type="button" onClick={() => { if (!options) setOptionsRevision(value => value + 1); reload(); }} className="underline">Tentar novamente</button></p>}
-        {loading?<p role="status" className="p-8 text-center text-sm text-gray-500">Carregando tarefas…</p>:<div className={taskLayout==='grid'?'flex flex-col gap-2 xl:grid xl:grid-cols-2 xl:items-start xl:gap-3':''}>{taskColumns.map((column,columnIndex)=><div key={columnIndex} className={taskLayout==='grid'?'contents xl:block xl:space-y-3':'space-y-2'}>{column.map(({task:originalTask,index:taskIndex}) => { const patch = optimisticChanges.get(originalTask.id); const task = { ...originalTask, ...patch }; const taskBusy = busy || Boolean(patch); const visual = taskVisual(task); const savingSteps = Array.isArray(patch?.steps); const stepFeedback = savingSteps ? 'saving' : stepSaveFeedback.get(task.id); return <article key={task.id} style={taskLayout === 'grid' ? { order: taskIndex } : undefined} aria-busy={Boolean(patch)} className="group relative grid grid-cols-[1.5rem_minmax(0,1fr)] items-start gap-2.5 rounded-xl border border-slate-200 bg-white p-3 shadow-[0_1px_3px_rgba(15,23,42,0.04)] transition hover:border-slate-300 hover:shadow-md sm:p-3.5">
-          <button type="button" disabled={taskBusy} aria-label={task.status === 'DONE' ? `Reabrir ${task.title}` : `Concluir ${task.title}`} onClick={() => changeTask(task, { status: task.status === 'DONE' ? 'TODO' : 'DONE' }, task.status !== 'DONE')} className={`mt-1 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 ${task.status === 'DONE' ? 'text-emerald-600' : 'text-slate-500 hover:text-primary'}`}>
-            {task.status === 'DONE' ? <Check size={22} /> : <Circle size={22} />}
-          </button>
-          <div className="min-w-0">
-            <div className="flex items-start gap-2">
-              <button type="button" disabled={taskBusy} onClick={() => openTask(task)} className="min-w-0 flex-1 rounded-md py-0.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30">
-                <span className={`break-words text-[15px] font-semibold leading-6 ${task.status === 'DONE' ? 'text-slate-500 line-through' : 'text-slate-800'}`}>
-                  {task.title}{task.isNew && <span className="ml-2 inline-block rounded-full bg-sky-100 px-2 py-0.5 align-middle text-[10px] font-extrabold uppercase leading-4 tracking-wide text-sky-700 no-underline">Nova</span>}
-                </span>
-              </button>
-              <div data-task-actions className="relative flex shrink-0 items-center gap-0.5">
-                {canReorder && <div className="hidden items-center lg:flex">
-                  <button type="button" disabled={busy || optimisticChanges.size > 0 || (data.page === 1 && data.tasks[0]?.id === task.id)} aria-label={`Subir ${task.title} na fila`} onClick={() => movePublication(task, 'up')} className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600 disabled:opacity-30"><ArrowUp size={17} /></button>
-                  <button type="button" disabled={busy || optimisticChanges.size > 0 || (data.page === data.pages && data.tasks.at(-1)?.id === task.id)} aria-label={`Descer ${task.title} na fila`} onClick={() => movePublication(task, 'down')} className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600 disabled:opacity-30"><ArrowDown size={17} /></button>
-                </div>}
-                <button type="button" disabled={taskBusy} aria-label={`Importância de ${task.title}`} aria-pressed={task.important} onClick={() => changeTask(task, { important: !task.important })} className={`flex h-8 w-8 items-center justify-center rounded-lg transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 hover:bg-amber-50 ${task.important ? 'text-amber-500' : 'text-slate-400 hover:text-amber-500'}`}><Star size={18} fill={task.important ? 'currentColor' : 'none'} /></button>
-                <button type="button" disabled={taskBusy} aria-label={`${task.myDay?.slice(0, 10) === today() ? 'Remover' : 'Adicionar'} ${task.title} ${task.myDay?.slice(0, 10) === today() ? 'do' : 'ao'} meu dia`} onClick={() => changeTask(task, { myDay: task.myDay?.slice(0, 10) === today() ? null : today() })} className={`hidden h-8 w-8 items-center justify-center rounded-lg transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 hover:bg-primary/5 sm:flex ${task.myDay?.slice(0, 10) === today() ? 'text-primary' : 'text-slate-400 hover:text-primary'}`}><Sun size={18} /></button>
-                <button id={`task-actions-trigger-${task.id}`} type="button" disabled={taskBusy} aria-label={`Ações de ${task.title}`} aria-expanded={openActionTaskId === task.id} aria-controls={`task-actions-${task.id}`} onClick={() => setOpenActionTaskId(current => current === task.id ? null : task.id)} className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 transition hover:bg-slate-100 hover:text-slate-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"><MoreHorizontal size={19} /></button>
-                {openActionTaskId === task.id && <div id={`task-actions-${task.id}`} role="group" aria-label={`Ações de ${task.title}`} className="absolute right-0 top-9 z-20 w-48 rounded-xl border border-slate-200 bg-white p-1.5 shadow-lg">
-                  {canReorder && <div className="lg:hidden">
-                    <button type="button" disabled={busy || optimisticChanges.size > 0 || (data.page === 1 && data.tasks[0]?.id === task.id)} onClick={() => { setOpenActionTaskId(null); movePublication(task, 'up'); }} className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-sm text-slate-600 hover:bg-slate-50 disabled:opacity-40"><ArrowUp size={17} />Subir na fila</button>
-                    <button type="button" disabled={busy || optimisticChanges.size > 0 || (data.page === data.pages && data.tasks.at(-1)?.id === task.id)} onClick={() => { setOpenActionTaskId(null); movePublication(task, 'down'); }} className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-sm text-slate-600 hover:bg-slate-50 disabled:opacity-40"><ArrowDown size={17} />Descer na fila</button>
-                  </div>}
-                  <button type="button" disabled={taskBusy} onClick={() => { setOpenActionTaskId(null); changeTask(task, { myDay: task.myDay?.slice(0, 10) === today() ? null : today() }); }} className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-sm text-slate-600 hover:bg-slate-50 sm:hidden"><Sun size={17} />{task.myDay?.slice(0, 10) === today() ? 'Remover do meu dia' : 'Adicionar ao meu dia'}</button>
-                  <button type="button" disabled={taskBusy} aria-label={`Excluir ${task.title}`} onClick={() => { setOpenActionTaskId(null); changeTask(task, { remove: true }, true); }} className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-sm text-red-600 hover:bg-red-50"><Trash2 size={17} />Excluir tarefa</button>
-                </div>}
-              </div>
+        {canQuickAdd && <form onSubmit={quickCreate} className="flex items-center gap-2.5 rounded-xl border border-dashed border-slate-300 bg-white px-3 py-1 transition focus-within:border-solid focus-within:border-primary/50 focus-within:shadow-sm sm:px-3.5">
+          <span aria-hidden="true" className="flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary"><Plus size={15} strokeWidth={2.5} /></span>
+          <input required disabled={creatingTask} maxLength={250} value={newTitle} onChange={e=>setNewTitle(e.target.value)} placeholder={quickAddPlaceholder} aria-label={view === 'social' ? 'Título da nova publicação' : 'Título da nova tarefa'} className="min-h-10 min-w-0 flex-1 bg-transparent text-sm text-slate-800 outline-none placeholder:text-slate-500 disabled:opacity-60" />
+          {newTitle.trim() && <button disabled={creatingTask||!options} className="shrink-0 rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-40">{creatingTask ? 'Adicionando…' : 'Adicionar'}</button>}
+        </form>}
+        {loading?<p role="status" className="p-8 text-center text-sm text-gray-500">Carregando tarefas…</p>:<div className="space-y-5">
+          {taskGroups.map(group => <section key={group.key} aria-labelledby={showGroupTitles ? `task-group-${group.key}` : undefined}>
+            {showGroupTitles && <h4 id={`task-group-${group.key}`} className={`mb-2 flex items-center gap-2 px-1 text-[13px] font-semibold ${groupTitleClass[group.tone] || 'text-slate-600'}`}><span>{group.label}</span><span className="rounded-full bg-slate-100 px-1.5 text-[11px] font-semibold leading-5 text-slate-500"><span className="sr-only">: </span>{group.items.length}</span><span aria-hidden="true" className="h-px flex-1 bg-slate-200" /></h4>}
+            <div className={taskLayout==='grid'?'flex flex-col gap-2 xl:grid xl:grid-cols-2 xl:items-start xl:gap-3':''}>
+              {groupColumns(group.items).map((column, columnIndex) => <div key={columnIndex} className={taskLayout==='grid'?'contents xl:block xl:space-y-3':'space-y-2'}>{column.map(renderTask)}</div>)}
             </div>
-            <button type="button" disabled={taskBusy} onClick={() => openTask(task)} className="mt-1 block w-full rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30">
-              <span className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-slate-500">
-                <span className="inline-flex min-w-0 max-w-full items-center gap-1.5 font-medium text-slate-600"><span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-indigo-50 text-[10px] font-semibold text-indigo-700">{task.assignee.nome.charAt(0)}</span><span className="truncate" title={task.assignee.nome}>{task.assignee.nome}</span></span>
-                {task.client && <span className="truncate" title={task.client.nome}>{task.client.nome}</span>}
-              </span>
-              <span className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
-                <span role={patch && !savingSteps ? 'status' : undefined} className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-medium ${visual.badge}`}><span className={`h-1.5 w-1.5 rounded-full ${visual.dot}`} />{patch && !savingSteps ? (patch.remove ? 'Removendo…' : 'Salvando…') : visual.label}</span>
-                {task.dueDate && <span className={`inline-flex items-center gap-1 ${task.dueDate.slice(0, 10) < today() && task.status !== 'DONE' ? 'font-medium text-red-600' : 'text-slate-500'}`}><CalendarDays size={12} />{taskDateLabel(task.dueDate)}</span>}
-                {task.isPrivate && <span className="inline-flex items-center gap-1 rounded-full bg-violet-50 px-2 py-0.5 text-[11px] font-medium text-violet-700"><LockKeyhole size={12} />Pessoal</span>}
-              </span>
-              {task.notes?.trim() && <span className="mt-2 flex items-start gap-1.5 text-xs leading-5 text-slate-500"><StickyNote size={13} className="mt-0.5 shrink-0 text-slate-400" /><span className="line-clamp-2 whitespace-pre-line">{task.notes.trim()}</span></span>}
-            </button>
-            {task.steps.length > 0 && <section aria-label={`Subtarefas de ${task.title}`} className="mt-3 rounded-xl border border-slate-100 bg-slate-50/80 p-3">
-              <div className="mb-2 flex min-h-4 flex-wrap items-center justify-between gap-x-2 gap-y-1">
-                <p className="text-[11px] font-semibold text-slate-500">Subtarefas <span aria-hidden="true" className="px-0.5 text-slate-400">·</span> {task.steps.filter(step => step.done).length} de {task.steps.length}</p>
-                <span role="status" aria-live="polite" aria-atomic="true" className={`inline-flex items-center gap-1 text-[10px] font-medium ${stepFeedback === 'error' ? 'text-red-600' : stepFeedback === 'saved' ? 'text-emerald-700' : 'text-slate-500'}`}>
-                  {stepFeedback && <span className="sr-only">{task.title}: </span>}
-                  {stepFeedback === 'saving' && <><LoaderCircle aria-hidden="true" size={12} className="motion-safe:animate-spin" />Salvando…</>}
-                  {stepFeedback === 'saved' && <><Check aria-hidden="true" size={12} />Salvo</>}
-                  {stepFeedback === 'error' && <><AlertCircle aria-hidden="true" size={12} />Não salvo</>}
-                </span>
-              </div>
-              <div role="progressbar" aria-label={`Progresso das subtarefas de ${task.title}`} aria-valuemin={0} aria-valuemax={task.steps.length} aria-valuenow={task.steps.filter(step => step.done).length} className="mb-3 h-1 overflow-hidden rounded-full bg-slate-200/80">
-                <div className={`h-full rounded-full transition-[width] ${task.steps.every(step => step.done) ? 'bg-emerald-500' : 'bg-primary/70'}`} style={{ width: `${task.steps.filter(step => step.done).length / task.steps.length * 100}%` }} />
-              </div>
-              <ul className="space-y-2">
-                {task.steps.map((step, index) => <li key={index}>
-                  <label className={`flex min-h-9 items-start gap-2 rounded-lg px-1 py-1.5 text-[13px] leading-5 transition ${taskBusy ? 'cursor-wait opacity-60' : 'cursor-pointer hover:bg-white/70'}`}>
-                    <input type="checkbox" aria-label={`${step.done ? 'Reabrir' : 'Concluir'} subtarefa ${step.title}`} checked={step.done} disabled={taskBusy} onChange={event => changeTask(task, { steps: task.steps.map((item, itemIndex) => itemIndex === index ? { ...item, done: event.target.checked } : item) })} className="mt-0.5 h-4 w-4 shrink-0 rounded border-slate-300 accent-primary focus:ring-2 focus:ring-primary/20 disabled:cursor-wait" />
-                    <span className={`min-w-0 break-words ${step.done ? 'text-slate-500 line-through' : 'text-slate-700'}`}>{step.title}</span>
-                  </label>
-                </li>)}
-              </ul>
-            </section>}
-            {task.property && <div className="mt-3"><TaskPropertyCard property={task.property} compact /></div>}
-          </div>
-        </article>; })}</div>)}{!data?.tasks.length&&!error&&<div className="rounded-2xl border border-dashed bg-white p-10 text-center xl:col-span-2"><ListTodo className="mx-auto mb-3 text-primary" size={32}/><h4 className="font-semibold text-gray-800">Tudo tranquilo por aqui</h4><p className="mt-2 text-sm text-gray-500">Nenhuma tarefa nesta visualização. Crie uma tarefa ou ajuste os filtros.</p></div>}</div>}
+          </section>)}
+          {!data?.tasks.length&&!error&&<div className="rounded-2xl border border-dashed bg-white p-10 text-center"><ListTodo className="mx-auto mb-3 text-primary" size={32}/><h4 className="font-semibold text-gray-800">Tudo tranquilo por aqui</h4><p className="mt-2 text-sm text-gray-500">Nenhuma tarefa nesta visualização. Crie uma tarefa ou ajuste os filtros.</p></div>}
+        </div>}
         {data?.pages>1&&<div className="flex items-center justify-center gap-4"><button disabled={loading||data.page<=1} onClick={()=>{setPage(data.page-1);setLoading(true);}} aria-label="Página anterior"><ArrowLeft size={18}/></button><span className="text-sm">{data.page}/{data.pages}</span><button disabled={loading||data.page>=data.pages} onClick={()=>{setPage(data.page+1);setLoading(true);}} aria-label="Próxima página"><ArrowRight size={18}/></button></div>}
-        {view !== 'delegated' && <form onSubmit={quickCreate} className="flex gap-2 rounded-xl border border-primary/20 bg-primary/5 p-3"><input required disabled={creatingTask} maxLength={250} value={newTitle} onChange={e=>setNewTitle(e.target.value)} placeholder="Adicionar uma tarefa e pressionar Enter" aria-label="Título da nova tarefa" className="min-w-0 flex-1 bg-transparent px-2 text-sm outline-none disabled:opacity-60"/><button disabled={creatingTask||!options||!newTitle.trim()} className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white disabled:opacity-40">{creatingTask ? 'Adicionando…' : 'Adicionar'}</button></form>}
         {activeList&&(options.canManageAll||(!activeList.shared&&activeList.ownerId===options.userId))&&<button type="button" className="text-xs text-gray-500 underline" onClick={async()=>{if(!window.confirm('Excluir esta lista? As tarefas serão mantidas sem lista.'))return;try{await taskApi(`/lists/${activeList.id}`,{method:'DELETE'});setOptionsRevision(value => value + 1);filter('all');reload();}catch(err){toast.error(err.message);}}}>Excluir lista (manter tarefas)</button>}
       </main>
     </div>
