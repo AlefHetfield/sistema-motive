@@ -18,6 +18,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Copy,
+  Download,
   FilterX,
   Globe2,
   Home,
@@ -57,6 +58,7 @@ import PropertyFormModal from '../components/properties/PropertyFormModal';
 import PropertyAddressSearch from '../components/properties/PropertyAddressSearch';
 import PropertyPhotoViewer from '../components/properties/PropertyPhotoViewer';
 import RefreshListingsModal from '../components/properties/RefreshListingsModal';
+import { downloadPhoto, downloadPhotosZip, safeFileName, zipEntryNames } from '../utils/photoDownload';
 import { AVAILABILITY_REVIEW_DAYS, PROPERTY_CITY_PRIORITY, PROPERTY_STATUSES, propertyCityColor } from '../components/properties/propertyConstants';
 import { createProperty, deleteProperty, fetchProperties, fetchPropertyDrivePhotos, geocodePropertyPlace, propertyDriveImageUrl, setPropertyFavorite, updateProperty } from '../services/api';
 
@@ -268,6 +270,8 @@ const propertySubtitle = property => [
 ].filter((value, index, list) => value && list.findIndex(item => accentless(item) === accentless(value)) === index).join(' · ');
 
 const squareMeters = value => (informed(value) && Number(value) > 0 ? `${number.format(value)} m²` : null);
+const oneDecimal = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 1 });
+const fileSize = bytes => (bytes >= 1048576 ? `${oneDecimal.format(bytes / 1048576)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`);
 
 // As métricas mudam conforme o tipo: terreno não tem dormitório, casa mostra o terreno etc.
 const propertyMetrics = property => {
@@ -332,6 +336,7 @@ function PropertyDetail({ property, onClose, onEdit, onDelete, onToggleFavorite,
   const [isLoadingPhotos, setIsLoadingPhotos] = useState(Boolean(property.driveFolderUrl));
   const [expanded, setExpanded] = useState(false);
   const [photosOpen, setPhotosOpen] = useState(false);
+  const [photoDownload, setPhotoDownload] = useState(null);
   const titleId = useId();
   const panelRef = useRef(null);
   const titleRef = useRef(null);
@@ -349,7 +354,7 @@ function PropertyDetail({ property, onClose, onEdit, onDelete, onToggleFavorite,
   }, [property.driveFolderUrl, property.id]);
 
   const siteCover = property.photoUrl ? [{ id: 'site-cover', name: property.title, url: property.photoUrl }] : [];
-  const driveGallery = drivePhotos.map(file => ({ id: file.id, name: file.name, url: propertyDriveImageUrl(file.id) }));
+  const driveGallery = drivePhotos.map(file => ({ id: file.id, name: file.name, url: propertyDriveImageUrl(file.id), downloadable: true }));
   const gallery = [...siteCover, ...driveGallery].filter(photo => !failedPhotoIds.has(photo.id));
   if (!gallery.length && !siteCover.length && !isLoadingPhotos && propertyCoverUrl(property) && !failedPhotoIds.has('cover')) gallery.push({ id: 'cover', name: property.title, url: propertyCoverUrl(property) });
   const displayedPhotoIndex = Math.min(activePhoto, Math.max(0, gallery.length - 1));
@@ -433,6 +438,37 @@ function PropertyDetail({ property, onClose, onEdit, onDelete, onToggleFavorite,
   ].filter(Boolean);
   const photoFailed = id => setFailedPhotoIds(current => new Set(current).add(id));
 
+  // Avisos do download embaixo, no centro: em cima ficariam sobre os botões da galeria e da ficha.
+  const downloadToast = { position: 'bottom-center' };
+  // Download das fotos do Drive (a capa do site fica de fora: é de outro endereço e já costuma estar na pasta).
+  const photoFilePrefix = safeFileName([property.code, displayTitle].filter(Boolean).join(' - '), 'Imovel');
+  const drivePhotosBytes = drivePhotos.reduce((sum, file) => sum + (Number(file.size) || 0), 0);
+  const downloadAllHint = `Baixar ${plural(driveGallery.length, 'foto', 'fotos')} do Drive${drivePhotosBytes ? ` (${fileSize(drivePhotosBytes)})` : ''} em um arquivo .zip`;
+  const downloadAllPhotos = async () => {
+    if (photoDownload || !driveGallery.length) return;
+    const total = driveGallery.length;
+    setPhotoDownload({ done: 0, total });
+    try {
+      const { saved, failed } = await downloadPhotosZip({ photos: driveGallery, zipName: `${photoFilePrefix} - fotos.zip`, onProgress: done => setPhotoDownload({ done, total }) });
+      if (!saved) toast.error('Não foi possível baixar as fotos. Tente novamente.', downloadToast);
+      else if (failed) toast.warning(`${saved} de ${total} fotos baixadas. ${failed === 1 ? '1 foto não pôde ser baixada.' : `${failed} fotos não puderam ser baixadas.`}`, downloadToast);
+      else toast.success(`${plural(saved, 'foto baixada', 'fotos baixadas')} em um arquivo .zip.`, downloadToast);
+    } catch {
+      toast.error('Não foi possível baixar as fotos. Tente novamente.', downloadToast);
+    } finally {
+      setPhotoDownload(null);
+    }
+  };
+  const downloadSinglePhoto = async photo => {
+    const [name] = zipEntryNames([photo]);
+    try {
+      await downloadPhoto({ url: photo.url, fileName: property.code ? `${safeFileName(property.code)} - ${name}` : name });
+    } catch {
+      toast.error('Não foi possível baixar a foto. Tente novamente.', downloadToast);
+    }
+  };
+  const photoDownloadLabel = photoDownload ? `Baixando ${photoDownload.done} de ${photoDownload.total}` : 'Baixar fotos';
+
   if (!active) return null;
   return createPortal(<>
     {expanded && <button type="button" tabIndex={-1} onClick={() => setExpanded(false)} aria-label="Recolher ficha do imóvel" className="fixed inset-0 z-[85] bg-slate-950/40 backdrop-blur-[2px]" />}
@@ -469,7 +505,17 @@ function PropertyDetail({ property, onClose, onEdit, onDelete, onToggleFavorite,
       </header>
       <div role="region" aria-label="Informações do imóvel" tabIndex={0} className="thin-scrollbar min-h-0 flex-1 overflow-y-auto overscroll-contain">
         <div className={`relative bg-gradient-to-br from-slate-200 to-slate-100 ${expanded && !mobile ? 'h-[clamp(120px,30dvh,280px)]' : 'h-[clamp(100px,22dvh,180px)]'}`}>
-          {displayedPhoto ? <button type="button" onClick={() => setPhotosOpen(true)} aria-label="Ampliar fotos do imóvel" className="block h-full w-full"><img src={displayedPhoto.url} alt={displayedPhoto.name || displayTitle} onError={() => photoFailed(displayedPhoto.id)} className="h-full w-full object-cover" /><span className="absolute right-3 top-3 inline-flex items-center gap-1.5 rounded-lg bg-slate-950/70 px-2.5 py-1.5 text-xs font-semibold text-white"><Images className="h-3.5 w-3.5" />Ver fotos</span></button> : <div className="flex h-full items-center justify-center">{isLoadingPhotos ? <Loader2 className="h-7 w-7 animate-spin text-primary" /> : <Home className="h-12 w-12 text-gray-300" />}</div>}
+          {displayedPhoto ? <button type="button" onClick={() => setPhotosOpen(true)} aria-label="Ampliar fotos do imóvel" className="block h-full w-full"><img src={displayedPhoto.url} alt={displayedPhoto.name || displayTitle} onError={() => photoFailed(displayedPhoto.id)} className="h-full w-full object-cover" /></button> : <div className="flex h-full items-center justify-center">{isLoadingPhotos ? <Loader2 className="h-7 w-7 animate-spin text-primary" /> : <Home className="h-12 w-12 text-gray-300" />}</div>}
+          {/* Ações das fotos juntas, sobre a foto: "Ver fotos" só indica (o clique cai na foto), "Baixar fotos" é botão. */}
+          {displayedPhoto && <div className="pointer-events-none absolute right-3 top-3 flex items-center gap-1.5">
+            {driveGallery.length > 0 && <button type="button" onClick={downloadAllPhotos} disabled={Boolean(photoDownload)} aria-label={downloadAllHint} title={downloadAllHint} data-photo-download
+              className="pointer-events-auto inline-flex min-h-8 items-center gap-1.5 rounded-lg bg-slate-950/70 px-2.5 py-1.5 text-xs font-semibold text-white backdrop-blur-sm transition hover:bg-slate-950/85 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 disabled:cursor-progress">
+              {photoDownload ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" /> : <Download className="h-3.5 w-3.5" aria-hidden="true" />}
+              <span aria-hidden="true">{photoDownload ? `${photoDownload.done}/${photoDownload.total}` : 'Baixar fotos'}</span>
+            </button>}
+            <span className="sr-only" aria-live="polite">{photoDownload ? photoDownloadLabel : ''}</span>
+            <span aria-hidden="true" className="inline-flex min-h-8 items-center gap-1.5 rounded-lg bg-slate-950/70 px-2.5 py-1.5 text-xs font-semibold text-white backdrop-blur-sm"><Images className="h-3.5 w-3.5" />Ver fotos</span>
+          </div>}
           {gallery.length > 1 && <><button type="button" onClick={() => setActivePhoto((displayedPhotoIndex - 1 + gallery.length) % gallery.length)} aria-label="Foto anterior" className="absolute left-3 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-white/90 text-gray-700 shadow hover:bg-white"><ChevronLeft className="h-4 w-4" /></button><button type="button" onClick={() => setActivePhoto((displayedPhotoIndex + 1) % gallery.length)} aria-label="Próxima foto" className="absolute right-3 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-white/90 text-gray-700 shadow hover:bg-white"><ChevronRight className="h-4 w-4" /></button><span className="absolute bottom-3 right-3 rounded-full bg-gray-950/70 px-2.5 py-1 text-[11px] font-bold text-white">{displayedPhotoIndex + 1}/{gallery.length}</span></>}
         </div>
       <div className="p-4 sm:p-5">
@@ -516,7 +562,8 @@ function PropertyDetail({ property, onClose, onEdit, onDelete, onToggleFavorite,
       </footer>
       </>}
     </aside>
-    {photosOpen && <PropertyPhotoViewer photos={gallery} index={displayedPhotoIndex} onIndexChange={setActivePhoto} onPhotoError={photoFailed} onClose={() => setPhotosOpen(false)} />}
+    {photosOpen && <PropertyPhotoViewer photos={gallery} index={displayedPhotoIndex} onIndexChange={setActivePhoto} onPhotoError={photoFailed} onClose={() => setPhotosOpen(false)}
+      onDownloadPhoto={downloadSinglePhoto} onDownloadAll={driveGallery.length ? downloadAllPhotos : undefined} downloadAllCount={driveGallery.length} downloadAllHint={downloadAllHint} downloadProgress={photoDownload} />}
   </>, document.body);
 }
 

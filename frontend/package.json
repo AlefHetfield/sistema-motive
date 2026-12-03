@@ -17,6 +17,7 @@
     "test:engineerings": "node scripts/verify-engineerings-ui.mjs",
     "test:prospects": "node scripts/verify-prospects-ui.mjs",
     "test:properties-workspace": "node scripts/verify-properties-workspace.mjs",
+    "test:photo-download": "node --test scripts/verify-photo-download.mjs",
     "test:property-listing-refresh": "node scripts/verify-property-listing-refresh-ui.mjs",
     "test:releases": "node scripts/verify-release-announcements.mjs",
     "test:client-commissions": "node scripts/verify-client-commissions-ui.mjs && node scripts/verify-client-commission-form.mjs",
