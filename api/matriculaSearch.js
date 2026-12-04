@@ -150,7 +150,7 @@ export function createMatriculaSearch(dataset) {
       const page = Math.min(100000, Math.max(1, Number.parseInt(get('page'), 10) || 1));
       const pageSize = PAGE_SIZE;
       const active = Boolean(q || street || neighborhood || number || lot || block || registration || fiscal);
-      if (!active) return { results: [], total: 0, page: 1, pages: 0, pageSize, suggestions: [], numberContext: null, cityContext: null, needsQuery: true };
+      if (!active) return { results: [], total: 0, page: 1, pages: 0, pageSize, suggestions: [], withoutNumberSearch: false, numberContext: null, cityContext: null, needsQuery: true };
       const tokens = [...new Set(q.split(' ').filter(Boolean))];
       // Evaluate filters once per distinct field, then scan integer references.
       // Free-text tokens may match different columns, just as in the original search.
@@ -235,7 +235,7 @@ export function createMatriculaSearch(dataset) {
         }
       }
       return {
-        total, page: currentPage, pages, pageSize, suggestions, needsQuery: false,
+        total, page: currentPage, pages, pageSize, suggestions, needsQuery: false, withoutNumberSearch,
         numberContext: context && {
           total: context.total, withoutNumber: context.withoutNumber, withoutNumberSearch,
           nearby: numericSearch ? nearbyNumbers(context.numbers, acceptedNumbers, Number(number)) : [],

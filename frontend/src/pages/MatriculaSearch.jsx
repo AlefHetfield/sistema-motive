@@ -1,18 +1,25 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Search, MapPin, FileSearch, Copy, SlidersHorizontal, ChevronLeft, ChevronRight, ChevronDown, Loader2, RotateCcw } from 'lucide-react';
+import { useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { fetchMatriculaMetadata, searchMatriculas } from '../services/api';
 import MatriculaStreetInput from '../components/MatriculaStreetInput';
 import FancySelect from '../components/FancySelect';
+import { hasSearchQuery, initialFilters, paramsToSearch, searchToParams } from '../utils/matriculaSearchParams';
 
-const initialFilters = { street: '', number: '', neighborhood: '', city: 'sumare', lot: '', block: '', registration: '', fiscal: '', q: '' };
 const inputClass = 'mt-1.5 w-full rounded-xl border border-gray-200 bg-white px-3.5 py-3 text-sm text-gray-900 outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/15';
 const formatCount = value => Number(value).toLocaleString('pt-BR');
 const records = count => `${formatCount(count)} ${count === 1 ? 'registro' : 'registros'}`;
 const emptyStreets = [];
 const addressLine = item => `${item.endereco || 'Logradouro não informado'}${item.numero ? `, ${item.numero}` : ' · Número não informado'}`;
 const placeLine = item => `${item.bairro || 'Bairro não informado'} · ${item.cidade && item.cidade !== '0' ? item.cidade : 'Cidade não informada'}`;
-const recordText = item => `Matrícula: ${item.matriculaDisponivel ? item.matricula : 'Não informada'}\nEndereço: ${item.endereco}, ${item.numero || 'Número não informado'}\nBairro: ${item.bairro}\nCidade: ${item.cidade}\nLote: ${item.lote}\nQuadra: ${item.quadra}\nIndicador fiscal: ${item.indicadorFiscal}`;
+// Copies only what the base has: no "Bairro:" line left blank, no city or fiscal indicator written as 0.
+const recordText = item => [
+  ['Matrícula', item.matriculaDisponivel ? item.matricula : 'Não informada'],
+  ['Endereço', [item.endereco, item.numero].map(value => value?.trim()).filter(Boolean).join(', ')],
+  ['Bairro', item.bairro], ['Cidade', item.cidade], ['Lote', item.lote], ['Quadra', item.quadra], ['Indicador fiscal', item.indicadorFiscal],
+].map(([label, value]) => [label, value?.trim()]).filter(([label, value]) => value && !(value === '0' && (label === 'Cidade' || label === 'Indicador fiscal')))
+  .map(([label, value]) => `${label}: ${value}`).join('\n');
 const chipClass = 'rounded-full border border-gray-200 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 hover:border-primary hover:text-primary';
 const iconButtonClass = 'rounded-lg p-2 text-gray-500 transition hover:bg-gray-50 hover:text-primary';
 
@@ -157,19 +164,49 @@ function Field({ name, label, placeholder, filters, onChange }) {
   </label>;
 }
 
+const STORAGE_KEY = 'matriculas:ultima-busca';
+// The last search of this browser tab, restored when the page opens without one (from the menu, say).
+const lastSearch = {
+  read() { try { return sessionStorage.getItem(STORAGE_KEY) || ''; } catch { return ''; } },
+  write(value) { try { sessionStorage.setItem(STORAGE_KEY, value); } catch { /* the address still holds the search */ } },
+  clear() { try { sessionStorage.removeItem(STORAGE_KEY); } catch { /* nothing was stored */ } },
+};
+
 export default function MatriculaSearch() {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const address = searchParams.toString();
+  // The address holds the submitted search: a shared link, the back button and paging all read it from here.
+  const submittedSearch = useMemo(() => paramsToSearch(new URLSearchParams(address)), [address]);
   const [filters, setFilters] = useState(initialFilters);
+  const [formFor, setFormFor] = useState(null);
   const [advanced, setAdvanced] = useState(false);
-  const [submittedSearch, setSubmittedSearch] = useState(null);
-  const searchController = useRef(null);
+  // Each request is the address plus a retry count; a response and a failure name the request they answer,
+  // so the page keeps showing the last results, dimmed, while a newer search loads.
+  const [searchRetry, setSearchRetry] = useState(0);
+  const requestKey = `${address}#${searchRetry}`;
+  const [response, setResponse] = useState(null);
+  const [failure, setFailure] = useState(null);
   const [metadata, setMetadata] = useState(null);
-  const [result, setResult] = useState(null);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
   const [metadataError, setMetadataError] = useState('');
   const [retry, setRetry] = useState(0);
-  const hasQuery = Object.entries(filters).some(([key, value]) => key !== 'city' && value.trim());
+  const restoreChecked = useRef(false);
+  const resultsTop = useRef(null);
+  const error = submittedSearch && failure?.key === requestKey ? failure.message : '';
+  const loading = Boolean(submittedSearch) && !error && response?.key !== requestKey;
+  const hasQuery = hasSearchQuery(filters);
   const filtersChanged = submittedSearch && Object.keys(filters).some(key => filters[key] !== submittedSearch.filters[key]);
+  const result = response?.data;
+  const resultFilters = response?.filters;
+
+  // A different search arriving by the address (a link, back or forward) fills the form, and an address
+  // without one (back to the start, the menu item) empties it. Paging keeps the same filters, so edits not
+  // sent yet stay in the form.
+  const searchKey = submittedSearch ? JSON.stringify(submittedSearch.filters) : null;
+  if (searchKey !== formFor) {
+    setFormFor(searchKey);
+    setFilters(submittedSearch ? submittedSearch.filters : initialFilters);
+    if (!submittedSearch) setResponse(null);
+  }
 
   useEffect(() => {
     const controller = new AbortController();
@@ -180,77 +217,85 @@ export default function MatriculaSearch() {
     return () => controller.abort();
   }, [retry]);
 
-  useEffect(() => () => searchController.current?.abort(), []);
+  // Opening the page without a search (from the menu, say) brings back the last search of this tab.
+  useEffect(() => {
+    if (restoreChecked.current) return;
+    restoreChecked.current = true;
+    const stored = address ? '' : lastSearch.read();
+    if (stored) setSearchParams(new URLSearchParams(stored), { replace: true });
+  }, [address, setSearchParams]);
 
-  const runSearch = async (selectedFilters, selectedPage = 1) => {
-    searchController.current?.abort();
+  useEffect(() => {
+    if (submittedSearch) lastSearch.write(address);
+  }, [address, submittedSearch]);
+
+  useEffect(() => {
+    if (!submittedSearch) return undefined;
     const controller = new AbortController();
-    searchController.current = controller;
-    const snapshot = { ...selectedFilters };
-    setSubmittedSearch({ filters: snapshot, page: selectedPage });
-    setLoading(true);
-    setError('');
-    setResult(null);
-    try {
-      const data = await searchMatriculas({ ...snapshot, page: selectedPage }, controller.signal);
-      if (!controller.signal.aborted) setResult(data);
-    } catch (err) {
-      if (!controller.signal.aborted) setError(err.message);
-    } finally {
-      if (!controller.signal.aborted) setLoading(false);
-    }
+    const key = requestKey;
+    searchMatriculas({ ...submittedSearch.filters, page: submittedSearch.page }, controller.signal).then(data => {
+      if (!controller.signal.aborted) setResponse({ key, data, filters: submittedSearch.filters });
+    }).catch(err => {
+      if (!controller.signal.aborted) setFailure({ key, message: err.message });
+    });
+    return () => controller.abort();
+  }, [requestKey, submittedSearch]);
+
+  const go = (search, { keepForm = false } = {}) => {
+    if (!keepForm) setFilters(search.filters);
+    const params = searchToParams(search.filters, search.page);
+    if (params.toString() === address) setSearchRetry(value => value + 1);
+    else setSearchParams(params);
+  };
+  // The address trims and limits the values; the form shows them the same way.
+  const normalized = (selected, page = 1) => {
+    const search = paramsToSearch(searchToParams(selected));
+    return search && { ...search, page };
   };
 
   const submit = event => {
     event.preventDefault();
-    if (hasQuery && !loading) runSearch(filters);
+    if (hasQuery && !loading) go(normalized(filters));
   };
 
   const retryFailedRequest = () => {
     if (metadataError) setRetry(value => value + 1);
-    if (error && submittedSearch && !loading) runSearch(submittedSearch.filters, submittedSearch.page);
+    if (error) setSearchRetry(value => value + 1);
   };
 
   const change = (name, value) => {
     setFilters(current => ({ ...current, [name]: value }));
   };
   const reset = () => {
-    searchController.current?.abort();
+    lastSearch.clear();
     setFilters(initialFilters);
-    setSubmittedSearch(null);
-    setResult(null);
-    setError('');
-    setLoading(false);
+    setResponse(null);
+    setFailure(null);
+    if (address) setSearchParams(new URLSearchParams());
   };
   const copy = async value => {
     try { await navigator.clipboard.writeText(value); toast.success('Copiado para a área de transferência.'); }
     catch { toast.error('Não foi possível copiar. Selecione o texto e copie manualmente.'); }
   };
-  const movePage = next => runSearch(submittedSearch.filters, next);
-  // Shortcuts from the results start from the last submitted search, so the form shows what was searched.
+  // The current results stay on screen, dimmed, until the next page arrives; the list starts from its top.
+  const movePage = next => {
+    go({ filters: resultFilters, page: next }, { keepForm: true });
+    resultsTop.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+  // Shortcuts from the results start from the search they answer, and the form shows what is searched.
   const searchWith = patch => {
-    const next = { ...submittedSearch.filters, ...patch };
-    setFilters(next);
-    runSearch(next);
+    const next = normalized({ ...resultFilters, ...patch });
+    if (next) go(next);
+    else reset();
   };
   const numberHelp = result?.numberContext && !result.numberContext.withoutNumberSearch ? result.numberContext : null;
   const cityHelp = result?.cityContext || null;
-  const submittedCity = submittedSearch?.filters.city;
-  const cityLabel = metadata?.cities.find(city => city.value === submittedCity)?.label || (submittedCity === 'sumare' ? 'Sumaré' : 'a cidade selecionada');
+  const cityLabel = metadata?.cities.find(city => city.value === resultFilters?.city)?.label || (resultFilters?.city === 'sumare' ? 'Sumaré' : 'a cidade selecionada');
+  // Several records for one street are expected; several for one typed number deserve a second look.
+  const repeatedNumber = Boolean(result && resultFilters.number && !result.withoutNumberSearch && result.total > 1);
   const fieldProps = { filters, onChange: change };
 
   return <div className="mx-auto max-w-7xl space-y-4 p-3 sm:p-6">
-    <section className="rounded-2xl border border-gray-200 bg-white p-4 sm:p-5">
-      <div className="flex items-start gap-3">
-        <FileSearch size={20} className="mt-0.5 shrink-0 text-primary" />
-        <div className="min-w-0">
-          <h2 className="text-base font-semibold text-gray-900">Consulta por endereço</h2>
-          <p className="mt-1 text-sm leading-5 text-gray-500">Comece pela rua. Refine com número, bairro, lote ou quadra.</p>
-          {metadata && <p className="mt-2 text-xs leading-5 text-gray-500">{formatCount(metadata.total)} registros · A busca ignora acentos e maiúsculas e entende abreviações como Dr., Prof. e Jd.</p>}
-        </div>
-      </div>
-    </section>
-
     <form onSubmit={submit} className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm md:p-6" aria-label="Filtros de busca">
       <div className="grid gap-4 md:grid-cols-[2fr_1fr]">
         <MatriculaStreetInput key={filters.city} value={filters.street} city={filters.city} streets={metadata?.streets || emptyStreets}
@@ -278,9 +323,10 @@ export default function MatriculaSearch() {
           <Field name="fiscal" label="Indicador fiscal" placeholder="Completo ou só o início" {...fieldProps} />
         </div>
         <div className="mt-4"><Field name="q" label="Informações complementares" placeholder="Busque palavras em qualquer campo da base" {...fieldProps} /></div>
+        <p className="mt-3 text-xs leading-5 text-gray-500">Lote e quadra buscam o valor completo. O indicador fiscal aceita só o início, a partir de 6 dígitos, com ou sem pontuação.</p>
       </div>
       <div className="mt-5 flex flex-col gap-4 border-t border-gray-100 pt-5 sm:flex-row sm:items-center sm:justify-between">
-        <p className="max-w-xl text-xs leading-5 text-gray-500">Preencha os filtros e clique em Buscar ou pressione Enter. O número também encontra variações como 120-A; use s/n para imóveis sem número. Lote e quadra buscam o valor completo; o indicador fiscal aceita só o início, com ou sem pontuação.</p>
+        <p className="max-w-xl text-xs leading-5 text-gray-500">Clique em Buscar ou pressione Enter. A busca ignora acentos e entende abreviações como Dr. e Jd. O número também encontra variações como 120-A; use s/n para imóveis sem número.</p>
         <button type="submit" disabled={!hasQuery || loading} className="flex items-center justify-center gap-2 rounded-xl bg-primary px-6 py-3 text-sm font-semibold text-white transition hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50">
           {loading ? <Loader2 size={18} className="animate-spin" /> : <Search size={18} />}
           {loading ? 'Buscando…' : 'Buscar'}
@@ -292,24 +338,27 @@ export default function MatriculaSearch() {
       <span>{error || metadataError}</span><button type="button" onClick={retryFailedRequest} disabled={loading} className="font-semibold underline disabled:opacity-50">Tentar novamente</button>
     </div>}
 
-    <div aria-live="polite" aria-busy={loading}>
-      {filtersChanged && <p className="mb-4 rounded-xl border border-blue-100 bg-blue-50 px-4 py-3 text-sm text-blue-900">Filtros alterados. Clique em Buscar para aplicar. Os resultados correspondem à última busca enviada.</p>}
+    <div ref={resultsTop} aria-live="polite" aria-busy={loading} className="scroll-mt-4">
+      {filtersChanged && !loading && <p className="mb-4 rounded-xl border border-blue-100 bg-blue-50 px-4 py-3 text-sm text-blue-900">Filtros alterados. Clique em Buscar para aplicar. Os resultados correspondem à última busca enviada.</p>}
       {!submittedSearch ? <section className="rounded-2xl border border-dashed border-gray-300 bg-white p-8 text-center md:p-12">
         <Search className="mx-auto mb-4 text-primary" size={32} />
         <h3 className="text-lg font-semibold text-gray-900">Qual imóvel você está procurando?</h3>
-        <p className="mx-auto mt-2 max-w-lg text-sm leading-6 text-gray-500">Informe uma rua ou use os filtros adicionais. Para imóveis sem número, combine bairro, lote e quadra.</p>
-      </section> : !error && !result ? <div className="flex items-center justify-center gap-3 p-10 text-sm text-gray-500"><Loader2 className="animate-spin" size={20} /> Buscando matrículas…</div> : result && !error ? <>
+        <p className="mx-auto mt-2 max-w-lg text-sm leading-6 text-gray-500">Comece pela rua e refine com número, bairro, lote ou quadra. Para imóveis sem número, combine bairro, lote e quadra.</p>
+      </section> : error ? null : !result ? <div className="flex items-center justify-center gap-3 p-10 text-sm text-gray-500"><Loader2 className="animate-spin" size={20} /> Buscando matrículas…</div> : <div className={`transition-opacity ${loading ? 'opacity-60' : ''}`}>
         <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
           <div>
-            <h3 className="font-semibold text-gray-900">{formatCount(result.total)} {result.total === 1 ? 'registro encontrado' : 'registros encontrados'}</h3>
+            <h3 className="flex items-center gap-2 font-semibold text-gray-900">
+              {formatCount(result.total)} {result.total === 1 ? 'registro encontrado' : 'registros encontrados'}
+              {loading && <Loader2 size={15} className="animate-spin text-gray-400" aria-hidden="true" />}
+            </h3>
             {result.total > 1 && <p className="mt-0.5 text-xs text-gray-500">Ordenados por rua, número, quadra e lote. Imóveis sem número aparecem no fim de cada rua.</p>}
           </div>
           {result.pages > 0 && <span className="text-sm text-gray-500">Página {result.page} de {formatCount(result.pages)}</span>}
         </div>
-        {result.total > 1 && <p className="mb-4 rounded-xl bg-amber-50 px-4 py-3 text-sm leading-6 text-amber-900">Há mais de um registro compatível. Confira número, lote e quadra antes de escolher a matrícula.</p>}
+        {repeatedNumber && <p className="mb-4 rounded-xl bg-amber-50 px-4 py-3 text-sm leading-6 text-amber-900">Há mais de um registro com esse número. Confira lote e quadra antes de escolher a matrícula.</p>}
         {cityHelp && <CityHelp context={cityHelp} cityLabel={cityLabel} total={result.total} onSearch={searchWith} />}
-        {numberHelp && <NumberHelp context={numberHelp} filters={submittedSearch.filters} total={result.total} onSearch={searchWith} />}
-        {result.suggestions.length > 1 && !submittedSearch.filters.street && <div className="mb-5 flex flex-wrap items-center gap-2">
+        {numberHelp && <NumberHelp context={numberHelp} filters={resultFilters} total={result.total} onSearch={searchWith} />}
+        {result.suggestions.length > 1 && !resultFilters.street && <div className="mb-5 flex flex-wrap items-center gap-2">
           <span className="text-xs text-gray-500">Refinar por rua:</span>
           {result.suggestions.map(street => <button type="button" key={street} onClick={() => change('street', street)} className={chipClass}>{street}</button>)}
         </div>}
@@ -342,12 +391,12 @@ export default function MatriculaSearch() {
           </div>
         </>}
         {result.pages > 1 && <nav aria-label="Paginação dos resultados" className="mt-6 flex items-center justify-center gap-4">
-          <button type="button" disabled={result.page <= 1} onClick={() => movePage(result.page - 1)} className="flex items-center gap-1 rounded-xl border bg-white px-3 py-2 text-sm disabled:opacity-40"><ChevronLeft size={16} /> Anterior</button>
+          <button type="button" disabled={result.page <= 1 || loading} onClick={() => movePage(result.page - 1)} className="flex items-center gap-1 rounded-xl border bg-white px-3 py-2 text-sm disabled:opacity-40"><ChevronLeft size={16} /> Anterior</button>
           <span className="text-sm text-gray-600">{result.page} / {formatCount(result.pages)}</span>
-          <button type="button" disabled={result.page >= result.pages} onClick={() => movePage(result.page + 1)} className="flex items-center gap-1 rounded-xl border bg-white px-3 py-2 text-sm disabled:opacity-40">Próxima <ChevronRight size={16} /></button>
+          <button type="button" disabled={result.page >= result.pages || loading} onClick={() => movePage(result.page + 1)} className="flex items-center gap-1 rounded-xl border bg-white px-3 py-2 text-sm disabled:opacity-40">Próxima <ChevronRight size={16} /></button>
         </nav>}
-      </> : null}
+      </div>}
     </div>
-    <p className="pb-4 text-xs leading-5 text-gray-500">Consulta à planilha fornecida{metadata ? `: ${metadata.source}` : ''}. Os dados refletem essa base, sem atualização automática pelo cartório. Registros com matrícula zero aparecem como não informados.</p>
+    <p className="pb-4 text-xs leading-5 text-gray-500">Consulta à planilha fornecida{metadata ? `: ${metadata.source}, com ${formatCount(metadata.total)} registros` : ''}. Os dados refletem essa base, sem atualização automática pelo cartório. Registros com matrícula zero aparecem como não informados.</p>
   </div>;
 }

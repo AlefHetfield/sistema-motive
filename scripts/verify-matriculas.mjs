@@ -5,6 +5,7 @@ import { createMatriculaSearch, getMatriculaSearch, numberParts } from '../api/m
 import { createMatriculaRouter } from '../api/matriculaRoutes.js';
 import { encodeMatriculaData, decodeMatriculaData } from '../api/matriculaData.js';
 import { matchStreetSuggestions, nameWords, parseStreet, prepareStreetCatalog } from '../frontend/src/utils/matriculaStreets.js';
+import { initialFilters, paramsToSearch, searchToParams } from '../frontend/src/utils/matriculaSearchParams.js';
 
 const columns = ['matricula', 'indicadorFiscal', 'tipoImovel', 'endereco', 'numero', 'lote', 'quadra', 'bairro', 'cidade', 'imovel'];
 
@@ -226,6 +227,23 @@ test('indicador fiscal aceita o início a partir de seis dígitos', () => {
   assert.deepEqual(found('1.135'), ['6'], 'Abaixo de seis dígitos o indicador precisa ser completo.');
   assert.deepEqual(found('05.01.002'), ['5']);
   assert.deepEqual(found('5.01.002.0109.001'), ['5']);
+});
+
+test('busca no endereço da página: nomes legíveis, Sumaré implícita e volta sem perdas', () => {
+  const search = { ...initialFilters, street: ' Rua das Flores ', number: '120', lot: '7' };
+  const params = searchToParams(search, 3);
+  assert.equal(params.toString(), 'rua=Rua+das+Flores&numero=120&lote=7&pagina=3', 'Sumaré fica fora do endereço e os valores sem espaços nas pontas.');
+  assert.deepEqual(paramsToSearch(params), { filters: { ...initialFilters, street: 'Rua das Flores', number: '120', lot: '7' }, page: 3 });
+  assert.equal(searchToParams({ ...initialFilters, q: 'jatoba', city: '' }).toString(), 'cidade=todas&texto=jatoba');
+  assert.equal(paramsToSearch(new URLSearchParams('texto=jatoba&cidade=todas')).filters.city, '', 'cidade=todas volta como todas as cidades.');
+  assert.equal(paramsToSearch(new URLSearchParams('indicador=1.135.1038&cidade=hortolandia')).filters.city, 'hortolandia');
+  assert.equal(paramsToSearch(new URLSearchParams('rua=A')).filters.city, 'sumare', 'Sem cidade no endereço, a busca é em Sumaré.');
+  assert.equal(paramsToSearch(new URLSearchParams('')), null, 'Endereço sem busca não dispara consulta.');
+  assert.equal(paramsToSearch(new URLSearchParams('cidade=todas&pagina=2&rua=++')), null, 'Cidade, página e espaços não bastam como busca.');
+  assert.equal(paramsToSearch(new URLSearchParams('rua=A&pagina=-4')).page, 1);
+  assert.equal(paramsToSearch(new URLSearchParams('rua=A&pagina=abc')).page, 1);
+  assert.equal(paramsToSearch(new URLSearchParams('texto=' + 'a'.repeat(500))).filters.q.length, 180, 'Valores longos são cortados.');
+  assert.equal(searchToParams(paramsToSearch(new URLSearchParams('numero=s%2Fn&bairro=Jd.+Amanda')).filters).toString(), 'numero=s%2Fn&bairro=Jd.+Amanda');
 });
 
 test('paginação não perde registros nem repete linhas', () => {
