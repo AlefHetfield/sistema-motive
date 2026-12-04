@@ -54,6 +54,10 @@ function InfoList({ rows }) {
 
 const filledRows = rows => rows.filter(row => row && filled(row.value));
 
+function CopyButton({ onClick, children }) {
+  return <button type="button" onClick={onClick} className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-primary transition hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"><Copy size={14} aria-hidden="true" />{children}</button>;
+}
+
 // No celular os botões preenchem a linha em que caem; no computador ficam do tamanho do texto.
 const linkButtonClass = 'inline-flex min-h-10 grow items-center justify-center gap-2 whitespace-nowrap rounded-xl sm:grow-0 border border-slate-200 bg-white px-3.5 text-sm font-semibold text-primary transition hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30';
 
@@ -141,10 +145,10 @@ export default function PropertyDetailsModal({ propertyId, onClose }) {
 
   const cover = gallery[0];
   const openPhotos = () => { setPhotoIndex(0); setPhotosOpen(true); };
-  const copyDescription = async () => {
+  const copyText = async (text, success) => {
     try {
-      await navigator.clipboard.writeText(property.description.trim());
-      toast.success('Descrição copiada.', TOAST);
+      await navigator.clipboard.writeText(text.trim());
+      toast.success(success, TOAST);
     } catch {
       toast.error('Não foi possível copiar. Selecione o texto e copie manualmente.', TOAST);
     }
@@ -218,10 +222,10 @@ export default function PropertyDetailsModal({ propertyId, onClose }) {
         </nav>}
 
         {otherRows.length > 0 && <Section title="Outros dados"><InfoList rows={otherRows} /></Section>}
-        {filled(property.description) && <Section title="Descrição" action={<button type="button" onClick={copyDescription} className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-primary transition hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"><Copy size={14} aria-hidden="true" />Copiar descrição</button>}>
+        {filled(property.description) && <Section title="Descrição" action={<CopyButton onClick={() => copyText(property.description, 'Descrição copiada.')}>Copiar descrição</CopyButton>}>
           <p className="select-text whitespace-pre-line break-words text-sm leading-6 text-slate-700">{property.description.trim()}</p>
         </Section>}
-        {filled(property.additionalInformation) && <Section title="Informações complementares">
+        {filled(property.additionalInformation) && <Section title="Informações complementares" action={<CopyButton onClick={() => copyText(property.additionalInformation, 'Informações complementares copiadas.')}>Copiar informações</CopyButton>}>
           <p className="select-text whitespace-pre-line break-words text-sm leading-6 text-slate-700">{property.additionalInformation.trim()}</p>
         </Section>}
         {ownerRows.length > 0 && <Section title="Proprietário"><InfoList rows={ownerRows} /></Section>}
