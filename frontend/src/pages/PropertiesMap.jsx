@@ -1,4 +1,5 @@
 import useMobileLayout from '../hooks/useMobileLayout';
+import usePropertyPhotos from '../hooks/usePropertyPhotos';
 import usePropertyListingRefresh from '../hooks/usePropertyListingRefresh';
 import FancySelect from '../components/FancySelect';
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
@@ -58,10 +59,9 @@ import PropertyFormModal from '../components/properties/PropertyFormModal';
 import PropertyAddressSearch from '../components/properties/PropertyAddressSearch';
 import PropertyPhotoViewer from '../components/properties/PropertyPhotoViewer';
 import RefreshListingsModal from '../components/properties/RefreshListingsModal';
-import { downloadPhoto, downloadPhotosZip, safeFileName, zipEntryNames } from '../utils/photoDownload';
 import { LAND_CONFIGURATIONS, LAND_CONFIGURATION_RANGES, landConfigurationOptionLabel, propertyLandConfiguration } from '../utils/landConfiguration';
 import { AVAILABILITY_REVIEW_DAYS, PROPERTY_CITY_PRIORITY, PROPERTY_STATUSES, propertyCityColor } from '../components/properties/propertyConstants';
-import { createProperty, deleteProperty, fetchProperties, fetchPropertyDrivePhotos, geocodePropertyPlace, propertyDriveImageUrl, setPropertyFavorite, updateProperty } from '../services/api';
+import { createProperty, deleteProperty, fetchProperties, geocodePropertyPlace, propertyDriveImageUrl, setPropertyFavorite, updateProperty } from '../services/api';
 
 const currency = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 });
 const number = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 2 });
@@ -270,8 +270,6 @@ const propertySubtitle = property => [
 ].filter((value, index, list) => value && list.findIndex(item => accentless(item) === accentless(value)) === index).join(' · ');
 
 const squareMeters = value => (informed(value) && Number(value) > 0 ? `${number.format(value)} m²` : null);
-const oneDecimal = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 1 });
-const fileSize = bytes => (bytes >= 1048576 ? `${oneDecimal.format(bytes / 1048576)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`);
 
 // As métricas mudam conforme o tipo: terreno não tem dormitório, casa mostra o terreno etc.
 const propertyMetrics = property => {
@@ -327,36 +325,22 @@ function DetailMetric({ icon, label, value }) {
 // Sem cor de texto aqui: cada botão define a sua (duas classes de cor competem e a errada pode vencer).
 const headerIconBase = 'flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition hover:bg-slate-100 disabled:opacity-50';
 const headerIconClass = `${headerIconBase} text-gray-500 hover:text-gray-700`;
+// Avisos do download embaixo, no centro: em cima ficariam sobre os botões da galeria e da ficha.
+const PHOTO_TOAST = { position: 'bottom-center' };
 
 function PropertyDetail({ property, onClose, onEdit, onDelete, onToggleFavorite, isFavoriteUpdating, canManageEngineerings, onOpenEngineering, onCreateEngineering, engineeringRevision, active, mapExpanded = false }) {
   const mobile = useMobileLayout();
-  const [drivePhotos, setDrivePhotos] = useState([]);
   const [activePhoto, setActivePhoto] = useState(0);
-  const [failedPhotoIds, setFailedPhotoIds] = useState(() => new Set());
-  const [isLoadingPhotos, setIsLoadingPhotos] = useState(Boolean(property.driveFolderUrl));
   const [expanded, setExpanded] = useState(false);
   const [photosOpen, setPhotosOpen] = useState(false);
-  const [photoDownload, setPhotoDownload] = useState(null);
   const titleId = useId();
   const panelRef = useRef(null);
   const titleRef = useRef(null);
   const actionsRef = useRef(null);
   const closeRef = useRef(onClose);
   useEffect(() => { closeRef.current = onClose; }, [onClose]);
-  useEffect(() => {
-    let active = true;
-    if (!property.driveFolderUrl) return undefined;
-    fetchPropertyDrivePhotos(property.id)
-      .then(result => active && setDrivePhotos(Array.isArray(result.files) ? result.files : []))
-      .catch(() => active && setDrivePhotos([]))
-      .finally(() => active && setIsLoadingPhotos(false));
-    return () => { active = false; };
-  }, [property.driveFolderUrl, property.id]);
-
-  const siteCover = property.photoUrl ? [{ id: 'site-cover', name: property.title, url: property.photoUrl }] : [];
-  const driveGallery = drivePhotos.map(file => ({ id: file.id, name: file.name, url: propertyDriveImageUrl(file.id), downloadable: true }));
-  const gallery = [...siteCover, ...driveGallery].filter(photo => !failedPhotoIds.has(photo.id));
-  if (!gallery.length && !siteCover.length && !isLoadingPhotos && propertyCoverUrl(property) && !failedPhotoIds.has('cover')) gallery.push({ id: 'cover', name: property.title, url: propertyCoverUrl(property) });
+  const displayTitle = cleanPropertyTitle(property.title) || propertyCardTitle(property);
+  const { gallery, driveGallery, isLoadingPhotos, photoFailed, photoDownload, downloadAllPhotos, downloadSinglePhoto, downloadAllHint, photoDownloadLabel } = usePropertyPhotos(property, { title: displayTitle, toastOptions: PHOTO_TOAST });
   const displayedPhotoIndex = Math.min(activePhoto, Math.max(0, gallery.length - 1));
   const displayedPhoto = gallery[displayedPhotoIndex];
   const copyOwnerWhatsapp = async () => {
@@ -425,7 +409,6 @@ function PropertyDetail({ property, onClose, onEdit, onDelete, onToggleFavorite,
     callback();
   };
   const summary = mobile && !expanded;
-  const displayTitle = cleanPropertyTitle(property.title) || propertyCardTitle(property);
   const displayPrice = property.price ? currency.format(property.price) : 'Valor sob consulta';
   const subtitle = propertySubtitle(property);
   const addressLines = propertyAddressLines(property);
@@ -437,38 +420,6 @@ function PropertyDetail({ property, onClose, onEdit, onDelete, onToggleFavorite,
     landConfiguration ? { label: 'Configuração do terreno', value: `${landConfiguration} · ${LAND_CONFIGURATION_RANGES[landConfiguration]}` } : null,
     property.captador ? { label: 'Captador', value: property.captador, icon: UserRound } : null,
   ].filter(Boolean);
-  const photoFailed = id => setFailedPhotoIds(current => new Set(current).add(id));
-
-  // Avisos do download embaixo, no centro: em cima ficariam sobre os botões da galeria e da ficha.
-  const downloadToast = { position: 'bottom-center' };
-  // Download das fotos do Drive (a capa do site fica de fora: é de outro endereço e já costuma estar na pasta).
-  const photoFilePrefix = safeFileName([property.code, displayTitle].filter(Boolean).join(' - '), 'Imovel');
-  const drivePhotosBytes = drivePhotos.reduce((sum, file) => sum + (Number(file.size) || 0), 0);
-  const downloadAllHint = `Baixar ${plural(driveGallery.length, 'foto', 'fotos')} do Drive${drivePhotosBytes ? ` (${fileSize(drivePhotosBytes)})` : ''} em um arquivo .zip`;
-  const downloadAllPhotos = async () => {
-    if (photoDownload || !driveGallery.length) return;
-    const total = driveGallery.length;
-    setPhotoDownload({ done: 0, total });
-    try {
-      const { saved, failed } = await downloadPhotosZip({ photos: driveGallery, zipName: `${photoFilePrefix} - fotos.zip`, onProgress: done => setPhotoDownload({ done, total }) });
-      if (!saved) toast.error('Não foi possível baixar as fotos. Tente novamente.', downloadToast);
-      else if (failed) toast.warning(`${saved} de ${total} fotos baixadas. ${failed === 1 ? '1 foto não pôde ser baixada.' : `${failed} fotos não puderam ser baixadas.`}`, downloadToast);
-      else toast.success(`${plural(saved, 'foto baixada', 'fotos baixadas')} em um arquivo .zip.`, downloadToast);
-    } catch {
-      toast.error('Não foi possível baixar as fotos. Tente novamente.', downloadToast);
-    } finally {
-      setPhotoDownload(null);
-    }
-  };
-  const downloadSinglePhoto = async photo => {
-    const [name] = zipEntryNames([photo]);
-    try {
-      await downloadPhoto({ url: photo.url, fileName: property.code ? `${safeFileName(property.code)} - ${name}` : name });
-    } catch {
-      toast.error('Não foi possível baixar a foto. Tente novamente.', downloadToast);
-    }
-  };
-  const photoDownloadLabel = photoDownload ? `Baixando ${photoDownload.done} de ${photoDownload.total}` : 'Baixar fotos';
 
   if (!active) return null;
   return createPortal(<>
