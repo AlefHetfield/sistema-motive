@@ -29,7 +29,8 @@ body { overflow-x: hidden; }
     .task-page article button:not([data-task-meta]) { min-width: 44px; }
     /* O card inteiro abre o painel; o nome é só um atalho de texto e não precisa da altura de toque. */
     #active-clients-content article button:not([data-inline-link]) { min-height: 44px; }
-    #sidebar nav a { min-height: 44px; }
+    #sidebar a,
+    #sidebar-logout { min-height: 44px; }
     #sidebar { padding-bottom: env(safe-area-inset-bottom); }
     #app-structure > main > header {
         height: calc(4rem + env(safe-area-inset-top));
