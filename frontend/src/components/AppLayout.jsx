@@ -3,6 +3,7 @@ import { Menu, X } from 'lucide-react';
 import useMobileLayout from '../hooks/useMobileLayout';
 import { Outlet, Link, useLocation } from 'react-router-dom';
 import NoteSyncStatus from './notes/NoteSyncStatus';
+import { NOTES_ENABLED } from '../config/features';
 import { useAuth } from '../context/AuthContext';
 import { LogOut, LayoutDashboard, Users, FileText, FileSignature, Calculator, CalendarDays, Landmark, MapPinned, ListTodo, StickyNote, FileSearch, Pin, PinOff, Settings as SettingsIcon } from 'lucide-react';
 import logoLight from '../assets/logo-light.png';
@@ -252,7 +253,9 @@ const AppLayout = () => {
     } else {
         navItems = corretorNavItems;
     }
-    
+    // Notas pode estar desligada (config/features.js).
+    if (!NOTES_ENABLED) navItems = navItems.filter(item => item.to !== '/notes');
+
     const currentPage = navItems.find(item => item.to === location.pathname);
     const currentTone = GROUP_TONES[currentPage?.group] || GROUP_TONES.Administração;
     const navGroups = navItems.reduce((groups, item) => {

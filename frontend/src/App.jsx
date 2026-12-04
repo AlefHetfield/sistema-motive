@@ -8,6 +8,7 @@ import PrivateRoute from './components/PrivateRoute';
 import LoadingAnimation from './components/LoadingAnimation';
 import useMobileLayout from './hooks/useMobileLayout';
 import NoteSyncBoundary from './components/notes/NoteSyncBoundary';
+import { NOTES_ENABLED } from './config/features';
 
 const AppLayout = lazy(() => import('./components/AppLayout'));
 const Login = lazy(() => import('./pages/Login'));
@@ -47,7 +48,7 @@ const router = createBrowserRouter(createRoutesFromElements(
       <Route path="simulador" element={<HousingSimulator />} />
       <Route path="matriculas" element={<MatriculaSearch />} />
       <Route path="tasks" element={<Tasks />} />
-      <Route path="notes" element={<Notes />} />
+      <Route path="notes" element={NOTES_ENABLED ? <Notes /> : <Navigate to="/" replace />} />
       <Route path="agenda" element={<CalendarPage />} />
       <Route path="settings" element={<Settings />} />
       <Route path="users" element={<PrivateRoute requiredRole="ADM"><Navigate to="/settings?tab=users" replace /></PrivateRoute>} />
