@@ -19,7 +19,8 @@ if (!process.argv.includes('--worker')) {
   const queries = [
     [{ street: 'jatoba', city: 'sumare' }, 56],
     [{ q: 'rua' }, 154811],
-    [{ number: 's/n' }, 111922],
+    [{ number: 's/n' }, 138636],
+    [{ street: 'jatoba', city: 'sumare', number: '120' }, 0],
     [{ registration: '226740' }, 1],
     [{ street: 'inexistente-xyz' }, 0],
   ];
@@ -34,5 +35,5 @@ if (!process.argv.includes('--worker')) {
   assert.equal(index.search({ q: Array.from({ length: 60 }, (_, i) => String(i)).join(' ').slice(0, 180) }).total, 0);
   peakRss = Math.max(peakRss, process.memoryUsage().rss);
   assert.ok(peakRss < 320 * 1048576, `RSS amostrado excedeu 320 MiB: ${peakRss}`);
-  console.log(JSON.stringify({ heapLimitMiB: 128, queries: 101, sampledPeakRssMiB: Math.round(peakRss / 1048576), elapsedMs: Math.round(performance.now() - start) }));
+  console.log(JSON.stringify({ heapLimitMiB: 128, queries: queries.length * 20 + 1, sampledPeakRssMiB: Math.round(peakRss / 1048576), elapsedMs: Math.round(performance.now() - start) }));
 }

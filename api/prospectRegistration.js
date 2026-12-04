@@ -1,6 +1,5 @@
-import { normalize } from './matriculaSearch.js';
+import { normalize, streetKey } from './matriculaSearch.js';
 
-const streetKey = value => normalize(value).replace(/^(?:r|rua|av|avenida|trav|travessa|al|alameda|rod|rodovia)\s+/, '');
 const identifier = value => normalize(value).replace(/\s/g, '').replace(/^0+(?=\d)/, '');
 
 export function lookupProspectRegistration(searchIndex, address, page = 1) {

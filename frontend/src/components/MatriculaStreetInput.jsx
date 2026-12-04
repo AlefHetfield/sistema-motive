@@ -1,14 +1,15 @@
 import { useMemo, useState } from 'react';
 import { MapPin } from 'lucide-react';
-import { matchStreetSuggestions, normalizeStreetQuery } from '../utils/matriculaStreets';
+import { matchStreetSuggestions, prepareStreetCatalog } from '../utils/matriculaStreets';
 
 export default function MatriculaStreetInput({ value, city, streets, onChange, inputClass, inputId = 'matricula-street', hint, required = false }) {
   const [focused, setFocused] = useState(false);
   const [dismissed, setDismissed] = useState(false);
   const [active, setActive] = useState(-1);
-  const catalog = useMemo(() => streets.map(street => ({ ...street, key: normalizeStreetQuery(street.name) })), [streets]);
+  const catalog = useMemo(() => prepareStreetCatalog(streets), [streets]);
+  // Empty below two characters, so the list only opens once there is something to match.
   const suggestions = useMemo(() => matchStreetSuggestions(catalog, value, city), [catalog, value, city]);
-  const open = focused && !dismissed && normalizeStreetQuery(value).length >= 2 && suggestions.length > 0;
+  const open = focused && !dismissed && suggestions.length > 0;
   const activeIndex = active < suggestions.length ? active : -1;
 
   const select = name => {

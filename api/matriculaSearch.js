@@ -1,62 +1,130 @@
 import fs from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { decodeMatriculaData, encodeMatriculaData } from './matriculaData.js';
+import { matchesWords, nameWords, normalizeText, parseStreet, streetRelevance } from '../frontend/src/utils/matriculaStreets.js';
 
-export function normalize(value) {
-  return String(value ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
-    .replace(/[^a-z0-9]+/g, ' ').trim().replace(/\s+/g, ' ');
-}
+const PAGE_SIZE = 24;
+const NEARBY_LIMIT = 6;
+const collator = new Intl.Collator('pt-BR', { numeric: true, sensitivity: 'base' });
+// Searches meaning "sem número". The base also records these properties as 0 or blank.
+const WITHOUT_NUMBER_QUERIES = new Set(['sn', 's', 'semnumero', 'semn', 'snumero', 'snr', 'snro']);
 
-function streetKey(value) {
-  return normalize(value).replace(/^(?:r|rua|av|avenida|trav|travessa|al|alameda|rod|rodovia)\s+/, '');
+export const normalize = normalizeText;
+
+// The street name without its type, in the form the search compares: "R. Dr. Paulo" -> "doutor paulo".
+export function streetKey(value) {
+  return parseStreet(value).key;
 }
 
 function identifier(value) {
   return normalize(value).replace(/\s/g, '').replace(/^0+(?=\d)/, '');
 }
 
+// House numbers inside a source value: "120-A" -> 120, "482 e 650" -> 482 and 650, "1.486" -> 1486.
+// Digits glued to a letter ("C1", "s/n3") describe units or lots, and 0 means no number.
+export function numberParts(value) {
+  const text = normalize(String(value ?? '').replace(/(\d)\.(?=\d{3}(?!\d))/g, '$1'));
+  return [...text.matchAll(/(?<![a-z\d])0*(\d+)/g)].map(match => match[1]).filter(part => part !== '0');
+}
+
+// Ids that compare equal share a rank, so later sort keys decide between them.
+function rankIds(count, compare) {
+  const ids = Array.from({ length: count }, (_, id) => id).sort(compare);
+  const ranks = new Uint32Array(count);
+  let rank = 0;
+  ids.forEach((id, index) => {
+    if (index && compare(ids[index - 1], id) !== 0) rank++;
+    ranks[id] = rank;
+  });
+  return ranks;
+}
+
+const blankLast = (a, b) => Number(!a) - Number(!b);
+
 export function createMatriculaSearch(dataset) {
   const { rows, dictionaries, columns, rowCount } = decodeMatriculaData(dataset.version === 2 ? dataset : encodeMatriculaData(dataset));
   const normalized = dictionaries.map(values => values.map(normalize));
-  const keys = dictionaries.map((values, column) =>
-    [0, 1, 4, 5, 6].includes(column) ? values.map(identifier) : column === 3 ? values.map(streetKey) : normalized[column]);
+  const streets = dictionaries[3].map(parseStreet);
+  const streetWords = streets.map(street => street.key.split(' '));
+  const neighborhoodWords = dictionaries[7].map(nameWords);
+  const keys = dictionaries.map((values, column) => [0, 1, 4, 5, 6].includes(column) ? values.map(identifier)
+    : column === 3 ? streets.map(street => street.key) : column === 7 ? neighborhoodWords.map(words => words.join(' ')) : normalized[column]);
+  // Spellings of one street ("Rua Dr. Paulo", "R. Doutor Paulo") share an identity: same type and name.
+  const streetIdentity = streets.map(street => street.key && `${street.type}|${street.key}`);
+  const houseNumbers = dictionaries[4].map(numberParts);
+  const numbered = Uint8Array.from(houseNumbers, parts => parts.length > 0);
+  // "s/n", "s/nº", "0" and blank; values like "C120" have no house number but are not "sem número" either.
+  const withoutNumber = Uint8Array.from(dictionaries[4], value => !/[1-9]/.test(value));
   const cityLabels = new Map();
   const streetCatalog = new Map();
+  const spellingCounts = new Uint32Array(dictionaries[3].length);
   let unavailable = 0;
   for (let row = 0; row < rowCount; row++) {
     const offset = row * 10;
     const cityId = rows[offset + 8];
     const city = keys[8][cityId];
     const streetId = rows[offset + 3];
-    const streetName = dictionaries[3][streetId];
-    const streetIdentity = normalized[3][streetId];
-    if (streetIdentity) {
-      let street = streetCatalog.get(streetIdentity);
+    const identity = streetIdentity[streetId];
+    if (identity) {
+      let street = streetCatalog.get(identity);
       if (!street) {
-        street = { name: streetName, cities: new Set() };
-        streetCatalog.set(streetIdentity, street);
+        street = { spellings: new Set(), cities: new Set() };
+        streetCatalog.set(identity, street);
       }
+      street.spellings.add(streetId);
       street.cities.add(city);
+      spellingCounts[streetId]++;
     }
     if (city && city !== '0' && !cityLabels.has(city)) cityLabels.set(city, dictionaries[8][cityId]);
     const registration = keys[0][rows[offset]];
     if (!registration || registration === '0') unavailable++;
   }
   const cities = [...cityLabels].map(([value, label]) => ({ value, label })).sort((a, b) => a.label.localeCompare(b.label, 'pt-BR'));
+  // Each street is suggested once, under the spelling most used in the base.
+  const displayName = new Map([...streetCatalog].map(([identity, street]) => [identity,
+    dictionaries[3][[...street.spellings].reduce((best, id) => spellingCounts[id] > spellingCounts[best] ? id : best)]]));
   const metadata = {
     total: rowCount, source: dataset.source, sheet: dataset.sheet, importedAt: dataset.importedAt,
     cities, unavailable,
-    streets: [...streetCatalog.values()].map(street => ({ name: street.name, cities: [...street.cities] }))
+    streets: [...streetCatalog].map(([identity, street]) => ({ name: displayName.get(identity), cities: [...street.cities] }))
       .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR')),
   };
+
+  // Rows are scanned in one fixed order: street, city, house number (no number last), block and lot.
+  // Spellings of a street share a rank, so their records stay together.
+  const streetRank = rankIds(dictionaries[3].length, (a, b) => blankLast(keys[3][a], keys[3][b])
+    || collator.compare(keys[3][a], keys[3][b]) || collator.compare(streets[a].type, streets[b].type));
+  const cityRank = rankIds(dictionaries[8].length, (a, b) => {
+    const known = id => keys[8][id] && keys[8][id] !== '0';
+    return Number(!known(a)) - Number(!known(b)) || collator.compare(keys[8][a], keys[8][b]);
+  });
+  // "s/n", "0" and blank are one group, ordered by block and lot.
+  const numberRank = rankIds(dictionaries[4].length, (a, b) => numbered[b] - numbered[a]
+    || (numbered[a] ? Number(houseNumbers[a][0]) - Number(houseNumbers[b][0]) || collator.compare(keys[4][a], keys[4][b]) : 0));
+  const identifierRank = column => rankIds(dictionaries[column].length, (a, b) => blankLast(keys[column][a], keys[column][b])
+    || collator.compare(keys[column][a], keys[column][b]));
+  const blockRank = identifierRank(6);
+  const lotRank = identifierRank(5);
+  const order = Uint32Array.from({ length: rowCount }, (_, row) => row).sort((a, b) => {
+    const left = a * 10;
+    const right = b * 10;
+    return streetRank[rows[left + 3]] - streetRank[rows[right + 3]]
+      || cityRank[rows[left + 8]] - cityRank[rows[right + 8]]
+      || numberRank[rows[left + 4]] - numberRank[rows[right + 4]]
+      || blockRank[rows[left + 6]] - blockRank[rows[right + 6]]
+      || lotRank[rows[left + 5]] - lotRank[rows[right + 5]]
+      || a - b;
+  });
 
   return {
     metadata,
     search(params = {}) {
       const get = key => typeof params[key] === 'string' ? params[key].trim().slice(0, 180) : '';
       const q = normalize(get('q'));
-      const street = streetKey(get('street'));
-      const neighborhood = normalize(get('neighborhood'));
+      const streetQuery = parseStreet(get('street'));
+      const street = streetQuery.key;
+      const neighborhoodQuery = nameWords(get('neighborhood'));
+      const neighborhood = neighborhoodQuery.join(' ');
       const city = normalize(get('city'));
       const number = identifier(get('number'));
       const lot = identifier(get('lot'));
@@ -64,22 +132,34 @@ export function createMatriculaSearch(dataset) {
       const registration = identifier(get('registration'));
       const fiscal = identifier(get('fiscal'));
       const page = Math.min(100000, Math.max(1, Number.parseInt(get('page'), 10) || 1));
-      const pageSize = 24;
+      const pageSize = PAGE_SIZE;
       const active = Boolean(q || street || neighborhood || number || lot || block || registration || fiscal);
-      if (!active) return { results: [], total: 0, page: 1, pages: 0, pageSize, suggestions: [], needsQuery: true };
+      if (!active) return { results: [], total: 0, page: 1, pages: 0, pageSize, suggestions: [], numberContext: null, needsQuery: true };
       const tokens = [...new Set(q.split(' ').filter(Boolean))];
-      const streetTokens = street.split(' ').filter(Boolean);
       // Evaluate filters once per distinct field, then scan integer references.
       // Free-text tokens may match different columns, just as in the original search.
-      const filters = [[8, city], [4, number], [5, lot], [6, block], [0, registration], [1, fiscal]]
+      const filters = [[8, city], [5, lot], [6, block], [0, registration], [1, fiscal]]
         .filter(([, value]) => value)
         .map(([column, value]) => [column, Uint8Array.from(keys[column], key => key === value)]);
-      if (street) filters.push([3, Uint8Array.from(keys[3], key => streetTokens.every(token => key.includes(token)))]);
-      if (neighborhood) filters.push([7, Uint8Array.from(keys[7], key => key.includes(neighborhood))]);
+      // Street and neighborhood match by words, in any order, with abbreviations spelled out.
+      if (street) {
+        const words = street.split(' ');
+        filters.push([3, Uint8Array.from(streetWords, name => matchesWords(name, words, true))]);
+      }
+      if (neighborhood) filters.push([7, Uint8Array.from(neighborhoodWords, name => matchesWords(name, neighborhoodQuery, true))]);
       const textMatches = tokens.map(token => normalized.map(values => Uint8Array.from(values, value => value.includes(token))));
-      const matches = [];
-      const suggestedStreets = new Set();
-      scan: for (let row = 0; row < rowCount; row++) {
+      // A typed number also finds "120-A" or "118 e 120"; "s/n" finds every record without a number.
+      const withoutNumberSearch = WITHOUT_NUMBER_QUERIES.has(number);
+      const numericSearch = /^\d+$/.test(number);
+      const acceptedNumbers = number ? Uint8Array.from(keys[4], (key, id) => withoutNumberSearch
+        ? withoutNumber[id] : key === number || (numericSearch && houseNumbers[id].includes(number))) : null;
+      // With a street or neighborhood, count what the other filters find so a miss on the number is not a dead end.
+      const context = number && (street || neighborhood) ? { total: 0, withoutNumber: 0, numbers: new Set() } : null;
+      // The typed street first (same type, then any type), then names starting with it, then the rest.
+      const streetGroup = street ? Uint8Array.from(streets, name => streetRelevance(name, streetQuery)) : null;
+      const groups = [[], [], [], []];
+      scan: for (let index = 0; index < rowCount; index++) {
+        const row = order[index];
         const offset = row * 10;
         for (let filter = 0; filter < filters.length; filter++) {
           const [column, accepted] = filters[filter];
@@ -92,15 +172,36 @@ export function createMatriculaSearch(dataset) {
           }
           if (!found) continue scan;
         }
-        matches.push(row);
-        const address = dictionaries[3][rows[offset + 3]];
-        if (suggestedStreets.size < 6 && address) suggestedStreets.add(address);
+        if (acceptedNumbers) {
+          const numberId = rows[offset + 4];
+          if (context) {
+            context.total++;
+            if (numbered[numberId]) context.numbers.add(numberId);
+            if (withoutNumber[numberId]) context.withoutNumber++;
+          }
+          if (!acceptedNumbers[numberId]) continue;
+        }
+        groups[streetGroup ? streetGroup[rows[offset + 3]] : 0].push(row);
       }
+      // Without a street everything is in the first group: use it as is rather than copy up to 171 thousand rows.
+      const matches = streetGroup ? groups.flat() : groups[0];
       const pages = Math.ceil(matches.length / pageSize);
       const currentPage = Math.min(page, pages || 1);
-      const suggestions = [...suggestedStreets];
+      const suggestions = [];
+      const suggested = new Set();
+      for (let index = 0; index < matches.length && suggestions.length < 6; index++) {
+        const identity = streetIdentity[rows[matches[index] * 10 + 3]];
+        if (identity && !suggested.has(identity)) {
+          suggested.add(identity);
+          suggestions.push(displayName.get(identity));
+        }
+      }
       return {
         total: matches.length, page: currentPage, pages, pageSize, suggestions, needsQuery: false,
+        numberContext: context && {
+          total: context.total, withoutNumber: context.withoutNumber, withoutNumberSearch,
+          nearby: numericSearch ? nearbyNumbers(context.numbers, acceptedNumbers, Number(number)) : [],
+        },
         results: matches.slice((currentPage - 1) * pageSize, currentPage * pageSize).map(row => {
           const offset = row * 10;
           const registration = keys[0][rows[offset]];
@@ -113,6 +214,21 @@ export function createMatriculaSearch(dataset) {
       };
     },
   };
+
+  // The closest registered numbers, listed in ascending order, one entry per spelling.
+  function nearbyNumbers(numberIds, acceptedNumbers, target) {
+    const candidates = new Map();
+    for (const id of numberIds) {
+      if (acceptedNumbers[id] || candidates.has(keys[4][id])) continue;
+      const parts = houseNumbers[id].map(Number);
+      candidates.set(keys[4][id], {
+        value: dictionaries[4][id].trim(), first: parts[0],
+        distance: Math.min(...parts.map(part => Math.abs(part - target))),
+      });
+    }
+    return [...candidates.values()].sort((a, b) => a.distance - b.distance || a.first - b.first)
+      .slice(0, NEARBY_LIMIT).sort((a, b) => a.first - b.first || collator.compare(a.value, b.value)).map(item => item.value);
+  }
 }
 
 let searchIndex;

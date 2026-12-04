@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import express from 'express';
-import { createMatriculaSearch, getMatriculaSearch } from '../api/matriculaSearch.js';
+import { createMatriculaSearch, getMatriculaSearch, numberParts } from '../api/matriculaSearch.js';
 import { createMatriculaRouter } from '../api/matriculaRoutes.js';
 import { encodeMatriculaData, decodeMatriculaData } from '../api/matriculaData.js';
-import { matchStreetSuggestions, normalizeStreetQuery } from '../frontend/src/utils/matriculaStreets.js';
+import { matchStreetSuggestions, nameWords, parseStreet, prepareStreetCatalog } from '../frontend/src/utils/matriculaStreets.js';
 
 const columns = ['matricula', 'indicadorFiscal', 'tipoImovel', 'endereco', 'numero', 'lote', 'quadra', 'bairro', 'cidade', 'imovel'];
 
@@ -39,7 +39,7 @@ test('acentos, abreviações, cidades e filtros combinados preservam identificad
 
 test('autocomplete deduplica ruas e filtra localmente por cidade, acentos e abreviações', () => {
   assert.equal(fixture.metadata.streets.length, 2);
-  const catalog = fixture.metadata.streets.map(street => ({ ...street, key: normalizeStreetQuery(street.name) }));
+  const catalog = prepareStreetCatalog(fixture.metadata.streets);
   assert.deepEqual(matchStreetSuggestions(catalog, 'av. sao', 'sumare').map(street => street.name), ['Avenida São João']);
   assert.equal(matchStreetSuggestions(catalog, 'sao', 'hortolandia').length, 1);
   assert.equal(matchStreetSuggestions(catalog, 'flores', 'hortolandia').length, 0);
@@ -57,6 +57,65 @@ test('autocomplete prioriza início do nome e limita a oito sugestões', () => {
   assert.ok(results.every(street => street.key.startsWith('joao')));
 });
 
+test('nomes são lidos com abreviações por extenso, sem "de/da/do" e sem o tipo do logradouro', () => {
+  assert.deepEqual(parseStreet('R. Dr. Paulo'), { type: 'rua', key: 'doutor paulo' });
+  assert.deepEqual(parseStreet('Rua Doutor Paulo'), parseStreet('R. Dr. Paulo'));
+  assert.deepEqual(parseStreet('Rua das Flores'), { type: 'rua', key: 'flores' });
+  assert.deepEqual(parseStreet('Avenida AV.DOM PEDRO I'), { type: 'avenida', key: 'dom pedro i' });
+  assert.deepEqual(parseStreet('RUa. 06'), { type: 'rua', key: '6' });
+  assert.deepEqual(parseStreet('Estr. 06'), { type: 'estrada', key: '6' });
+  assert.deepEqual(parseStreet('Rua Sta.Bárbara'), { type: 'rua', key: 'santa barbara' });
+  assert.deepEqual(parseStreet('Rua E'), { type: 'rua', key: 'e' }, 'Ruas com nome de letra continuam pesquisáveis.');
+  assert.deepEqual(parseStreet('Rua'), { type: '', key: 'rua' });
+  assert.deepEqual(parseStreet('Rua S'), { type: 'rua', key: 's' }, 'Letras soltas não viram abreviações.');
+  assert.deepEqual(nameWords('PQ.RES.CASARAO'), ['parque', 'residencial', 'casarao']);
+  assert.deepEqual(nameWords('JD. DO BOSQUE'), ['jardim', 'bosque']);
+});
+
+test('rua e bairro casam por início de palavra, com abreviações e em qualquer ordem', () => {
+  const index = createMatriculaSearch({ columns, records: [
+    ['1', '', '', 'Rua Dr. Paulo Mangabeira', '10', '', '', 'JARDIM BASILICATA', 'Sumaré', ''],
+    ['2', '', '', 'Rua Doutor Paulo Mangabeira', '20', '', '', 'JD. BASILICATA', 'Sumaré', ''],
+    ['3', '', '', 'Rua Geraldo Rodrigues', '30', '', '', 'PQ. DAS NAÇÕES', 'Sumaré', ''],
+    ['4', '', '', 'Rua 06', '40', '', '', 'VILA SOMA', 'Sumaré', ''],
+    ['5', '', '', 'Avenida 6', '50', '', '', 'VILA SOMA', 'Sumaré', ''],
+    ['6', '', '', 'Rua 60', '60', '', '', 'VILA SOMA', 'Sumaré', ''],
+    ['7', '', '', 'Rua das Flores', '70', '', '', 'VILA SOMA', 'Sumaré', ''],
+  ] });
+  const found = params => index.search(params).results.map(row => row.matricula);
+  assert.deepEqual(found({ street: 'Rua Doutor Paulo' }), ['1', '2']);
+  assert.deepEqual(found({ street: 'dr. mangabeira' }), ['1', '2']);
+  assert.deepEqual(found({ street: 'dou paulo' }), ['1', '2']);
+  assert.deepEqual(found({ street: 'dr' }), ['1', '2'], '"dr" não casa com o meio de "Rodrigues".');
+  assert.deepEqual(found({ street: 'Rua 6' }), ['4', '5'], '"6" encontra "06" mas não "60".');
+  assert.deepEqual(found({ street: 'Avenida 6' }), ['5', '4'], 'O tipo digitado vem primeiro.');
+  assert.deepEqual(found({ street: 'rua flores' }), ['7']);
+  assert.deepEqual(found({ street: 'Rua de las Flores' }), [], 'Palavras que não existem no nome continuam exigidas.');
+  for (const neighborhood of ['jd basilicata', 'basilicata jardim', 'Jardim Basilicata', 'basil']) {
+    assert.deepEqual(found({ neighborhood }), ['1', '2'], neighborhood);
+  }
+  assert.deepEqual(found({ neighborhood: 'parque nacoes' }), ['3']);
+  assert.deepEqual(found({ neighborhood: 'licata' }), [], 'O bairro casa pelo início das palavras.');
+});
+
+test('catálogo de ruas reúne grafias da mesma rua sob a mais usada e mantém tipos distintos', () => {
+  const index = createMatriculaSearch({ columns, records: [
+    ['1', '', '', 'Rua Dr. Paulo', '', '', '', '', 'Sumaré', ''],
+    ['2', '', '', 'Rua Dr. Paulo', '', '', '', '', 'Sumaré', ''],
+    ['3', '', '', 'R. Doutor Paulo', '', '', '', '', 'Hortolândia', ''],
+    ['4', '', '', 'Avenida Doutor Paulo', '', '', '', '', 'Sumaré', ''],
+  ] });
+  assert.deepEqual(index.metadata.streets, [
+    { name: 'Avenida Doutor Paulo', cities: ['sumare'] },
+    { name: 'Rua Dr. Paulo', cities: ['sumare', 'hortolandia'] },
+  ]);
+  const catalog = prepareStreetCatalog(index.metadata.streets);
+  assert.deepEqual(matchStreetSuggestions(catalog, 'doutor paulo', '').map(street => street.name), ['Avenida Doutor Paulo', 'Rua Dr. Paulo']);
+  assert.deepEqual(matchStreetSuggestions(catalog, 'r dr paulo', '').map(street => street.name), ['Rua Dr. Paulo', 'Avenida Doutor Paulo']);
+  assert.deepEqual(matchStreetSuggestions(catalog, 'pau', 'hortolandia').map(street => street.name), ['Rua Dr. Paulo']);
+  assert.deepEqual(index.search({ street: 'paulo' }).suggestions, ['Avenida Doutor Paulo', 'Rua Dr. Paulo']);
+});
+
 test('ausência de dados, entrada inválida e busca sem critérios', () => {
   assert.equal(fixture.search({ street: 'flores' }).results[0].matriculaDisponivel, false);
   assert.equal(fixture.search({ street: 'flores', number: '0' }).total, 0);
@@ -66,6 +125,66 @@ test('ausência de dados, entrada inválida e busca sem critérios', () => {
   assert.equal(fixture.search({ q: 'JARDIM AZUL', page: '-4' }).page, 1);
   assert.equal(fixture.search({ q: 'JOAO AZUL SUMARE 00123' }).total, 1);
   assert.equal(fixture.search({ q: 'JOAO JOAO' }).total, 3);
+});
+
+test('número encontra variações da fonte e s/n reúne os registros sem número', () => {
+  assert.deepEqual(numberParts('120-A'), ['120']);
+  assert.deepEqual(numberParts('482 e 650'), ['482', '650']);
+  assert.deepEqual(numberParts('1.486'), ['1486']);
+  assert.deepEqual(numberParts('0120'), ['120']);
+  assert.deepEqual(numberParts('647 C1'), ['647']);
+  for (const value of ['', '0', 's/n', 's/nº', 's/n3', 'Lote']) assert.deepEqual(numberParts(value), [], value);
+  const index = createMatriculaSearch({ columns, records: ['120', '120-A', '118 e 120', '1120', 'C120', '1.486', 's/nº', '0', '', 'S/N']
+    .map((number, row) => [String(row + 1), '', '', 'Rua A', number, '', '', '', 'Sumaré', '']) });
+  const numbers = query => index.search({ street: 'Rua A', number: query }).results.map(row => row.numero);
+  assert.deepEqual(numbers('120'), ['118 e 120', '120', '120-A']);
+  assert.deepEqual(numbers('120-a'), ['120-A']);
+  assert.deepEqual(numbers('1486'), ['1.486']);
+  assert.deepEqual(numbers('s/n').sort(), ['', '0', 'S/N', 's/nº'].sort());
+  assert.deepEqual(numbers('sem número').sort(), ['', '0', 'S/N', 's/nº'].sort());
+  assert.equal(index.search({ number: 's/n' }).numberContext, null, 'Sem rua ou bairro não há contexto a oferecer.');
+});
+
+test('número ausente mostra quantos registros os demais filtros encontram e os números próximos', () => {
+  const index = createMatriculaSearch({ columns, records: [
+    ['1', '', '', 'Rua Jatobá', '30', '', '', 'Jardim', 'Sumaré', ''],
+    ['2', '', '', 'Rua Jatoba', '125', '', '', 'Jardim', 'Sumaré', ''],
+    ['3', '', '', 'Rua Jatobá', '125-A', '', '', 'Jardim', 'Sumaré', ''],
+    ['4', '', '', 'Rua Jatobá', '155', '', '', 'Jardim', 'Sumaré', ''],
+    ['5', '', '', 'Rua Jatobá', '900', '', '', 'Jardim', 'Sumaré', ''],
+    ['6', '', '', 'Rua Jatobá', 's/n', '04', '11', 'Jardim', 'Sumaré', ''],
+    ['7', '', '', 'Rua Jatobá', '0', '02', '11', 'Jardim', 'Sumaré', ''],
+    ['8', '', '', 'Rua Jatobá', '120', '', '', 'Jardim', 'Hortolândia', ''],
+  ] });
+  const miss = index.search({ street: 'Rua Jatobá', number: '120', city: 'sumare' });
+  assert.equal(miss.total, 0);
+  assert.equal(miss.numberContext.total, 7);
+  assert.equal(miss.numberContext.withoutNumber, 2);
+  assert.equal(miss.numberContext.withoutNumberSearch, false);
+  assert.deepEqual(miss.numberContext.nearby, ['30', '125', '125-A', '155', '900']);
+  const hit = index.search({ street: 'Rua Jatobá', number: '125', city: 'sumare' });
+  assert.equal(hit.total, 2);
+  assert.ok(!hit.numberContext.nearby.some(value => value.startsWith('125')), 'Números já encontrados não são sugeridos.');
+  const withoutNumber = index.search({ street: 'Rua Jatobá', number: 's/n', city: 'sumare' });
+  assert.equal(withoutNumber.numberContext.withoutNumberSearch, true);
+  assert.deepEqual(withoutNumber.numberContext.nearby, []);
+  assert.deepEqual(withoutNumber.results.map(row => row.lote), ['02', '04'], 'Sem número, a ordem segue quadra e lote.');
+  assert.equal(index.search({ street: 'Rua Jatobá', number: '7000', city: 'americana' }).numberContext.total, 0);
+});
+
+test('resultados seguem rua, cidade, número, quadra e lote, com o nome exato da rua primeiro', () => {
+  const index = createMatriculaSearch({ columns, records: [
+    ['1', '', '', 'Rua Antônio Jatobá', '1', '', '', '', 'Sumaré', ''],
+    ['2', '', '', 'Rua Jatobá', 's/n', '10', '02', '', 'Sumaré', ''],
+    ['3', '', '', 'Rua Jatobá do Sul', '5', '', '', '', 'Sumaré', ''],
+    ['4', '', '', 'Rua Jatobá', '100', '', '', '', 'Sumaré', ''],
+    ['5', '', '', 'RUA JATOBA', '9', '', '', '', 'Sumaré', ''],
+    ['6', '', '', 'Rua Jatobá', '0', '2', '02', '', 'Sumaré', ''],
+    ['7', '', '', 'Rua Jatobá', 's/nº', '01', '01', '', 'Sumaré', ''],
+    ['8', '', '', 'Rua Jatobá', '9', '', '', '', 'Hortolândia', ''],
+  ] });
+  assert.deepEqual(index.search({ street: 'jatoba' }).results.map(row => row.matricula), ['8', '5', '4', '7', '6', '2', '3', '1']);
+  assert.deepEqual(index.search({ street: 'jatoba' }).suggestions, ['Rua Jatobá', 'Rua Jatobá do Sul', 'Rua Antônio Jatobá']);
 });
 
 test('paginação não perde registros nem repete linhas', () => {
@@ -83,6 +202,12 @@ test('base real: contagem, registro conhecido e distinção por lote', () => {
   const result = index.search({ street: 'r. jatoba', city: 'sumare', neighborhood: 'basilicata', lot: '04-B', block: '11' });
   assert.ok(result.results.some(row => row.matricula === '226740' && row.numero === 's/nº'));
   assert.ok(!result.results.some(row => row.matricula === '226739'));
+  const miss = index.search({ street: 'Rua Jatobá', number: '120', city: 'sumare' });
+  assert.equal(miss.total, 0);
+  assert.equal(miss.numberContext.total, 56);
+  assert.equal(miss.numberContext.withoutNumber, 37);
+  assert.ok(miss.numberContext.nearby.includes('125'));
+  assert.equal(index.search({ street: 'Rua Jatobá', number: 's/n', city: 'sumare' }).total, 37);
   console.log(`Base carregada e consultada em ${Math.round(performance.now() - started)} ms; ${index.metadata.unavailable} registros sem matrícula válida.`);
 });
 
