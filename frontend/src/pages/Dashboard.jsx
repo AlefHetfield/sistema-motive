@@ -4,12 +4,14 @@ import {
     AlertCircle,
     AlertTriangle,
     ArrowRight,
+    Banknote,
     Building2,
     CalendarDays,
     CheckCircle2,
     ChevronRight,
     Clock3,
     FileText,
+    HandCoins,
     Home,
     MapPinned,
     ListTodo,
@@ -21,13 +23,18 @@ import {
 import { toast } from 'sonner';
 import HealthCheck from '../components/HealthCheck';
 import StatusBadge from '../components/ui/StatusBadge';
+import MarketPanel from '../components/dashboard/MarketPanel';
+import TodayAgenda from '../components/dashboard/TodayAgenda';
 import { AVAILABILITY_REVIEW_DAYS } from '../components/properties/propertyConstants';
 import { useAuth } from '../context/AuthContext';
 import { API_BASE_URL } from '../config/api';
 import { fetchClients, fetchProperties, taskApi } from '../services/api';
+import { summarizeClientCommissions } from '../utils/clientCommission';
+import { formatRelativeTime } from '../utils/relativeTime';
 import { taskDateLabel } from '../utils/taskDates';
 
-const FINAL_STATUSES = ['Assinado-Movido', 'Assinado', 'Arquivado'];
+const SIGNED_STATUSES = ['Assinado-Movido', 'Assinado'];
+const FINAL_STATUSES = [...SIGNED_STATUSES, 'Arquivado'];
 const ATTENTION_STATUSES = ['Inconforme', 'Aguardando Reserva'];
 const DAY_IN_MS = 24 * 60 * 60 * 1000;
 
@@ -49,22 +56,23 @@ const daysSince = value => {
     return date ? Math.max(0, Math.floor((Date.now() - date.getTime()) / DAY_IN_MS)) : null;
 };
 
-const formatRelativeTime = value => {
-    const date = safeDate(value);
-    if (!date) return 'agora';
-    const minutes = Math.max(0, Math.floor((Date.now() - date.getTime()) / 60000));
-    if (minutes < 1) return 'agora';
-    if (minutes < 60) return `há ${minutes} min`;
-    if (minutes < 1440) return `há ${Math.floor(minutes / 60)} h`;
-    const days = Math.floor(minutes / 1440);
-    return `há ${days} dia${days === 1 ? '' : 's'}`;
+// "Sexta-feira, 04 de dezembro": só a primeira letra em maiúscula.
+const formatLongDate = date => {
+    const text = new Intl.DateTimeFormat('pt-BR', { weekday: 'long', day: '2-digit', month: 'long' }).format(date);
+    return `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
 };
 
-const formatLongDate = date => new Intl.DateTimeFormat('pt-BR', {
-    weekday: 'long',
-    day: '2-digit',
-    month: 'long',
-}).format(date);
+const currency = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 });
+const plural = (count, singular, pluralForm) => `${count} ${count === 1 ? singular : pluralForm}`;
+const monthKey = date => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
+
+// Mês da assinatura ("2026-12"). A data de assinatura é só dia, sem hora: lida como texto, não vira o dia
+// anterior no fuso de Brasília. Sem ela, vale a última atualização do cliente.
+const signatureMonth = client => {
+    if (client.dataAssinaturaContrato) return String(client.dataAssinaturaContrato).slice(0, 7);
+    const fallback = safeDate(client.ultimaAtualizacao || client.updatedAt);
+    return fallback ? monthKey(fallback) : '';
+};
 
 const activityLabel = action => ({
     created: 'cadastrou',
@@ -73,25 +81,23 @@ const activityLabel = action => ({
     deleted: 'excluiu',
 }[action] || 'atualizou');
 
+// Ícone ao lado do nome, para o valor (que pode ser em reais) ter a largura toda do cartão.
 const MetricCard = props => {
     const Icon = props.icon;
     return (
     <Link
         to={props.to}
-        className="group min-w-0 bg-white p-3 transition-colors hover:bg-slate-50/80 sm:p-5"
+        title={props.title}
+        className={`group min-w-0 bg-white p-3 transition-colors hover:bg-slate-50/80 sm:p-5 ${props.className || ''}`}
     >
-        <div className="flex items-start justify-between gap-2 sm:gap-4">
-            <div>
-                <p className="text-xs font-medium text-gray-500 sm:text-sm">{props.label}</p>
-                <p className="mt-2 text-2xl font-bold tracking-tight text-gray-900 sm:text-3xl">{props.value}</p>
-            </div>
-            <div className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl sm:h-10 sm:w-10 ${props.tone}`}>
-                <Icon size={21} />
-            </div>
+        <div className="flex items-center gap-2.5">
+            <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${props.tone}`}><Icon size={17} /></span>
+            <p className="min-w-0 truncate text-xs font-medium text-gray-500 sm:text-sm">{props.label}</p>
         </div>
-        <div className="mt-3 hidden items-center justify-between gap-2 sm:flex">
+        <p className="mt-3 truncate text-2xl font-bold tabular-nums tracking-tight text-gray-900 sm:text-[1.75rem] sm:leading-9">{props.value}</p>
+        <div className="mt-2 flex items-center justify-between gap-2">
             <span className="truncate text-xs text-gray-500">{props.helper}</span>
-            <ChevronRight size={15} className="shrink-0 text-gray-300 transition group-hover:translate-x-0.5 group-hover:text-primary" />
+            <ChevronRight size={15} className="hidden shrink-0 text-gray-300 transition group-hover:translate-x-0.5 group-hover:text-primary sm:block" />
         </div>
     </Link>
     );
@@ -142,11 +148,12 @@ const Dashboard = () => {
             return age !== null && age >= 7;
         });
         const today = new Date();
-        const signedThisMonth = clients.filter(client => {
-            if (!['Assinado-Movido', 'Assinado'].includes(client.status)) return false;
-            const signedAt = safeDate(client.dataAssinaturaContrato || client.ultimaAtualizacao || client.updatedAt);
-            return signedAt && signedAt.getMonth() === today.getMonth() && signedAt.getFullYear() === today.getFullYear();
-        });
+        const financing = active.reduce((sum, client) => sum + (Number(client.valorFinanciado) || 0), 0);
+        const signed = clients.filter(client => SIGNED_STATUSES.includes(client.status));
+        const signedThisMonth = signed.filter(client => signatureMonth(client) === monthKey(today));
+        const signedLastMonth = signed.filter(client => signatureMonth(client) === monthKey(new Date(today.getFullYear(), today.getMonth() - 1, 1)));
+        // Comissões ainda não pagas das vendas em andamento e das já assinadas (as arquivadas ficam de fora).
+        const commissions = summarizeClientCommissions(clients.filter(client => client.status !== 'Arquivado' && client.venda === true && client.comissaoPaga !== true));
         const overdueProperties = properties.filter(property => {
             if (property.status === 'Confirmando disponibilidade') return true;
             if (property.status !== 'Disponível') return false;
@@ -189,7 +196,7 @@ const Dashboard = () => {
             .sort((a, b) => b.score - a.score)
             .slice(0, 8);
 
-        return { active, operational, waitingAction, stalled, signedThisMonth, overdueProperties, priorities };
+        return { active, operational, waitingAction, stalled, financing, commissions, signedThisMonth, signedLastMonth, overdueProperties, priorities };
     }, [clients, properties]);
 
     if (isLoading) {
@@ -227,7 +234,7 @@ const Dashboard = () => {
                     <div className="flex items-center justify-between gap-3">
                         <div className="min-w-0">
                             <h2 className="text-xl font-bold tracking-tight text-gray-900">Olá, {firstName}.</h2>
-                            <p className="mt-1 text-xs capitalize text-gray-500">{formatLongDate(new Date())}</p>
+                            <p className="mt-1 text-xs text-gray-500">{formatLongDate(new Date())}</p>
                         </div>
                         <HealthCheck />
                     </div>
@@ -254,11 +261,41 @@ const Dashboard = () => {
                     </div>
                 )}
 
-                <section className="app-card grid grid-cols-2 gap-px overflow-hidden rounded-2xl border bg-[#E7ECEF] xl:grid-cols-4">
-                    <MetricCard label="Clientes ativos" value={dashboard.active.length} helper={`${dashboard.operational.length} em andamento`} icon={Users} tone="bg-blue-50 text-primary" to="/clients" />
-                    <MetricCard label="Aguardando ação" value={dashboard.waitingAction.length} helper="Inconformes ou aguardando reserva" icon={AlertTriangle} tone="bg-red-50 text-red-600" to="/clients" />
-                    <MetricCard label="Parados há 7+ dias" value={dashboard.stalled.length} helper="Clientes sem atualização recente" icon={Clock3} tone="bg-amber-50 text-amber-600" to="/clients" />
-                    <MetricCard label="Assinados no mês" value={dashboard.signedThisMonth.length} helper="Contratos concluídos neste mês" icon={CheckCircle2} tone="bg-emerald-50 text-emerald-600" to="/clients" />
+                {/* Celular: o primeiro ocupa a linha e os outros vão em pares; tablet: 3 + 2; tela larga: os 5 lado a lado. */}
+                <section className="app-card grid grid-cols-2 gap-px overflow-hidden rounded-2xl border bg-[#E7ECEF] sm:grid-cols-6 xl:grid-cols-5">
+                    <MetricCard
+                        className="col-span-2 xl:col-span-1"
+                        label="Em financiamento"
+                        value={currency.format(dashboard.financing)}
+                        helper={`${plural(dashboard.active.length, 'cliente ativo', 'clientes ativos')}${dashboard.active.length > dashboard.operational.length ? ` · ${dashboard.active.length - dashboard.operational.length} em espera` : ''}`}
+                        title="Soma dos valores financiados dos clientes ativos"
+                        icon={Banknote}
+                        tone="bg-blue-50 text-primary"
+                        to="/clients"
+                    />
+                    <MetricCard
+                        className="sm:col-span-2 xl:col-span-1"
+                        label="Comissões a receber"
+                        value={currency.format(Number(dashboard.commissions.total) || 0)}
+                        helper={dashboard.commissions.count
+                            ? `${plural(dashboard.commissions.count, 'venda', 'vendas')}${dashboard.commissions.missingCount ? ` · ${dashboard.commissions.missingCount} a informar` : ''}${dashboard.commissions.reviewCount ? ` · ${dashboard.commissions.reviewCount} a revisar` : ''}`
+                            : 'Nenhuma comissão pendente'}
+                        title="Vendas em andamento e já assinadas com comissão ainda não paga"
+                        icon={HandCoins}
+                        tone="bg-violet-50 text-violet-600"
+                        to="/clients"
+                    />
+                    <MetricCard
+                        className="sm:col-span-2 xl:col-span-1"
+                        label="Assinados no mês"
+                        value={dashboard.signedThisMonth.length}
+                        helper={`Mês passado: ${dashboard.signedLastMonth.length}`}
+                        icon={CheckCircle2}
+                        tone="bg-emerald-50 text-emerald-600"
+                        to="/clients"
+                    />
+                    <MetricCard className="sm:col-span-3 xl:col-span-1" label="Aguardando ação" value={dashboard.waitingAction.length} helper="Inconformes ou aguardando reserva" icon={AlertTriangle} tone="bg-red-50 text-red-600" to="/clients" />
+                    <MetricCard className="sm:col-span-3 xl:col-span-1" label="Parados há 7+ dias" value={dashboard.stalled.length} helper="Clientes sem atualização recente" icon={Clock3} tone="bg-amber-50 text-amber-600" to="/clients" />
                 </section>
 
                 <section className="grid gap-5 xl:grid-cols-3">
@@ -311,8 +348,14 @@ const Dashboard = () => {
                         )}
                     </div>
 
+                    {/* Coluna da direita: tarefas e, logo abaixo, a agenda do dia. */}
+                    <div className="flex min-w-0 flex-col gap-5">
                     {taskDashboard&&<div className="app-card overflow-hidden rounded-2xl border bg-white"><div className="flex items-start justify-between gap-3 border-b border-gray-100 px-4 py-4"><div><div className="flex items-center gap-2"><ListTodo size={18} className="text-primary"/><h2 className="font-bold text-gray-900">Minhas tarefas</h2>{taskDashboard.unread>0&&<span className="rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-extrabold uppercase text-sky-700">{taskDashboard.unread} nova{taskDashboard.unread===1?'':'s'}</span>}</div><p className="mt-1 text-xs text-gray-500">{taskDashboard.total} pendentes · {taskDashboard.overdue} atrasadas</p></div><Link to="/tasks" aria-label="Ver todas as tarefas" className="rounded-lg p-1.5 text-primary hover:bg-primary/5"><ArrowRight size={17}/></Link></div><div className="divide-y divide-gray-100">{taskDashboard.tasks.length>0?taskDashboard.tasks.slice(0,4).map(task=>{const overdue=task.dueDate&&task.dueDate.slice(0,10)<new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo'}).format(new Date());return <div key={task.id} className={`flex items-center gap-2.5 px-4 py-3 ${task.isNew?'bg-sky-50/40':''}`}><button type="button" disabled={taskBusy===task.id} onClick={()=>completeTask(task)} aria-label={`Concluir ${task.title}`} className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border-2 border-slate-300 text-transparent hover:border-emerald-500 hover:text-emerald-600 disabled:opacity-40"><CheckCircle2 size={16}/></button><Link to={`/tasks?task=${task.id}`} className="min-w-0 flex-1"><span className="flex items-center gap-1.5"><span className="truncate text-sm font-semibold text-slate-900">{task.title}</span>{task.isNew&&<span className="shrink-0 rounded-full bg-sky-100 px-1.5 py-0.5 text-[9px] font-extrabold uppercase text-sky-700">Nova</span>}</span><span className={`mt-0.5 block truncate text-[11px] ${overdue?'font-semibold text-red-600':'text-slate-500'}`}>{overdue?'Atrasada':task.status==='WAITING'?'Aguardando retorno':task.dueDate?taskDateLabel(task.dueDate):task.delegatedBy?`Por ${task.delegatedBy.nome}`:'Sem prazo'}</span></Link><ChevronRight size={15} className="shrink-0 text-slate-300"/></div>}) : <div className="px-5 py-10 text-center"><CheckCircle2 size={28} className="mx-auto text-emerald-500"/><p className="mt-2 text-sm font-semibold text-slate-800">Tudo em dia por aqui</p></div>}</div><div className="grid grid-cols-3 gap-px border-t bg-slate-100 text-center"><Link to="/tasks?view=day" className="bg-white px-2 py-3 hover:bg-slate-50"><strong className="block text-base text-sky-700">{taskDashboard.dueToday}</strong><span className="text-[10px] text-slate-500">Hoje</span></Link><Link to="/tasks?view=overdue" className="bg-white px-2 py-3 hover:bg-slate-50"><strong className="block text-base text-red-600">{taskDashboard.overdue}</strong><span className="text-[10px] text-slate-500">Atrasadas</span></Link><Link to="/tasks?view=waiting" className="bg-white px-2 py-3 hover:bg-slate-50"><strong className="block text-base text-amber-600">{taskDashboard.waiting}</strong><span className="text-[10px] text-slate-500">Aguardando</span></Link></div></div>}
+                    <TodayAgenda />
+                    </div>
                 </section>
+
+                <MarketPanel />
 
                 <section className="app-card rounded-2xl border bg-white">
                     <div className="flex items-center justify-between border-b border-gray-100 px-5 py-4">

@@ -95,7 +95,8 @@ const Login = () => {
                 }
                 setLoginSucceeded(true);
                 await new Promise(resolve => setTimeout(resolve, 700));
-                navigate('/dashboard');
+                // A tela inicial depende do perfil (App.jsx): o Dashboard é só do administrador.
+                navigate('/');
             } else {
                 setLoginTransitionActive(false);
                 const message = result.error || 'Credenciais inválidas. Tente novamente.';
@@ -115,7 +116,7 @@ const Login = () => {
     
     // Se já estiver autenticado, redireciona
     if (isAuthenticated && !loginTransitionActive) {
-        return <Navigate to="/dashboard" replace />;
+        return <Navigate to="/" replace />;
     }
 
     // Mostra loading inicial enquanto verifica autenticação

@@ -28,6 +28,7 @@ import FancySelect from '../components/FancySelect';
 import useDialog from '../components/ui/useDialog';
 import useMobileLayout from '../hooks/useMobileLayout';
 import { clientInitials } from '../utils/clientAvatar';
+import { eventCategoryIndex } from '../utils/calendarEventTypes';
 import {
   createCalendarEvent,
   deleteCalendarEvent,
@@ -129,17 +130,6 @@ const EVENT_TYPES = [
 ];
 const eventTypeInfo = value => EVENT_TYPES.find(type => type.value === value) || EVENT_TYPES[0];
 
-const eventCategoryIndex = event => {
-  // O tipo gravado pelo sistema vale mais que o título; eventos antigos seguem pelo título.
-  const stored = EVENT_TYPES.find(type => type.value === event.eventType);
-  if (stored) return stored.category;
-  const normalized = String(event.title || '').toLocaleLowerCase('pt-BR');
-  if (normalized.includes('visita')) return 0;
-  if (normalized.includes('engenharia')) return 2;
-  if (normalized.includes('capta')) return 1;
-  if (normalized.includes('folga')) return 3;
-  return 4;
-};
 
 // Uma cor por tipo, em três intensidades: forte no ponto e na barra, clara no fundo, escura no texto.
 // No escuro, o fundo é a cor do tipo já misturada ao fundo da tela (sólido: blocos sobrepostos não deixam o texto vazar).

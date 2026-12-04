@@ -274,6 +274,13 @@ export async function fetchCalendarStatus() {
     return response.json();
 }
 
+// Quadro "Mercado" do Dashboard: indicadores do Banco Central e manchetes de crédito imobiliário.
+export async function fetchMarketOverview() {
+    const response = await fetch(`${API_BASE_URL}/api/market`, { credentials: 'include' });
+    if (!response.ok) throw await apiError(response, 'Falha ao carregar os dados do mercado.');
+    return response.json();
+}
+
 export async function fetchCalendarEvents(timeMin, timeMax) {
     const query = new URLSearchParams({ timeMin, timeMax });
     const response = await fetch(`${API_BASE_URL}/api/calendar/events?${query}`, { credentials: 'include' });

@@ -1,7 +1,7 @@
 import { lazy, Suspense } from 'react';
 import { createBrowserRouter, createRoutesFromElements, RouterProvider, Route, Navigate, useLocation } from 'react-router-dom';
 import { Toaster } from 'sonner';
-import { AuthProvider } from './context/AuthContext';
+import { AuthProvider, useAuth } from './context/AuthContext';
 import { ThemeProvider, useTheme } from './context/ThemeContext';
 
 import PrivateRoute from './components/PrivateRoute';
@@ -25,6 +25,12 @@ const Tasks = lazy(() => import('./pages/Tasks'));
 const CalendarPage = lazy(() => import('./pages/Calendar'));
 const Notes = lazy(() => import('./pages/Notes'));
 
+// Tela inicial: o administrador abre no Dashboard (só ele tem acesso); os demais, no Editor de PDF.
+function HomeRedirect() {
+  const { user } = useAuth();
+  return <Navigate to={user?.role === 'ADM' ? '/dashboard' : '/pdf-editor'} replace />;
+}
+
 function EngineeringRedirect() {
   const location = useLocation();
   const params = new URLSearchParams(location.search);
@@ -37,7 +43,7 @@ const router = createBrowserRouter(createRoutesFromElements(
   <>
     <Route path="/login" element={<Login />} />
     <Route path="/" element={<PrivateRoute><AppLayout /></PrivateRoute>}>
-      <Route index element={<Navigate to="/pdf-editor" replace />} />
+      <Route index element={<HomeRedirect />} />
       <Route path="dashboard" element={<PrivateRoute requiredRole="ADM"><Dashboard /></PrivateRoute>} />
       <Route path="clients" element={<PrivateRoute><ClientsList /></PrivateRoute>} />
       <Route path="engineerings" element={<PrivateRoute requiredRole={['ADM', 'ASSISTENTE']}><EngineeringRedirect /></PrivateRoute>} />
