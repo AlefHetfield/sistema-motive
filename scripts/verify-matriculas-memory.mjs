@@ -19,6 +19,7 @@ if (!process.argv.includes('--worker')) {
   const queries = [
     [{ street: 'jatoba', city: 'sumare' }, 56],
     [{ q: 'rua' }, 154811],
+    [{ q: 'rua', city: 'sumare' }, 83664],
     [{ number: 's/n' }, 138636],
     [{ street: 'jatoba', city: 'sumare', number: '120' }, 0],
     [{ registration: '226740' }, 1],

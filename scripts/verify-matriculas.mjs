@@ -187,6 +187,47 @@ test('resultados seguem rua, cidade, número, quadra e lote, com o nome exato da
   assert.deepEqual(index.search({ street: 'jatoba' }).suggestions, ['Rua Jatobá', 'Rua Jatobá do Sul', 'Rua Antônio Jatobá']);
 });
 
+test('cidade selecionada informa quantos registros a mesma busca encontra nas outras cidades', () => {
+  const index = createMatriculaSearch({ columns, records: [
+    ['1', '', '', 'Rua Jatobá', '10', '', '', '', 'Sumaré', ''],
+    ['2', '', '', 'Rua Jatobá', '20', '', '', '', 'Hortolândia', ''],
+    ['3', '', '', 'Rua Jatobá', '30', '', '', '', 'HORTOLANDIA', ''],
+    ['4', '', '', 'Rua Jatobá', '10', '', '', '', '', ''],
+    ['5', '', '', 'Rua Jatobá', '10', '', '', '', '0', ''],
+    ['6', '', '', 'Rua Jatobá', '40', '', '', '', 'Campinas', ''],
+  ] });
+  const sumare = index.search({ street: 'jatoba', city: 'sumare' });
+  assert.equal(sumare.total, 1);
+  assert.deepEqual(sumare.cityContext, { withoutCity: 2, cities: [
+    { value: 'hortolandia', label: 'Hortolândia', total: 2 }, { value: 'campinas', label: 'Campinas', total: 1 },
+  ] });
+  const number = index.search({ street: 'jatoba', number: '10', city: 'hortolandia' });
+  assert.equal(number.total, 0);
+  assert.deepEqual(number.cityContext, { withoutCity: 2, cities: [{ value: 'sumare', label: 'Sumaré', total: 1 }] }, 'Conta só o que passa em todos os filtros, inclusive o número.');
+  assert.equal(number.numberContext.total, 2, 'O contexto do número continua restrito à cidade selecionada.');
+  assert.equal(index.search({ street: 'jatoba' }).cityContext, null, 'Sem cidade selecionada não há o que oferecer.');
+  assert.equal(index.search({ street: 'jatoba', number: '40', city: 'campinas' }).cityContext, null);
+});
+
+test('indicador fiscal aceita o início a partir de seis dígitos', () => {
+  const index = createMatriculaSearch({ columns, records: [
+    ['1', '1.135.1038.050.4', '', 'Rua A', '', '', '', '', '', ''],
+    ['2', '1.135.1038.050.4.01', '', 'Rua A', '', '', '', '', '', ''],
+    ['3', '1.135.1038.050.4.02', '', 'Rua A', '', '', '', '', '', ''],
+    ['4', '1.135.1038.051.2', '', 'Rua A', '', '', '', '', '', ''],
+    ['5', '05.01.002.0109.001', '', 'Rua B', '', '', '', '', '', ''],
+    ['6', '1.135', '', 'Rua C', '', '', '', '', '', ''],
+  ] });
+  const found = fiscal => index.search({ fiscal }).results.map(row => row.matricula).sort();
+  assert.deepEqual(found('1.135.1038.050.4'), ['1', '2', '3'], 'O indicador do lote encontra as unidades.');
+  assert.deepEqual(found('1.135.1038.050.4.01'), ['2']);
+  assert.deepEqual(found('113510380504-02'), ['3']);
+  assert.deepEqual(found('1.135.1038'), ['1', '2', '3', '4'], 'O início da quadra fiscal lista os lotes.');
+  assert.deepEqual(found('1.135'), ['6'], 'Abaixo de seis dígitos o indicador precisa ser completo.');
+  assert.deepEqual(found('05.01.002'), ['5']);
+  assert.deepEqual(found('5.01.002.0109.001'), ['5']);
+});
+
 test('paginação não perde registros nem repete linhas', () => {
   const index = createMatriculaSearch({ columns, records: Array.from({ length: 55 }, (_, i) => [String(i + 1), '', '', 'Rua A', '', '', '', '', '', '']) });
   const results = [1, 2, 3].flatMap(page => index.search({ street: 'Rua A', page: String(page) }).results);
@@ -208,6 +249,10 @@ test('base real: contagem, registro conhecido e distinção por lote', () => {
   assert.equal(miss.numberContext.withoutNumber, 37);
   assert.ok(miss.numberContext.nearby.includes('125'));
   assert.equal(index.search({ street: 'Rua Jatobá', number: 's/n', city: 'sumare' }).total, 37);
+  const otherCity = index.search({ registration: '226740', city: 'hortolandia' });
+  assert.equal(otherCity.total, 0);
+  assert.deepEqual(otherCity.cityContext.cities.map(city => city.value), ['sumare']);
+  assert.ok(index.search({ fiscal: '1.135.1038.050.4' }).results.some(row => row.matricula === '226740' && row.indicadorFiscal === '1.135.1038.050.4.01'));
   console.log(`Base carregada e consultada em ${Math.round(performance.now() - started)} ms; ${index.metadata.unavailable} registros sem matrícula válida.`);
 });
 

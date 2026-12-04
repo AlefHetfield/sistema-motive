@@ -85,6 +85,37 @@ function ResultCard({ item, source, onCopy }) {
   </article>;
 }
 
+const CITY_CHIPS = 4;
+
+// The same search in other cities: the selected city is often just the wrong one (Sumaré is the default).
+function CityHelp({ context, cityLabel, total, onSearch }) {
+  const shown = context.cities.slice(0, CITY_CHIPS);
+  const restInCities = context.cities.slice(CITY_CHIPS).reduce((sum, city) => sum + city.total, 0);
+  const rest = [restInCities > 0 && `${records(restInCities)} em outras cidades`, context.withoutCity > 0 && `${records(context.withoutCity)} sem cidade informada`].filter(Boolean);
+  const everywhere = context.cities.reduce((sum, city) => sum + city.total, 0) + context.withoutCity + total;
+  const chips = <>
+    {shown.map(city => <button type="button" key={city.value} onClick={() => onSearch({ city: city.value })} aria-label={`Buscar em ${city.label}: ${records(city.total)}`} className={chipClass}>
+      {city.label} · {formatCount(city.total)}
+    </button>)}
+    {rest.length > 0 && <span className="text-xs text-gray-500">{shown.length ? 'e mais ' : ''}{rest.join(' e ')}</span>}
+    <button type="button" onClick={() => onSearch({ city: '' })} className="ml-1 text-sm font-semibold text-primary hover:underline">Buscar em todas as cidades ({formatCount(everywhere)})</button>
+  </>;
+  if (total === 0) return <section className="mb-4 rounded-2xl border border-gray-200 bg-white p-6 sm:p-8">
+    <div className="flex items-start gap-3">
+      <MapPin className="mt-0.5 shrink-0 text-gray-400" size={24} />
+      <div className="min-w-0">
+        <h3 className="font-semibold text-gray-900">Nenhum registro em {cityLabel}</h3>
+        <p className="mt-2 text-sm leading-6 text-gray-500">A mesma busca encontra registros em outras cidades:</p>
+        <div className="mt-3 flex flex-wrap items-center gap-2">{chips}</div>
+      </div>
+    </div>
+  </section>;
+  return <div className="mb-4 flex flex-wrap items-center gap-2 rounded-xl border border-gray-200 bg-white px-4 py-2.5">
+    <span className="text-sm text-gray-600">Fora de {cityLabel}:</span>
+    {chips}
+  </div>;
+}
+
 // Most of the base has no house number, so a miss on the number offers the records the other filters find.
 function NumberHelp({ context, filters, total, onSearch }) {
   const withoutNumber = context.withoutNumber > 0 && <button type="button" onClick={() => onSearch({ number: 's/n' })}
@@ -203,6 +234,9 @@ export default function MatriculaSearch() {
     runSearch(next);
   };
   const numberHelp = result?.numberContext && !result.numberContext.withoutNumberSearch ? result.numberContext : null;
+  const cityHelp = result?.cityContext || null;
+  const submittedCity = submittedSearch?.filters.city;
+  const cityLabel = metadata?.cities.find(city => city.value === submittedCity)?.label || (submittedCity === 'sumare' ? 'Sumaré' : 'a cidade selecionada');
   const fieldProps = { filters, onChange: change };
 
   return <div className="mx-auto max-w-7xl space-y-4 p-3 sm:p-6">
@@ -241,12 +275,12 @@ export default function MatriculaSearch() {
           <Field name="lot" label="Lote" placeholder="Ex.: 04-A" {...fieldProps} />
           <Field name="block" label="Quadra" placeholder="Ex.: 11" {...fieldProps} />
           <Field name="registration" label="Matrícula" placeholder="Número da matrícula" {...fieldProps} />
-          <Field name="fiscal" label="Indicador fiscal" placeholder="Com ou sem pontuação" {...fieldProps} />
+          <Field name="fiscal" label="Indicador fiscal" placeholder="Completo ou só o início" {...fieldProps} />
         </div>
         <div className="mt-4"><Field name="q" label="Informações complementares" placeholder="Busque palavras em qualquer campo da base" {...fieldProps} /></div>
       </div>
       <div className="mt-5 flex flex-col gap-4 border-t border-gray-100 pt-5 sm:flex-row sm:items-center sm:justify-between">
-        <p className="max-w-xl text-xs leading-5 text-gray-500">Preencha os filtros e clique em Buscar ou pressione Enter. O número também encontra variações como 120-A; use s/n para imóveis sem número. Lote e quadra buscam o valor completo.</p>
+        <p className="max-w-xl text-xs leading-5 text-gray-500">Preencha os filtros e clique em Buscar ou pressione Enter. O número também encontra variações como 120-A; use s/n para imóveis sem número. Lote e quadra buscam o valor completo; o indicador fiscal aceita só o início, com ou sem pontuação.</p>
         <button type="submit" disabled={!hasQuery || loading} className="flex items-center justify-center gap-2 rounded-xl bg-primary px-6 py-3 text-sm font-semibold text-white transition hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50">
           {loading ? <Loader2 size={18} className="animate-spin" /> : <Search size={18} />}
           {loading ? 'Buscando…' : 'Buscar'}
@@ -273,12 +307,13 @@ export default function MatriculaSearch() {
           {result.pages > 0 && <span className="text-sm text-gray-500">Página {result.page} de {formatCount(result.pages)}</span>}
         </div>
         {result.total > 1 && <p className="mb-4 rounded-xl bg-amber-50 px-4 py-3 text-sm leading-6 text-amber-900">Há mais de um registro compatível. Confira número, lote e quadra antes de escolher a matrícula.</p>}
+        {cityHelp && <CityHelp context={cityHelp} cityLabel={cityLabel} total={result.total} onSearch={searchWith} />}
         {numberHelp && <NumberHelp context={numberHelp} filters={submittedSearch.filters} total={result.total} onSearch={searchWith} />}
         {result.suggestions.length > 1 && !submittedSearch.filters.street && <div className="mb-5 flex flex-wrap items-center gap-2">
           <span className="text-xs text-gray-500">Refinar por rua:</span>
           {result.suggestions.map(street => <button type="button" key={street} onClick={() => change('street', street)} className={chipClass}>{street}</button>)}
         </div>}
-        {result.total === 0 && !numberHelp && <div className="rounded-2xl border border-gray-200 bg-white p-8 text-center">
+        {result.total === 0 && !numberHelp && !cityHelp && <div className="rounded-2xl border border-gray-200 bg-white p-8 text-center">
           <FileSearch className="mx-auto mb-3 text-gray-400" size={30} />
           <h3 className="font-semibold text-gray-900">Nenhum registro com esses filtros</h3>
           <p className="mx-auto mt-2 max-w-xl text-sm leading-6 text-gray-500">Tente apenas parte do nome da rua, retire o número ou selecione todas as cidades. A base também tem endereços antigos e imóveis sem numeração.</p>

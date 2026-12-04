@@ -5,6 +5,9 @@ import { matchesWords, nameWords, normalizeText, parseStreet, streetRelevance } 
 
 const PAGE_SIZE = 24;
 const NEARBY_LIMIT = 6;
+// From 6 digits the start of a fiscal indicator is enough: a lot's indicator finds its units (.01, .02)
+// and a fiscal block ("1.135.1038") its lots. Shorter values must be the whole indicator.
+const FISCAL_PREFIX_MIN = 6;
 const collator = new Intl.Collator('pt-BR', { numeric: true, sensitivity: 'base' });
 // Searches meaning "sem número". The base also records these properties as 0 or blank.
 const WITHOUT_NUMBER_QUERIES = new Set(['sn', 's', 'semnumero', 'semn', 'snumero', 'snr', 'snro']);
@@ -40,6 +43,14 @@ function rankIds(count, compare) {
 }
 
 const blankLast = (a, b) => Number(!a) - Number(!b);
+
+// A small number per dictionary value (1/0 for a test). A plain loop, because Uint8Array.from(array, fn)
+// walks the iterator protocol and leaves garbage for every one of up to 169 thousand values on each search.
+function byValue(values, compute) {
+  const result = new Uint8Array(values.length);
+  for (let index = 0; index < values.length; index++) result[index] = compute(values[index], index);
+  return result;
+}
 
 export function createMatriculaSearch(dataset) {
   const { rows, dictionaries, columns, rowCount } = decodeMatriculaData(dataset.version === 2 ? dataset : encodeMatriculaData(dataset));
@@ -115,6 +126,11 @@ export function createMatriculaSearch(dataset) {
       || lotRank[rows[left + 5]] - lotRank[rows[right + 5]]
       || a - b;
   });
+  // Reused by every search, which runs synchronously, so matching rows never allocate arrays of up to
+  // 171 thousand items. Nothing that refers to them leaves search().
+  const matchedRows = new Uint32Array(rowCount);
+  const matchedGroups = new Uint8Array(rowCount);
+  const rankedRows = new Uint32Array(rowCount);
 
   return {
     metadata,
@@ -134,30 +150,38 @@ export function createMatriculaSearch(dataset) {
       const page = Math.min(100000, Math.max(1, Number.parseInt(get('page'), 10) || 1));
       const pageSize = PAGE_SIZE;
       const active = Boolean(q || street || neighborhood || number || lot || block || registration || fiscal);
-      if (!active) return { results: [], total: 0, page: 1, pages: 0, pageSize, suggestions: [], numberContext: null, needsQuery: true };
+      if (!active) return { results: [], total: 0, page: 1, pages: 0, pageSize, suggestions: [], numberContext: null, cityContext: null, needsQuery: true };
       const tokens = [...new Set(q.split(' ').filter(Boolean))];
       // Evaluate filters once per distinct field, then scan integer references.
       // Free-text tokens may match different columns, just as in the original search.
-      const filters = [[8, city], [5, lot], [6, block], [0, registration], [1, fiscal]]
+      const filters = [[5, lot], [6, block], [0, registration]]
         .filter(([, value]) => value)
-        .map(([column, value]) => [column, Uint8Array.from(keys[column], key => key === value)]);
+        .map(([column, value]) => [column, byValue(keys[column], key => key === value)]);
+      if (fiscal) {
+        const prefix = fiscal.length >= FISCAL_PREFIX_MIN;
+        filters.push([1, byValue(keys[1], key => key === fiscal || (prefix && key.startsWith(fiscal)))]);
+      }
+      // The city is checked last, so records the same search finds in other cities can be counted.
+      const acceptedCities = city ? byValue(keys[8], key => key === city) : null;
+      const otherCityCounts = city ? new Uint32Array(keys[8].length) : null;
       // Street and neighborhood match by words, in any order, with abbreviations spelled out.
       if (street) {
         const words = street.split(' ');
-        filters.push([3, Uint8Array.from(streetWords, name => matchesWords(name, words, true))]);
+        filters.push([3, byValue(streetWords, name => matchesWords(name, words, true))]);
       }
-      if (neighborhood) filters.push([7, Uint8Array.from(neighborhoodWords, name => matchesWords(name, neighborhoodQuery, true))]);
-      const textMatches = tokens.map(token => normalized.map(values => Uint8Array.from(values, value => value.includes(token))));
+      if (neighborhood) filters.push([7, byValue(neighborhoodWords, name => matchesWords(name, neighborhoodQuery, true))]);
+      const textMatches = tokens.map(token => normalized.map(values => byValue(values, value => value.includes(token))));
       // A typed number also finds "120-A" or "118 e 120"; "s/n" finds every record without a number.
       const withoutNumberSearch = WITHOUT_NUMBER_QUERIES.has(number);
       const numericSearch = /^\d+$/.test(number);
-      const acceptedNumbers = number ? Uint8Array.from(keys[4], (key, id) => withoutNumberSearch
+      const acceptedNumbers = number ? byValue(keys[4], (key, id) => withoutNumberSearch
         ? withoutNumber[id] : key === number || (numericSearch && houseNumbers[id].includes(number))) : null;
       // With a street or neighborhood, count what the other filters find so a miss on the number is not a dead end.
       const context = number && (street || neighborhood) ? { total: 0, withoutNumber: 0, numbers: new Set() } : null;
       // The typed street first (same type, then any type), then names starting with it, then the rest.
-      const streetGroup = street ? Uint8Array.from(streets, name => streetRelevance(name, streetQuery)) : null;
-      const groups = [[], [], [], []];
+      const streetGroup = street ? byValue(streets, name => streetRelevance(name, streetQuery)) : null;
+      const groupSizes = [0, 0, 0, 0];
+      let total = 0;
       scan: for (let index = 0; index < rowCount; index++) {
         const row = order[index];
         const offset = row * 10;
@@ -172,8 +196,12 @@ export function createMatriculaSearch(dataset) {
           }
           if (!found) continue scan;
         }
+        const numberId = rows[offset + 4];
+        if (acceptedCities && !acceptedCities[rows[offset + 8]]) {
+          if (!acceptedNumbers || acceptedNumbers[numberId]) otherCityCounts[rows[offset + 8]]++;
+          continue;
+        }
         if (acceptedNumbers) {
-          const numberId = rows[offset + 4];
           if (context) {
             context.total++;
             if (numbered[numberId]) context.numbers.add(numberId);
@@ -181,15 +209,25 @@ export function createMatriculaSearch(dataset) {
           }
           if (!acceptedNumbers[numberId]) continue;
         }
-        groups[streetGroup ? streetGroup[rows[offset + 3]] : 0].push(row);
+        const group = streetGroup ? streetGroup[rows[offset + 3]] : 0;
+        matchedRows[total] = row;
+        matchedGroups[total] = group;
+        groupSizes[group]++;
+        total++;
       }
-      // Without a street everything is in the first group: use it as is rather than copy up to 171 thousand rows.
-      const matches = streetGroup ? groups.flat() : groups[0];
-      const pages = Math.ceil(matches.length / pageSize);
+      // Rows were found in index order; a stable counting sort puts the street groups in order.
+      // With no street, or every row in one group, the found order already is the final one.
+      let matches = matchedRows;
+      if (!groupSizes.includes(total)) {
+        const next = [0, groupSizes[0], groupSizes[0] + groupSizes[1], groupSizes[0] + groupSizes[1] + groupSizes[2]];
+        for (let index = 0; index < total; index++) rankedRows[next[matchedGroups[index]]++] = matchedRows[index];
+        matches = rankedRows;
+      }
+      const pages = Math.ceil(total / pageSize);
       const currentPage = Math.min(page, pages || 1);
       const suggestions = [];
       const suggested = new Set();
-      for (let index = 0; index < matches.length && suggestions.length < 6; index++) {
+      for (let index = 0; index < total && suggestions.length < 6; index++) {
         const identity = streetIdentity[rows[matches[index] * 10 + 3]];
         if (identity && !suggested.has(identity)) {
           suggested.add(identity);
@@ -197,12 +235,14 @@ export function createMatriculaSearch(dataset) {
         }
       }
       return {
-        total: matches.length, page: currentPage, pages, pageSize, suggestions, needsQuery: false,
+        total, page: currentPage, pages, pageSize, suggestions, needsQuery: false,
         numberContext: context && {
           total: context.total, withoutNumber: context.withoutNumber, withoutNumberSearch,
           nearby: numericSearch ? nearbyNumbers(context.numbers, acceptedNumbers, Number(number)) : [],
         },
-        results: matches.slice((currentPage - 1) * pageSize, currentPage * pageSize).map(row => {
+        cityContext: otherCityCounts && otherCities(otherCityCounts),
+        // Past `total` the shared buffers hold rows from earlier searches.
+        results: Array.from(matches.subarray((currentPage - 1) * pageSize, Math.min(currentPage * pageSize, total)), row => {
           const offset = row * 10;
           const registration = keys[0][rows[offset]];
           return {
@@ -214,6 +254,25 @@ export function createMatriculaSearch(dataset) {
       };
     },
   };
+
+  // What the search finds outside the selected city: per known city (most results first) and without a city.
+  // Records without a city are only reachable by searching all cities.
+  function otherCities(counts) {
+    const byCity = new Map();
+    let withoutCity = 0;
+    counts.forEach((count, id) => {
+      if (!count) return;
+      const key = keys[8][id];
+      if (cityLabels.has(key)) byCity.set(key, (byCity.get(key) || 0) + count);
+      else withoutCity += count;
+    });
+    if (!byCity.size && !withoutCity) return null;
+    return {
+      withoutCity,
+      cities: [...byCity].map(([value, total]) => ({ value, label: cityLabels.get(value), total }))
+        .sort((a, b) => b.total - a.total || a.label.localeCompare(b.label, 'pt-BR')),
+    };
+  }
 
   // The closest registered numbers, listed in ascending order, one entry per spelling.
   function nearbyNumbers(numberIds, acceptedNumbers, target) {
