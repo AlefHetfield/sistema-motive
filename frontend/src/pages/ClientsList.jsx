@@ -33,12 +33,18 @@ const SIGNED_STATUSES = ["Assinado-Movido", "Assinado"];
 const FINAL_STATUSES = [...SIGNED_STATUSES, "Arquivado"];
 
 // Clientes ativos que dependem de uma ação da equipe (fora de espera).
-const ATTENTION_STATUSES = ['Inconforme', 'Aguardando Reserva'];
+const ATTENTION_STATUSES = ['Inconforme', 'Aguardando Reserva', 'Aguardando Conformidade'];
 const needsAttention = client => !client.emEspera && ATTENTION_STATUSES.includes(client.status);
+// Detalhe do atalho "Aguardando ação": quantos há em cada etapa (as zeradas não aparecem).
+const ATTENTION_NOTE_PARTS = [
+    { status: 'Inconforme', label: count => (count === 1 ? 'inconforme' : 'inconformes') },
+    { status: 'Aguardando Reserva', label: () => 'ag. reserva' },
+    { status: 'Aguardando Conformidade', label: () => 'ag. conformidade' },
+];
 
 // Atalhos de filtro dos ativos; um por vez, ligados pelo resumo e pela folha de filtros.
 const QUICK_FILTERS = [
-    { key: 'attention', label: 'Aguardando ação', icon: AlertTriangle, tone: 'text-amber-700', match: needsAttention, title: 'Mostrar só clientes inconformes ou aguardando reserva' },
+    { key: 'attention', label: 'Aguardando ação', icon: AlertTriangle, tone: 'text-amber-700', match: needsAttention, title: 'Mostrar só clientes inconformes, aguardando reserva ou aguardando conformidade' },
     { key: 'stalled', label: `Parados ${STALLED_CLIENT_DAYS}+ dias`, icon: Hourglass, tone: 'text-orange-700', match: client => isStalledClient(client), title: `Mostrar só clientes há ${STALLED_CLIENT_DAYS} dias ou mais na mesma etapa, fora de espera` },
     { key: 'waiting', label: 'Em espera', icon: PauseCircle, tone: 'text-slate-600', match: client => Boolean(client.emEspera), title: 'Mostrar só clientes em espera' },
 ];
@@ -954,10 +960,17 @@ const ClientsList = () => {
 
     const quickFilterItems = useMemo(() => {
         if (activeTab !== 'active') return null;
-        const inconformes = baseClients.filter(client => needsAttention(client) && client.status === 'Inconforme').length;
+        const attentionClients = baseClients.filter(needsAttention);
+        const attentionNote = ATTENTION_NOTE_PARTS
+            .map(({ status, label }) => {
+                const count = attentionClients.filter(client => client.status === status).length;
+                return count ? `${count} ${label(count)}` : null;
+            })
+            .filter(Boolean)
+            .join(' · ');
         return QUICK_FILTERS.map(({ match, ...filter }) => {
             const count = baseClients.filter(match).length;
-            const note = filter.key === 'attention' && count ? `${inconformes} ${inconformes === 1 ? 'inconforme' : 'inconformes'} · ${count - inconformes} ag. reserva` : null;
+            const note = filter.key === 'attention' && count ? attentionNote : null;
             return { ...filter, count, note };
         });
     }, [activeTab, baseClients]);

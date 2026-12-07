@@ -54,7 +54,8 @@ const INITIAL_FORM = {
   modality: 'SBPE',
   birthDate: '',
   income: '',
-  fgts3y: false,
+  // MCMV: a maioria dos clientes tem 3 anos de FGTS, então a simulação já começa em "Sim".
+  fgts3y: true,
   previousSubsidy: 'no',
   uf: '',
   municipality: '',
