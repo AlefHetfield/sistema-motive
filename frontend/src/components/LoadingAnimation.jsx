@@ -1,13 +1,20 @@
+import { useDelayedFlag } from '../hooks/useDelayedFlag';
+import { SLOW_SERVER_HINT_DELAY_MS } from '../config/api';
+
 /**
  * Componente de loading animado baseado no formato do logo
  * Apresenta barras diagonais animadas que simulam o design do logo
+ * `slowHint`: explicação que aparece só se a espera passar de `slowHintDelay` ms.
  */
-const LoadingAnimation = ({ 
-  size = 'md', 
-  message = 'Carregando...', 
+const LoadingAnimation = ({
+  size = 'md',
+  message = 'Carregando...',
   fullScreen = false,
-  showMessage = true 
+  showMessage = true,
+  slowHint,
+  slowHintDelay = SLOW_SERVER_HINT_DELAY_MS,
 }) => {
+  const showSlowHint = useDelayedFlag(Boolean(slowHint), slowHintDelay);
   // Tamanhos predefinidos
   const sizes = {
     sm: { container: 60, bar: 40, thickness: 6 },
@@ -111,6 +118,16 @@ const LoadingAnimation = ({
               <div className="w-2 h-2 bg-blue-500 rounded-full animate-bounce" style={{ animationDelay: '150ms' }} />
               <div className="w-2 h-2 bg-blue-500 rounded-full animate-bounce" style={{ animationDelay: '300ms' }} />
             </div>
+            {/* A região existe desde o início para o leitor de tela anunciar o aviso quando ele entrar. */}
+            {slowHint && (
+              <div aria-live="polite">
+                {showSlowHint && (
+                  <p className="mx-auto mt-4 max-w-xs text-sm leading-6 text-gray-500 animate-fade-in dark:text-gray-400">
+                    {slowHint}
+                  </p>
+                )}
+              </div>
+            )}
           </div>
         )}
       </div>

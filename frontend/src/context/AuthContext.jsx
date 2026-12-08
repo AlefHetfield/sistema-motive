@@ -1,6 +1,6 @@
 /* eslint-disable react-refresh/only-export-components */
 import { createContext, useState, useContext, useEffect, useRef } from 'react';
-import { API_BASE_URL } from '../config/api';
+import { API_BASE_URL, SERVER_WAKE_TIMEOUT_MS } from '../config/api';
 import { clearNoteDrafts, prepareNoteDraftUser } from '../utils/noteDrafts';
 
 const AuthContext = createContext(null);
@@ -91,9 +91,10 @@ export const AuthProvider = ({ children }) => {
             }
 
             // A API é a fonte de verdade. O cache local nunca autentica sozinho.
+            // Espera o servidor ligar (até ~1 min) em vez de dar erro; a tela de loading explica a demora.
             const response = await fetch(`${API_BASE_URL}/api/auth/me`, {
                 credentials: 'include',
-                signal: AbortSignal.timeout(15000),
+                signal: AbortSignal.timeout(SERVER_WAKE_TIMEOUT_MS),
             });
 
             if (response.ok) {

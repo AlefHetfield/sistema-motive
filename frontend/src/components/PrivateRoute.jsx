@@ -1,6 +1,7 @@
 import { Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import LoadingAnimation from './LoadingAnimation';
+import { SLOW_SERVER_HINT } from '../config/api';
 
 const PrivateRoute = ({ children, requiredRole }) => {
     const { isAuthenticated, isLoading, user, authError, checkAuth } = useAuth();
@@ -8,7 +9,7 @@ const PrivateRoute = ({ children, requiredRole }) => {
 
     // Mostra loading enquanto verifica autenticação
     if (isLoading) {
-        return <LoadingAnimation fullScreen size="lg" message="Verificando permissões..." />;
+        return <LoadingAnimation fullScreen size="lg" message="Verificando permissões..." slowHint={SLOW_SERVER_HINT} />;
     }
 
     if (authError) {
