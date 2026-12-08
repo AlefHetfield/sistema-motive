@@ -3,6 +3,7 @@ import test from 'node:test';
 import {
   COVER_LAYOUTS, buildCoverCaption, clampFrame, coverFileName, coverZipName, drawPostCover, emptyFrame, formatCoverPrice,
   missingPhotoSlots, missingPhotosMessage, photoPlacement, planCoverPhotos, propertyCoverValues, slotAt,
+  formatMoneyInput, moneyCaret, normalizeCoverPrice, tidyMoneyValue,
 } from '../src/utils/postCover.js';
 
 // Contexto de canvas falso: guarda os textos escritos e as imagens desenhadas; o resto não faz nada.
@@ -156,4 +157,45 @@ test('legenda sem imóvel, sem condições escondidas e de terreno', () => {
   assert.ok(land.includes('📐 300 m²\n'), land);
   assert.ok(land.includes('#terrenoavenda #hortolandia'), land);
   assert.equal(buildCoverCaption({ property: { propertyType: 'Comercial' } }).split('\n')[0], '🏡 Imóvel comercial à venda');
+});
+
+test('entrada e parcelas ganham ponto de milhar enquanto se digita', () => {
+  assert.equal(formatMoneyInput('20000'), '20.000');
+  assert.equal(formatMoneyInput('2000'), '2.000');
+  assert.equal(formatMoneyInput('71.900'), '71.900');
+  assert.equal(formatMoneyInput('1234567'), '1.234.567');
+  assert.equal(formatMoneyInput('2059,9'), '2.059,9');
+  assert.equal(formatMoneyInput('2.059,987'), '2.059,98');
+  assert.equal(formatMoneyInput('R$ 300'), '300');
+  assert.equal(formatMoneyInput('007'), '7');
+  assert.equal(formatMoneyInput(','), '0,');
+  assert.equal(formatMoneyInput(''), '');
+  assert.equal(formatMoneyInput('abc'), '');
+});
+
+test('o cursor continua no mesmo algarismo depois de formatar', () => {
+  // Digitou o 5º zero no fim: "2000|0" → "20.000|"
+  assert.equal(moneyCaret('20000', 5, '20.000'), 6);
+  // Digitou "1" no meio: "2.0|1|00" (cursor depois do 1) → "20.100" com o cursor depois do 1
+  assert.equal(moneyCaret('2.0100', 4, '20.100'), 4);
+  // Apagou o ponto: o cursor fica depois do mesmo algarismo
+  assert.equal(moneyCaret('20000', 2, '20.000'), 2);
+  assert.equal(moneyCaret('', 0, ''), 0);
+});
+
+test('valores antigos sem ponto são arrumados; textos ficam como estão', () => {
+  assert.equal(tidyMoneyValue('20000'), '20.000');
+  assert.equal(tidyMoneyValue('2.059,90'), '2.059,90');
+  assert.equal(tidyMoneyValue('A combinar'), 'A combinar');
+  assert.equal(tidyMoneyValue(undefined), '');
+});
+
+test('valor do imóvel só com números vira o formato da capa', () => {
+  assert.equal(normalizeCoverPrice('335000'), '335 Mil');
+  assert.equal(normalizeCoverPrice('335.000'), '335 Mil');
+  assert.equal(normalizeCoverPrice('1.250.000,00'), '1,25 Milhão');
+  assert.equal(normalizeCoverPrice(' 215500 '), '215,5 Mil');
+  assert.equal(normalizeCoverPrice('335 Mil'), '335 Mil');
+  assert.equal(normalizeCoverPrice('350'), '350');
+  assert.equal(normalizeCoverPrice(''), '');
 });

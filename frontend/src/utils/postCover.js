@@ -61,6 +61,38 @@ export function formatCoverPrice(price) {
   return number(Math.round(value), 0);
 }
 
+// ===== Valores digitados =====
+// Entrada e parcelas em reais, com ponto de milhar enquanto se digita: "20000" → "20.000", "2059,9" → "2.059,9".
+export function formatMoneyInput(text) {
+  const [integerPart, ...rest] = String(text ?? '').split(',');
+  const digits = integerPart.replace(/\D/g, '').replace(/^0+(?=\d)/, '');
+  const decimals = rest.length ? rest.join('').replace(/\D/g, '').slice(0, 2) : null;
+  if (!digits && decimals === null) return '';
+  const grouped = (digits || '0').replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  return decimals === null ? grouped : `${grouped},${decimals}`;
+}
+
+// Onde o cursor fica depois de formatar: depois do mesmo número de algarismos (e vírgula) que havia antes dele.
+export function moneyCaret(raw, caret, formatted) {
+  const wanted = (String(raw).slice(0, caret).match(/[\d,]/g) || []).length;
+  let position = 0;
+  for (let seen = 0; position < formatted.length && seen < wanted; position += 1) {
+    if (/[\d,]/.test(formatted[position])) seen += 1;
+  }
+  return position;
+}
+
+// Valores guardados antes da formatação ("20000") passam a "20.000"; textos com letras ficam como estão.
+export const tidyMoneyValue = value => (/^[\d.,\s]+$/.test(String(value ?? '')) ? formatMoneyInput(value) : String(value ?? ''));
+
+// Valor do imóvel digitado só com números ("335000", "335.000", "1.250.000,00") vira o formato da capa.
+export function normalizeCoverPrice(text) {
+  const value = String(text ?? '').trim();
+  if (!/^\d[\d.\s]*(,\d{1,2})?$/.test(value)) return value;
+  const amount = Number(value.replace(/[.\s]/g, '').replace(',', '.'));
+  return amount >= 1000 ? formatCoverPrice(amount) : value;
+}
+
 // Campos da capa que vêm do cadastro do imóvel. Entrada, parcelas e o texto do botão ficam com quem monta a capa.
 export const propertyCoverValues = property => ({
   cidade: String(property?.city || '').trim(),

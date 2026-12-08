@@ -360,6 +360,10 @@ export async function fetchPropertySitePreview(sourceUrl) {
     return response.json();
 }
 
+export function propertyDriveThumbUrl(fileId) {
+    return fileId ? `${API_BASE_URL}/api/properties/drive-thumb/${encodeURIComponent(fileId)}` : '';
+}
+
 export function propertyDriveImageUrl(fileId) {
     return fileId ? `${API_BASE_URL}/api/properties/drive-image/${encodeURIComponent(fileId)}` : '';
 }

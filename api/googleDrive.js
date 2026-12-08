@@ -82,7 +82,7 @@ export const listDriveFolderImages = async folderUrl => {
   do {
     const response = await driveRequest('files', {
       q: `'${folderId}' in parents and trashed = false and mimeType contains 'image/'`,
-      fields: 'nextPageToken,files(id,name,mimeType,size,imageMediaMetadata(width,height))',
+      fields: 'nextPageToken,files(id,name,mimeType,size,thumbnailLink,imageMediaMetadata(width,height))',
       orderBy: 'name_natural',
       pageSize: '1000',
       supportsAllDrives: 'true',
@@ -95,7 +95,11 @@ export const listDriveFolderImages = async folderUrl => {
       error.status = response.status === 403 || response.status === 404 ? 422 : 502;
       throw error;
     }
-    files.push(...(result.files || []));
+    // O link da miniatura fica só no servidor (vale algumas horas); quem chama recebe a lista sem ele.
+    files.push(...(result.files || []).map(({ thumbnailLink, ...file }) => {
+      rememberThumbnailLink(file.id, thumbnailLink);
+      return file;
+    }));
     pageToken = result.nextPageToken || '';
   } while (pageToken && files.length < 2000);
 
@@ -114,6 +118,50 @@ export const driveFolderReachable = async folderUrl => {
   const error = new Error(result.error?.message || 'Não foi possível acessar a pasta de fotos do Google Drive.');
   error.status = 502;
   throw error;
+};
+
+// ===== Miniaturas =====
+// O Drive gera miniaturas leves (dezenas de KB, contra centenas da foto inteira). O link de cada uma vale algumas
+// horas: guardamos por 1 hora, vindo da listagem da pasta ou, se faltar, de uma consulta à foto.
+const THUMBNAIL_SIZE = 400;
+const THUMBNAIL_LINK_TTL = 60 * 60 * 1000;
+const MAX_THUMBNAIL_LINKS = 5000;
+const thumbnailLinks = new Map();
+
+function rememberThumbnailLink(fileId, link) {
+  if (!fileId || !link) return;
+  if (thumbnailLinks.size >= MAX_THUMBNAIL_LINKS) thumbnailLinks.clear();
+  thumbnailLinks.set(fileId, { link, expiresAt: Date.now() + THUMBNAIL_LINK_TTL });
+}
+
+async function thumbnailLinkFor(fileId) {
+  const cached = thumbnailLinks.get(fileId);
+  if (cached && cached.expiresAt > Date.now()) return cached.link;
+  const response = await driveRequest(`files/${fileId}`, { fields: 'thumbnailLink', supportsAllDrives: 'true' });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok || !result.thumbnailLink) return null;
+  rememberThumbnailLink(fileId, result.thumbnailLink);
+  return result.thumbnailLink;
+}
+
+const sizedThumbnailLink = link => (/=s\d+$/.test(link) ? link.replace(/=s\d+$/, `=s${THUMBNAIL_SIZE}`) : `${link}=s${THUMBNAIL_SIZE}`);
+
+// Miniatura da foto; sem miniatura disponível (foto recém-enviada, formato sem prévia), devolve a foto inteira.
+export const fetchDriveThumbnail = async fileId => {
+  if (!/^[\w-]{10,}$/.test(String(fileId || ''))) {
+    const error = new Error('Imagem do Google Drive inválida.');
+    error.status = 400;
+    throw error;
+  }
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const link = await thumbnailLinkFor(fileId);
+    if (!link) break;
+    const token = await serviceAccountToken();
+    const response = await fetch(sizedThumbnailLink(link), token ? { headers: { Authorization: `Bearer ${token}` } } : undefined);
+    if (response.ok) return response;
+    thumbnailLinks.delete(fileId); // link vencido: busca outro uma vez
+  }
+  return fetchDriveImage(fileId);
 };
 
 export const fetchDriveImage = async fileId => {

@@ -1,6 +1,6 @@
 import express from 'express';
 import { parsePropertyImport } from './propertyImporter.js';
-import { driveFolderReachable, fetchDriveImage, listDriveFolderImages, normalizeDriveFolderUrl } from './googleDrive.js';
+import { driveFolderReachable, fetchDriveImage, fetchDriveThumbnail, listDriveFolderImages, normalizeDriveFolderUrl } from './googleDrive.js';
 import { createPropertyListingRefresh } from './propertyListingRefresh.js';
 import { LAND_CONFIGURATION_TYPES, landConfigurationFromArea, withLandConfiguration } from './landConfiguration.js';
 import { postCoverResponse, sanitizePostCoverSettings } from './postCoverSettings.js';
@@ -547,6 +547,19 @@ export function createPropertyRouter(prisma, requireAuth, { listingRefreshOption
     } catch (error) {
       console.error('Erro ao carregar foto do Drive:', error.message);
       res.status(error.status || 502).json({ error: error.message || 'Não foi possível carregar a foto.' });
+    }
+  });
+
+  // Miniatura leve da foto do Drive, para grades de escolha (a foto inteira fica em /drive-image).
+  router.get('/drive-thumb/:fileId', async (req, res) => {
+    try {
+      const response = await fetchDriveThumbnail(req.params.fileId);
+      res.setHeader('Content-Type', response.headers.get('content-type') || 'image/jpeg');
+      res.setHeader('Cache-Control', 'private, max-age=86400');
+      res.send(Buffer.from(await response.arrayBuffer()));
+    } catch (error) {
+      console.error('Erro ao carregar miniatura do Drive:', error.message);
+      res.status(error.status || 502).json({ error: error.message || 'Não foi possível carregar a miniatura.' });
     }
   });
 

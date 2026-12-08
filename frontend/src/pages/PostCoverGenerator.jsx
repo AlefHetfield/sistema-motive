@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Copy, Crosshair, Download, FolderOpen, Home, ImagePlus, LoaderCircle, RotateCcw, Share2, TrendingDown, X } from 'lucide-react';
+import { Copy, Crosshair, Download, FolderOpen, Home, ImagePlus, Images, LoaderCircle, RotateCcw, Share2, TrendingDown, X } from 'lucide-react';
 import Button from '../components/ui/Button';
 import TaskPropertyPicker from '../components/TaskPropertyPicker';
+import DrivePhotoPicker from '../components/post-cover/DrivePhotoPicker';
 import { formLabelClass, surfaceClass, textAreaClass } from '../components/ui/styles';
 import useMobileLayout from '../hooks/useMobileLayout';
 import { useToast } from '../hooks/useToast';
@@ -10,8 +11,8 @@ import { fetchPropertyDetails, fetchPropertyDrivePhotos, fetchPropertyPostCover,
 import { createZip, saveBlob } from '../utils/photoDownload';
 import {
   COVER_FONT, COVER_FONT_WEIGHTS, COVER_LAYOUTS, COVER_TAGS, MAX_COVER_ZOOM,
-  buildCoverCaption, clampFrame, coverFileName, coverZipName, drawPostCover, emptyFrame, formatCoverPrice,
-  missingPhotoSlots, missingPhotosMessage, planCoverPhotos, propertyCoverValues, slotAt,
+  buildCoverCaption, clampFrame, coverFileName, coverZipName, drawPostCover, emptyFrame, formatCoverPrice, formatMoneyInput,
+  missingPhotoSlots, missingPhotosMessage, moneyCaret, normalizeCoverPrice, planCoverPhotos, propertyCoverValues, slotAt, tidyMoneyValue,
 } from '../utils/postCover';
 import tagPrecoUrl from '../assets/post-cover/selo-baixou-preco.webp';
 import tagDocUrl from '../assets/post-cover/selo-documentacao-inclusa.webp';
@@ -47,6 +48,8 @@ function readSaved() {
     if (!saved || typeof saved !== 'object') return fallback;
     const values = { ...DEFAULT_VALUES };
     for (const key of Object.keys(DEFAULT_VALUES)) if (typeof saved.values?.[key] === 'string') values[key] = saved.values[key];
+    values.entrada = tidyMoneyValue(values.entrada);
+    values.parcelas = tidyMoneyValue(values.parcelas);
     return {
       layoutId: COVER_LAYOUTS[saved.layoutId] ? saved.layoutId : fallback.layoutId,
       values,
@@ -144,14 +147,33 @@ const pngFile = (blob, name) => new File([blob], name, { type: 'image/png' });
 const canShareFiles = count => typeof navigator !== 'undefined' && typeof navigator.canShare === 'function'
   && navigator.canShare({ files: Array.from({ length: count }, (_, index) => pngFile(new Blob(['']), `capa-${index}.png`)) });
 
-function Field({ label, prefix, id, ...props }) {
+function Field({ label, prefix, id, inputRef, ...props }) {
   return <div>
     <label htmlFor={id} className={formLabelClass}>{label}</label>
     <div className="app-control flex h-11 items-center overflow-hidden rounded-xl border border-[#DDE4E8] bg-white/95 transition focus-within:border-primary focus-within:ring-4 focus-within:ring-primary/10 hover:border-[#BAC9D2]">
       {prefix && <span className="pl-3.5 text-sm font-bold text-gray-400" aria-hidden="true">{prefix}</span>}
-      <input id={id} type="text" autoComplete="off" {...props} className="h-full min-w-0 flex-1 bg-transparent px-3 text-sm text-gray-800 outline-none placeholder:text-gray-400" />
+      <input ref={inputRef} id={id} type="text" autoComplete="off" {...props} className="h-full min-w-0 flex-1 bg-transparent px-3 text-sm text-gray-800 outline-none placeholder:text-gray-400" />
     </div>
   </div>;
+}
+
+// Campo em reais que põe o ponto de milhar enquanto se digita, sem pular o cursor para o fim.
+function MoneyField({ value, onValueChange, ...props }) {
+  const inputRef = useRef(null);
+  const caretRef = useRef(null);
+  useLayoutEffect(() => {
+    const input = inputRef.current;
+    if (caretRef.current === null || !input || document.activeElement !== input) return;
+    input.setSelectionRange(caretRef.current, caretRef.current);
+    caretRef.current = null;
+  });
+  const handleChange = event => {
+    const { value: raw, selectionStart } = event.target;
+    const formatted = formatMoneyInput(raw);
+    caretRef.current = moneyCaret(raw, selectionStart ?? raw.length, formatted);
+    onValueChange(formatted);
+  };
+  return <Field {...props} inputRef={inputRef} prefix="R$" inputMode="decimal" value={value} onChange={handleChange} />;
 }
 
 function Check({ label, checked, onChange }) {
@@ -190,6 +212,7 @@ export default function PostCoverGenerator() {
   const [dropOver, setDropOver] = useState(false);
   const [loadingSlots, setLoadingSlots] = useState(() => new Set());
   const [exporting, setExporting] = useState('');
+  const [pickerOpen, setPickerOpen] = useState(false);
   // Dados do imóvel escolhido. Tudo guarda de qual imóvel é (`key`), para não mostrar nada do anterior.
   const [loaded, setLoaded] = useState({ key: '', property: null, drive: NO_DRIVE, error: '', saved: null });
   const [priceNotice, setPriceNotice] = useState(null);
@@ -252,7 +275,7 @@ export default function PostCoverGenerator() {
     };
     paint(canvasRef.current, layoutId, 1);
     paint(thumbRef.current, otherLayoutId(layoutId), THUMB_SCALE);
-  }, [coverFor, layoutId, fontStatus]);
+  }, [coverFor, layoutId, fontStatus, mobile]);
 
   const setSlotLoading = (index, isLoading) => setLoadingSlots(currentSlots => {
     const next = new Set(currentSlots);
@@ -296,7 +319,7 @@ export default function PostCoverGenerator() {
         const priceChanged = Number(settings.propertyPrice) > 0 && Number(details.price) > 0 && settings.propertyPrice !== details.price;
         const preco = priceChanged ? formatCoverPrice(details.price) : settings.values.preco;
         setLayoutId(settings.layoutId);
-        setValues({ ...DEFAULT_VALUES, ...settings.values, preco });
+        setValues({ ...DEFAULT_VALUES, ...settings.values, preco, entrada: tidyMoneyValue(settings.values.entrada), parcelas: tidyMoneyValue(settings.values.parcelas) });
         setShowEntrada(settings.showEntrada);
         setShowParcelas(settings.showParcelas);
         setTags(settings.tags);
@@ -342,26 +365,23 @@ export default function PostCoverGenerator() {
     setSearchParams(next, { replace: true });
   };
 
-  const nextEmptySlot = (from, list) => {
-    for (let step = 1; step <= slotCount; step += 1) {
-      const index = (from + step) % slotCount;
-      if (!list[index]) return index;
-    }
-    return from;
-  };
-
-  const applyDrivePhoto = async file => {
-    const index = slot;
-    setSlotLoading(index, true);
-    try {
-      const photo = await drivePhoto(file);
-      placePhoto(index, photo);
-      setActiveSlot(nextEmptySlot(index, photosRef.current));
-    } catch (error) {
-      notify.error(error.message || 'Não foi possível usar esta foto.');
-    } finally {
-      setSlotLoading(index, false);
-    }
+  // Fotos escolhidas na janela do Drive: cada espaço recebe a foto nova, continua com a do computador ou fica vazio.
+  const applyPickerSelection = selection => {
+    setPickerOpen(false);
+    selection.forEach((entry, index) => {
+      const currentPhoto = photosRef.current[index];
+      if (entry?.kind === 'local') return;
+      if (!entry) {
+        if (currentPhoto) placePhoto(index, null);
+        return;
+      }
+      if (currentPhoto?.driveId === entry.file.id) return;
+      setSlotLoading(index, true);
+      drivePhoto(entry.file)
+        .then(photo => placePhoto(index, photo))
+        .catch(error => notify.error(error.message || 'Não foi possível usar esta foto.'))
+        .finally(() => setSlotLoading(index, false));
+    });
   };
 
   const applyLocalFile = async (file, index) => {
@@ -563,29 +583,59 @@ export default function PostCoverGenerator() {
   });
 
   const setValue = key => event => setValues(currentValues => ({ ...currentValues, [key]: event.target.value }));
-  // Em que espaço(s) da capa está cada foto do Drive (para marcar a miniatura com o número).
-  const driveSlots = new Map();
-  photos.slice(0, slotCount).forEach((photo, index) => {
-    if (photo?.driveId) driveSlots.set(photo.driveId, [...(driveSlots.get(photo.driveId) || []), index + 1]);
-  });
+  const setMoney = key => value => setValues(currentValues => ({ ...currentValues, [key]: value }));
   const localPhotoInUse = Boolean(property) && photos.slice(0, slotCount).some(photo => photo && !photo.driveId);
   const otherMissing = missingPhotoSlots(otherLayout.id, photos);
   const activeFrame = slotFrames[slot];
   const fieldId = name => `${formId}-${name}`;
+  const busy = Boolean(exporting);
+  const bothLabel = shareBoth ? 'Compartilhar as duas' : 'Baixar as duas (.zip)';
 
-  return <div className="mx-auto grid w-full max-w-7xl gap-5 lg:grid-cols-[minmax(0,1.2fr)_minmax(360px,1fr)] lg:items-start">
+  // Botões de exportar sempre à vista: no computador, embaixo da capa (que acompanha a rolagem);
+  // no celular, presos no rodapé do painel, em uma linha só.
+  const exportBar = mobile
+    ? <div className="flex items-center gap-2" role="group" aria-label="Exportar a capa">
+      <Button className="min-w-0 flex-1" onClick={downloadCover} loading={exporting === 'download'} loadingLabel="Gerando…" disabled={busy}><Download className="h-4 w-4" aria-hidden="true" />Baixar {layout.name}</Button>
+      <Button variant="secondary" onClick={exportBoth} loading={exporting === 'both'} disabled={busy} aria-label={bothLabel} title={bothLabel}>{!exporting && (shareBoth ? <Share2 className="h-4 w-4" aria-hidden="true" /> : <Download className="h-4 w-4" aria-hidden="true" />)}As duas</Button>
+      {canShare && <Button variant="secondary" size="icon" onClick={shareCover} disabled={busy} aria-label={`Compartilhar a capa ${layout.name}`} title="Compartilhar"><Share2 className="h-4 w-4" aria-hidden="true" /></Button>}
+    </div>
+    : <div className="space-y-2" role="group" aria-label="Exportar a capa">
+      <div className="flex items-center gap-2">
+        <Button size="lg" className="min-w-0 flex-1" onClick={downloadCover} loading={exporting === 'download'} loadingLabel="Gerando…" disabled={busy}><Download className="h-4 w-4" aria-hidden="true" />Baixar capa {layout.name} (PNG)</Button>
+        {canCopy && <Button variant="secondary" size="icon" className="h-12 w-12" onClick={copyCover} disabled={busy} aria-label="Copiar imagem" title="Copiar imagem"><Copy className="h-4 w-4" aria-hidden="true" /></Button>}
+        {canShare && <Button variant="secondary" size="icon" className="h-12 w-12" onClick={shareCover} disabled={busy} aria-label="Compartilhar" title="Compartilhar"><Share2 className="h-4 w-4" aria-hidden="true" /></Button>}
+      </div>
+      <div className="flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 p-2 pr-3">
+        <button type="button" onClick={() => setLayoutId(otherLayout.id)} title={`Ver e ajustar a capa ${otherLayout.name}`} aria-label={`Ver e ajustar a capa ${otherLayout.name}`}
+          className="shrink-0 overflow-hidden rounded-md ring-1 ring-slate-300 transition hover:ring-2 hover:ring-[#C08C35] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/30">
+          <canvas ref={thumbRef} aria-hidden="true" className="block h-14 w-auto" />
+        </button>
+        <div className="min-w-0 flex-1">
+          <p className="text-xs font-bold text-gray-900">Feed e stories juntos</p>
+          <p className={`text-xs ${otherMissing.length ? 'text-amber-700' : 'text-gray-500'}`}>
+            {otherMissing.length ? `${missingPhotosMessage(otherLayout.id, otherMissing)} Toque na miniatura para completar.` : `Toque na miniatura para ajustar a ${otherLayout.name}.`}
+          </p>
+        </div>
+        <Button variant="secondary" size="sm" onClick={exportBoth} loading={exporting === 'both'} loadingLabel="Gerando…" disabled={busy}>
+          {shareBoth ? <Share2 className="h-4 w-4" aria-hidden="true" /> : <Download className="h-4 w-4" aria-hidden="true" />}{bothLabel}
+        </Button>
+      </div>
+    </div>;
+
+  return <div className={`mx-auto grid w-full max-w-7xl gap-5 lg:grid-cols-[minmax(0,1.2fr)_minmax(360px,1fr)] lg:items-start ${mobile ? 'pb-24' : ''}`}>
     <section className={`${surfaceClass} relative p-3 sm:p-4 lg:sticky lg:top-4`} aria-label="Pré-visualização da capa"
       onDragOver={event => { event.preventDefault(); setDropOver(true); }} onDragLeave={() => setDropOver(false)} onDrop={handleDrop}>
       <canvas ref={canvasRef} width={layout.outW} height={layout.outH} tabIndex={0} role="img"
         aria-label={`Capa ${layout.name}. Foto ${slot + 1} selecionada: arraste para enquadrar, setas movem a foto e + ou - mudam o zoom.`}
         onPointerDown={handlePointerDown} onPointerMove={handlePointerMove} onPointerUp={endDrag} onPointerCancel={endDrag} onKeyDown={handleCanvasKey}
-        className={`mx-auto block h-auto max-h-[calc(100dvh-210px)] w-auto max-w-full touch-none rounded-lg bg-[#061831] outline-none focus-visible:ring-4 focus-visible:ring-primary/30 ${dragging ? 'cursor-grabbing' : 'cursor-grab'}`} />
+        className={`mx-auto block h-auto max-h-[calc(100dvh-210px)] w-auto max-w-full touch-none lg:max-h-[calc(100dvh-330px)] rounded-lg bg-[#061831] outline-none focus-visible:ring-4 focus-visible:ring-primary/30 ${dragging ? 'cursor-grabbing' : 'cursor-grab'}`} />
       {dropOver && <div className="pointer-events-none absolute inset-3 grid place-items-center rounded-lg border-[3px] border-dashed border-[#C08C35] bg-[#061831]/60 text-lg font-bold text-white sm:inset-4">Solte a foto aqui</div>}
       <p className="mt-3 flex flex-wrap justify-between gap-x-4 gap-y-1 px-1 text-xs text-gray-500">
         <span>{slotCount === 1 ? 'Arraste a foto na capa para enquadrar.' : 'Toque numa foto da capa para selecioná-la e arraste para enquadrar.'} O zoom fica em “Zoom da foto” (ou na roda do mouse).</span>
         <span>Saída: PNG {layout.outW} × {layout.outH}</span>
       </p>
       {fontStatus === 'failed' && <p role="status" className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800">A fonte Montserrat não carregou (sem internet?). A prévia está com a fonte padrão; recarregue a página para tentar de novo.</p>}
+      {!mobile && <div className="mt-3 border-t border-slate-100 pt-3">{exportBar}</div>}
     </section>
 
     <div className={`${surfaceClass} space-y-5 p-4 sm:p-5`}>
@@ -638,6 +688,9 @@ export default function PostCoverGenerator() {
             </button>;
           })}
         </div>
+        {driveFiles.length > 0 && <Button variant="primarySoft" className="w-full" onClick={() => setPickerOpen(true)}>
+          <Images className="h-4 w-4" aria-hidden="true" />Escolher fotos do Drive ({driveFiles.length})
+        </Button>}
         <div className="flex flex-wrap gap-2">
           <Button variant="secondary" size="sm" onClick={() => pickFile(slot)} className="flex-1"><ImagePlus className="h-4 w-4" aria-hidden="true" />{slotCount === 1 ? 'Foto do computador' : `Foto ${slot + 1} do computador`}</Button>
           <Button variant="secondary" size="sm" disabled={!photos[slot]} onClick={() => updateFrame(slot, () => emptyFrame())} className="flex-1"><Crosshair className="h-4 w-4" aria-hidden="true" />Centralizar</Button>
@@ -656,25 +709,12 @@ export default function PostCoverGenerator() {
             {(drive.status === 'missing' || drive.status === 'unreachable') && <> <Link to={`/properties-map?property=${property.id}`} className="font-bold underline">Abrir o imóvel</Link></>}
           </p>
         </div>}
-        {driveFiles.length > 0 && <div>
-          <p className={formLabelClass}>Fotos do imóvel no Drive ({driveFiles.length}) · clique para usar na foto {slotCount === 1 ? 'principal' : slot + 1}</p>
-          <div className="thin-scrollbar grid max-h-60 grid-cols-4 gap-1.5 overflow-y-auto rounded-xl">
-            {driveFiles.map(file => {
-              const inSlots = driveSlots.get(file.id);
-              return <button key={file.id} type="button" onClick={() => applyDrivePhoto(file)} title={file.name} aria-label={`Usar ${file.name}${inSlots ? ` (está na foto ${inSlots.join(' e ')})` : ''}`}
-                className={`relative aspect-square overflow-hidden rounded-lg bg-slate-100 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/30 ${inSlots ? 'ring-2 ring-[#C08C35]' : ''}`}>
-                <img src={propertyDriveImageUrl(file.id)} alt="" loading="lazy" className="h-full w-full object-cover transition hover:scale-105" />
-                {inSlots && slotCount > 1 && <span aria-hidden="true" className="absolute left-1 top-1 rounded-md bg-[#061831]/85 px-1.5 py-0.5 text-[11px] font-bold leading-4 text-white">{inSlots.join(' · ')}</span>}
-              </button>;
-            })}
-          </div>
-        </div>}
       </Section>
 
       <Section title="Condições">
         <div className="grid grid-cols-2 gap-3">
-          <Field id={fieldId('entrada')} label="Entrada" prefix="R$" inputMode="decimal" placeholder="71.900" value={values.entrada} onChange={setValue('entrada')} />
-          <Field id={fieldId('parcelas')} label="Parcelas" prefix="R$" inputMode="decimal" placeholder="2.059" value={values.parcelas} onChange={setValue('parcelas')} />
+          <MoneyField id={fieldId('entrada')} label="Entrada" placeholder="71.900" value={values.entrada} onValueChange={setMoney('entrada')} />
+          <MoneyField id={fieldId('parcelas')} label="Parcelas" placeholder="2.059" value={values.parcelas} onValueChange={setMoney('parcelas')} />
         </div>
         <div className="flex flex-wrap gap-x-5">
           <Check label="Mostrar entrada" checked={showEntrada} onChange={setShowEntrada} />
@@ -692,31 +732,9 @@ export default function PostCoverGenerator() {
         <Field id={fieldId('cidade')} label="Cidade" placeholder="Sumaré" value={values.cidade} onChange={setValue('cidade')} />
         <Field id={fieldId('bairro')} label="Bairro ou título" placeholder="Jardim Maria Antônia" value={values.bairro} onChange={setValue('bairro')} />
         <div className="grid grid-cols-2 gap-3">
-          <Field id={fieldId('preco')} label="Valor do imóvel" prefix="R$" placeholder="360 Mil" value={values.preco} onChange={setValue('preco')} />
+          <Field id={fieldId('preco')} label="Valor do imóvel" prefix="R$" placeholder="360 Mil" value={values.preco} onChange={setValue('preco')}
+            onBlur={() => setValues(currentValues => ({ ...currentValues, preco: normalizeCoverPrice(currentValues.preco) }))} />
           <Field id={fieldId('botao')} label="Texto do botão" placeholder="Saiba mais" value={values.botao} onChange={setValue('botao')} />
-        </div>
-      </Section>
-
-      <Section title="Exportar">
-        <Button size="lg" className="w-full" onClick={downloadCover} loading={exporting === 'download'} loadingLabel="Gerando…" disabled={Boolean(exporting)}><Download className="h-4 w-4" aria-hidden="true" />Baixar capa {layout.name} (PNG)</Button>
-        {(canCopy || canShare) && <div className="flex gap-2">
-          {canCopy && <Button variant="secondary" className="flex-1" onClick={copyCover} loading={exporting === 'copy'} disabled={Boolean(exporting)}><Copy className="h-4 w-4" aria-hidden="true" />Copiar imagem</Button>}
-          {canShare && <Button variant="secondary" className="flex-1" onClick={shareCover} loading={exporting === 'share'} disabled={Boolean(exporting)}><Share2 className="h-4 w-4" aria-hidden="true" />Compartilhar</Button>}
-        </div>}
-        <div className="flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3">
-          <button type="button" onClick={() => setLayoutId(otherLayout.id)} title={`Ver e ajustar a capa ${otherLayout.name}`} aria-label={`Ver e ajustar a capa ${otherLayout.name}`}
-            className="shrink-0 overflow-hidden rounded-md ring-1 ring-slate-300 transition hover:ring-2 hover:ring-[#C08C35] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/30">
-            <canvas ref={thumbRef} aria-hidden="true" className="block h-24 w-auto" />
-          </button>
-          <div className="min-w-0 flex-1 space-y-2">
-            <p className="text-sm font-bold text-gray-900">Feed e stories juntos</p>
-            <p className={`text-xs ${otherMissing.length ? 'text-amber-700' : 'text-gray-500'}`}>
-              {otherMissing.length ? `${missingPhotosMessage(otherLayout.id, otherMissing)} Toque na miniatura para completar.` : `Quadrada e vertical com as mesmas fotos, ${shareBoth ? 'direto para compartilhar' : 'num arquivo .zip'}. Toque na miniatura para ajustar a ${otherLayout.name}.`}
-            </p>
-            <Button variant="secondary" size="sm" onClick={exportBoth} loading={exporting === 'both'} loadingLabel="Gerando…" disabled={Boolean(exporting)}>
-              {shareBoth ? <Share2 className="h-4 w-4" aria-hidden="true" /> : <Download className="h-4 w-4" aria-hidden="true" />}{shareBoth ? 'Compartilhar as duas' : 'Baixar as duas (.zip)'}
-            </Button>
-          </div>
         </div>
       </Section>
 
@@ -729,5 +747,8 @@ export default function PostCoverGenerator() {
         </div>
       </Section>
     </div>
+    {mobile && <div className="mobile-safe-bottom fixed inset-x-0 bottom-0 z-[60] border-t border-slate-200 bg-white/95 px-4 pt-3 shadow-[0_-8px_24px_rgba(15,23,42,.08)] backdrop-blur">{exportBar}</div>}
+    {pickerOpen && <DrivePhotoPicker files={driveFiles} photos={photos} slotCount={slotCount} folderUrl={property?.driveFolderUrl} propertyTitle={property?.title}
+      onClose={() => setPickerOpen(false)} onApply={applyPickerSelection} />}
   </div>;
 }
