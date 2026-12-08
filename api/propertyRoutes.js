@@ -1,8 +1,9 @@
 import express from 'express';
 import { parsePropertyImport } from './propertyImporter.js';
-import { fetchDriveImage, listDriveFolderImages, normalizeDriveFolderUrl } from './googleDrive.js';
+import { driveFolderReachable, fetchDriveImage, listDriveFolderImages, normalizeDriveFolderUrl } from './googleDrive.js';
 import { createPropertyListingRefresh } from './propertyListingRefresh.js';
 import { LAND_CONFIGURATION_TYPES, landConfigurationFromArea, withLandConfiguration } from './landConfiguration.js';
+import { postCoverResponse, sanitizePostCoverSettings } from './postCoverSettings.js';
 
 const PROPERTY_STATUSES = ['Disponível', 'Com engenharia', 'Em negociação', 'Indisponível', 'Confirmando disponibilidade'];
 const LAND_CONFIGURATIONS = ['Meio', 'Intermediário', 'Inteiro'];
@@ -549,15 +550,52 @@ export function createPropertyRouter(prisma, requireAuth, { listingRefreshOption
     }
   });
 
+  // Última capa de post do imóvel: quem abrir a capa de novo continua de onde parou.
+  router.get('/:id/post-cover', async (req, res) => {
+    res.setHeader('Cache-Control', 'private, no-store');
+    const id = Number(req.params.id);
+    if (!/^[1-9]\d*$/.test(req.params.id) || !Number.isSafeInteger(id)) return res.status(400).json({ error: 'ID do imóvel inválido.' });
+    try {
+      const record = await prisma.propertyPostCover.findUnique({ where: { propertyId: id } });
+      res.json({ cover: postCoverResponse(record) });
+    } catch (error) {
+      console.error('Erro ao buscar a capa do imóvel:', error);
+      res.status(500).json({ error: 'Não foi possível buscar a capa guardada do imóvel.' });
+    }
+  });
+
+  router.put('/:id/post-cover', async (req, res) => {
+    const id = Number(req.params.id);
+    if (!/^[1-9]\d*$/.test(req.params.id) || !Number.isSafeInteger(id)) return res.status(400).json({ error: 'ID do imóvel inválido.' });
+    const settings = sanitizePostCoverSettings(req.body?.settings);
+    if (!settings) return res.status(400).json({ error: 'Configuração da capa inválida.' });
+    try {
+      const property = await prisma.property.findUnique({ where: { id }, select: { id: true } });
+      if (!property) return res.status(404).json({ error: 'Imóvel não encontrado.' });
+      const author = { updatedById: Number.isInteger(req.user?.id) ? req.user.id : null, updatedByName: String(req.user?.nome || '').slice(0, 160) || null };
+      const record = await prisma.propertyPostCover.upsert({
+        where: { propertyId: id },
+        create: { propertyId: id, settings, ...author },
+        update: { settings, ...author },
+      });
+      res.json({ cover: postCoverResponse(record) });
+    } catch (error) {
+      console.error('Erro ao guardar a capa do imóvel:', error);
+      res.status(500).json({ error: 'Não foi possível guardar a capa do imóvel.' });
+    }
+  });
+
   router.get('/:id/drive-photos', async (req, res) => {
     const id = Number(req.params.id);
     if (!Number.isInteger(id)) return res.status(400).json({ error: 'ID do imóvel inválido.' });
     try {
       const property = await prisma.property.findUnique({ where: { id }, select: { driveFolderUrl: true } });
       if (!property) return res.status(404).json({ error: 'Imóvel não encontrado.' });
-      if (!property.driveFolderUrl) return res.json({ files: [] });
+      // folder: ok (tem fotos), missing (sem link), empty (pasta vazia) ou unreachable (o sistema não abre a pasta).
+      if (!property.driveFolderUrl) return res.json({ files: [], folder: 'missing' });
       const files = await listDriveFolderImages(property.driveFolderUrl);
-      res.json({ files });
+      if (files.length) return res.json({ files, folder: 'ok' });
+      res.json({ files, folder: (await driveFolderReachable(property.driveFolderUrl)) ? 'empty' : 'unreachable' });
     } catch (error) {
       console.error('Erro ao listar fotos do Drive:', error.message);
       res.status(error.status || 502).json({ error: error.message || 'Não foi possível carregar as fotos do Drive.' });

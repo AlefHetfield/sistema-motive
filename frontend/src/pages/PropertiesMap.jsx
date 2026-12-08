@@ -21,6 +21,7 @@ import {
   Globe2,
   Home,
   Image as ImageIcon,
+  ImagePlus,
   Images,
   Loader2,
   MapPin,
@@ -395,6 +396,7 @@ function PropertyDetail({ property, onClose, onEdit, onDelete, onToggleFavorite,
           <summary aria-label="Mais ações" title="Mais ações" className="flex min-h-11 min-w-11 cursor-pointer list-none items-center justify-center rounded-xl border border-slate-200 bg-white px-3 text-gray-600 hover:bg-slate-100 [&::-webkit-details-marker]:hidden"><MoreHorizontal className="h-4 w-4" /></summary>
           <div className="absolute bottom-[calc(100%+12px)] right-0 z-10 max-h-[min(65dvh,280px)] w-56 overflow-y-auto rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl">
             <Link to={`/tasks?view=social&newProperty=${property.id}`} onClick={() => actionsRef.current?.removeAttribute('open')} aria-label="Criar publicação deste imóvel" className="flex min-h-11 items-center gap-3 rounded-lg px-3 text-sm font-semibold text-gray-700 hover:bg-slate-100"><Megaphone className="h-4 w-4" />Publicar</Link>
+            <Link to={`/capa-post?imovel=${property.id}`} onClick={() => actionsRef.current?.removeAttribute('open')} aria-label="Gerar capa de post deste imóvel" className="flex min-h-11 items-center gap-3 rounded-lg px-3 text-sm font-semibold text-gray-700 hover:bg-slate-100"><ImagePlus className="h-4 w-4" />Gerar capa de post</Link>
             <button type="button" onClick={() => runAction(onDelete)} aria-label="Excluir imóvel" className="mt-1 flex min-h-11 w-full items-center gap-3 rounded-lg border-t border-slate-100 px-3 text-left text-sm font-semibold text-red-600 hover:bg-red-50"><Trash2 className="h-4 w-4" />Excluir</button>
           </div>
         </details>

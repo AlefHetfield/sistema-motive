@@ -194,12 +194,25 @@ model Property {
   tasks Task[]
   clients Client[]
   engineerings Engineering[]
+  postCover PropertyPostCover?
 
   @@index([status])
   @@index([city])
   @@index([latitude, longitude])
   @@index([driveFolderUrl])
   @@map("properties")
+}
+
+// Última capa de post montada para o imóvel (textos, selos, fotos do Drive e enquadramento), para refazer depois.
+model PropertyPostCover {
+  propertyId    Int      @id
+  settings      Json
+  updatedById   Int?
+  updatedByName String?  @db.VarChar(160)
+  updatedAt     DateTime @updatedAt
+  property      Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+
+  @@map("property_post_covers")
 }
 
 enum ProspectStage {

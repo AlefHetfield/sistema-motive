@@ -5,7 +5,7 @@ import { Outlet, Link, useLocation } from 'react-router-dom';
 import NoteSyncStatus from './notes/NoteSyncStatus';
 import { NOTES_ENABLED } from '../config/features';
 import { useAuth } from '../context/AuthContext';
-import { LogOut, LayoutDashboard, Users, FileText, FileSignature, Receipt, CalendarDays, Landmark, MapPinned, ListTodo, StickyNote, FileSearch, Pin, PinOff, Settings as SettingsIcon } from 'lucide-react';
+import { LogOut, LayoutDashboard, Users, FileText, FileSignature, Receipt, CalendarDays, Landmark, MapPinned, ListTodo, StickyNote, FileSearch, ImagePlus, Pin, PinOff, Settings as SettingsIcon } from 'lucide-react';
 import logoLight from '../assets/logo-light.png';
 import logoSymbol from '../assets/logo-symbol.png';
 import ChangePasswordModal from './ChangePasswordModal';
@@ -71,6 +71,7 @@ const NAV_ITEMS = [
     { to: '/simulador', label: 'Simulador Habitacional', menuLabel: 'Simulador', icon: Landmark, group: 'Ferramentas comerciais' },
     { to: '/receipt-generator', label: 'Gerador de Recibos', menuLabel: 'Recibos', icon: Receipt, group: 'Ferramentas comerciais' },
     { to: '/contract-generator', label: 'Gerador de Contratos', menuLabel: 'Contratos', icon: FileSignature, group: 'Ferramentas comerciais' },
+    { to: '/capa-post', label: 'Capa de Post', menuLabel: 'Capas de post', icon: ImagePlus, group: 'Ferramentas comerciais' },
     { to: '/pdf-editor', label: 'Editor de PDF', icon: FileText, group: 'Documentos' },
     { to: '/matriculas', label: 'Buscador de Matrículas', menuLabel: 'Matrículas', icon: FileSearch, group: 'Documentos' },
     { to: '/settings', label: 'Configurações', icon: SettingsIcon, group: 'Conta', footer: true },

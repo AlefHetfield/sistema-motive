@@ -375,6 +375,24 @@ export async function fetchPropertyDrivePreview(driveFolderUrl) {
     return response.json();
 }
 
+// Última capa de post montada para o imóvel ({ settings, updatedAt, updatedByName } ou null).
+export async function fetchPropertyPostCover(propertyId, { signal } = {}) {
+    const response = await fetch(`${API_BASE_URL}/api/properties/${encodeURIComponent(propertyId)}/post-cover`, { credentials: 'include', signal });
+    if (!response.ok) throw await apiError(response, 'Falha ao buscar a capa guardada do imóvel.');
+    return (await response.json()).cover;
+}
+
+export async function savePropertyPostCover(propertyId, settings) {
+    const response = await fetch(`${API_BASE_URL}/api/properties/${encodeURIComponent(propertyId)}/post-cover`, {
+        method: 'PUT',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ settings }),
+    });
+    if (!response.ok) throw await apiError(response, 'Falha ao guardar a capa do imóvel.');
+    return (await response.json()).cover;
+}
+
 export async function fetchPropertyDrivePhotos(propertyId) {
     const response = await fetch(`${API_BASE_URL}/api/properties/${propertyId}/drive-photos`, { credentials: 'include' });
     if (!response.ok) throw await apiError(response, 'Falha ao buscar as fotos do Google Drive.');

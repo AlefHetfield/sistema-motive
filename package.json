@@ -11,6 +11,7 @@
     "test:prospects": "node --test scripts/verify-prospects.mjs",
     "test:releases": "node --test scripts/verify-releases.mjs",
     "test:property-availability": "node --test scripts/verify-property-availability.mjs",
+    "test:post-cover": "node --test scripts/verify-post-cover-settings.mjs",
     "test:property-listing-refresh": "node --test scripts/verify-property-listing-refresh.mjs",
     "test:property-listing-refresh:db": "node --test scripts/verify-property-listing-refresh-db.mjs",
     "test:land-configuration": "node --test scripts/verify-land-configuration.mjs",

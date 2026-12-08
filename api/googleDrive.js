@@ -102,6 +102,20 @@ export const listDriveFolderImages = async folderUrl => {
   return files.slice(0, 2000);
 };
 
+// Uma pasta sem fotos pode estar vazia ou fora do alcance do sistema (link errado, pasta apagada ou não
+// compartilhada com a conta da integração): a listagem devolve vazio nos dois casos, a pasta em si não.
+export const driveFolderReachable = async folderUrl => {
+  const folderId = extractDriveFolderId(folderUrl);
+  if (!folderId) return false;
+  const response = await driveRequest(`files/${folderId}`, { fields: 'id', supportsAllDrives: 'true' });
+  if (response.ok) return true;
+  if (response.status === 403 || response.status === 404) return false;
+  const result = await response.json().catch(() => ({}));
+  const error = new Error(result.error?.message || 'Não foi possível acessar a pasta de fotos do Google Drive.');
+  error.status = 502;
+  throw error;
+};
+
 export const fetchDriveImage = async fileId => {
   if (!/^[\w-]{10,}$/.test(String(fileId || ''))) {
     const error = new Error('Imagem do Google Drive inválida.');
