@@ -34,6 +34,7 @@ try {
   const scenarios = [
     { name: 'caixa-mcmv', input },
     { name: 'caixa-sbpe', input: { ...input, modality: 'SBPE', system: 'PRICE', term: 360 } },
+    { name: 'caixa-procotista', input: { ...input, modality: 'PROCOTISTA', propertyCondition: 'Novo' } },
     { name: 'bradesco', input: { ...input, bank: 'BRADESCO', system: 'PRICE', term: 360 } },
     { name: 'saved-result', input, omitContext: true },
     { name: 'long-city', input: { ...input, municipality: 'Vila Bela da Santíssima Trindade' } },
@@ -85,6 +86,12 @@ try {
         assert.ok(allText.includes(`${scenario.input.municipality}, SP`));
       }
       if (result.bank === 'BRADESCO') assert.doesNotMatch(allText, /CAIXA|Minha Casa|depósito de FGTS|subsídio/);
+      if (scenario.input.modality === 'PROCOTISTA') {
+        assert.match(allText, /Crédito Imobiliário - Pró-Cotista FGTS/, 'Pró-Cotista: nome do produto');
+        assert.match(allText, /depósito de FGTS\?.*Sim/, 'Pró-Cotista: requisito de 3 anos de FGTS');
+        assert.match(allText, /Juros nominais.*8,66% a\.a\..*Juros efetivos.*9,01% a\.a\./, 'Pró-Cotista: taxa');
+        assert.doesNotMatch(allText, /Minha Casa|subsídio/, 'Pró-Cotista não é MCMV');
+      }
       if (scenario.extraAlerts) assert.match(allText, /Observação 24:/, 'Nenhuma observação é perdida na paginação');
       console.log(`PDF validado: ${scenario.name} (${pdf.numPages} página(s)).`);
     } finally { await pdf.destroy(); }

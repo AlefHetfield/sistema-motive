@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { AlertTriangle, Loader2, Trash2, X } from 'lucide-react';
+import { productName } from '../utils/housingProduct';
 
 const currency = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
 
@@ -15,9 +16,7 @@ export default function DeleteSimulationModal({ simulation, clientName, isDeleti
 
     if (!simulation) return null;
 
-    const program = simulation.bank === 'CAIXA' && simulation.program !== 'SBPE'
-        ? `MCMV - ${simulation.program}`
-        : simulation.program;
+    const program = productName(simulation, ' - ');
 
     return (
         <div className="mobile-safe-overlay fixed inset-0 z-[10000] flex items-center justify-center bg-gray-950/45 p-4 backdrop-blur-sm">

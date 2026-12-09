@@ -33,6 +33,7 @@ import ClientTasks from './ClientTasks';
 import SignedStageSelect, { SignedStageAge, SignedStageProgress } from './SignedStageSelect';
 import { clientCreatedLabel } from '../utils/clientAvatar';
 import { formatClientCommission, getClientCommissionBreakdown } from '../utils/clientCommission';
+import { productName } from '../utils/housingProduct';
 import { NO_SIGNED_STAGE_LABEL, SIGNED_CLIENT_STATUSES } from '../utils/signedStage';
 
 const SIGNED_STATUSES = SIGNED_CLIENT_STATUSES;
@@ -336,7 +337,7 @@ export default function ClientDetailsDrawer({
                         ) : simulations.length ? (
                             <div className="space-y-3">
                                 {simulations.map(simulation => {
-                                    const program = simulation.bank === 'CAIXA' && simulation.program !== 'SBPE' ? `MCMV - ${simulation.program}` : simulation.program;
+                                    const program = productName(simulation, ' - ');
                                     const canDelete = user?.role === 'ADM' || simulation.createdById === user?.id;
                                     return (
                                         <article key={simulation.id} className="rounded-xl border border-gray-100 bg-gray-50/70 p-4">

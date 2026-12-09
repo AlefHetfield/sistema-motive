@@ -151,14 +151,36 @@ try {
   }
 
   // MCMV: perguntas em botões, faixa pela renda e teto do município.
-  await click(button('Minha Casa, Minha Vida'));
+  await click(button('MCMV'));
+  assert.equal(button('MCMV').title, 'Minha Casa, Minha Vida', 'Nome completo no celular');
   assert.ok(button('Sim') && button('Não'), 'FGTS e subsídio em botões');
   assert.match(form().textContent, /Pela renda: Faixa 3 do MCMV\./);
   await select('Estado', 'SP');
   await select('Município', 'Campinas');
   assert.match(form().textContent, /Teto do MCMV em Campinas: R\$\s*[\d.,]+\./);
+
+  // Pró-Cotista: só a pergunta do FGTS, sem estado e município, e a cota pela condição do imóvel.
+  await click(button('Pró-Cotista'));
+  assert.equal(button('Pró-Cotista').getAttribute('aria-pressed'), 'true');
+  assert.equal(document.querySelector('select[aria-label="Estado"]'), null, 'Pró-Cotista não pede município');
+  assert.doesNotMatch(form().textContent, /subsídio|Pela renda/, 'Sem perguntas e faixas do MCMV');
+  assert.match(form().textContent, /Pró-Cotista: financia até 50% no SAC e 40% no PRICE\./, 'Cota do usado');
+  await click(button('Novo'));
+  assert.match(form().textContent, /Pró-Cotista: financia até 80% no SAC e 60% no PRICE\./, 'Cota do novo');
+  await click(button('Não'));
+  assert.match(form().textContent, /Sem 3 anos de FGTS o cliente não pode usar o Pró-Cotista\./);
+  await click(button('Sim'));
+  await fill('#sim-property-value', '120000000');
+  assert.match(form().textContent, /Acima do teto de R\$ 1\.000\.000 do Pró-Cotista\./);
+  await fill('#sim-property-value', '35000000');
+  await click(button('Usado'));
+  await fill('#sim-income', '1300000');
+  assert.match(form().textContent, /Renda acima do limite de R\$ 12\.000 do Pró-Cotista para imóvel usado\./);
+  await fill('#sim-income', '800000');
+
   await click(button('Bradesco'));
-  assert.equal(button('Minha Casa, Minha Vida').disabled, true, 'MCMV só na CAIXA');
+  assert.equal(button('MCMV').disabled, true, 'MCMV só na CAIXA');
+  assert.equal(button('Pró-Cotista').disabled, true, 'Pró-Cotista só na CAIXA');
   assert.equal(button('SBPE').getAttribute('aria-pressed'), 'true');
 
   await click([...document.querySelectorAll('button')].find(item => item.textContent.includes('Limpar simulação')));

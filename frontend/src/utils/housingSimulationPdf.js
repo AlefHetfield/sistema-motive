@@ -1,6 +1,7 @@
 ﻿import { jsPDF } from 'jspdf';
 import caixaLogo from '../assets/caixa-logo.png?inline';
 import { HOUSING_PDF_FONT, registerHousingSimulationFonts } from './housingSimulationFonts.js';
+import { isMcmvProgram, PRO_COTISTA } from './housingProduct.js';
 
 const money = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
 const percentage = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -19,9 +20,10 @@ const COLORS = {
 };
 
 function productName(result) {
-  return result.bank === 'CAIXA' && result.program !== 'SBPE'
-    ? `Programa Minha Casa, Minha Vida - ${result.program}`
-    : result.program === 'SBPE' ? 'Crédito Imobiliário - SBPE' : result.program;
+  if (isMcmvProgram(result)) return `Programa Minha Casa, Minha Vida - ${result.program}`;
+  if (result.program === 'SBPE') return 'Crédito Imobiliário - SBPE';
+  if (result.program === PRO_COTISTA) return 'Crédito Imobiliário - Pró-Cotista FGTS';
+  return result.program;
 }
 
 function text(doc, value, x, y, { size = 9, color = COLORS.text, style = 'normal', align = 'left' } = {}) {
@@ -84,7 +86,9 @@ export function createHousingSimulationPdf(result, generatedAt = new Date(), inp
   const doc = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait' });
   registerHousingSimulationFonts(doc);
   const isCaixa = result.bank === 'CAIXA';
-  const isMcmv = isCaixa && result.program !== 'SBPE';
+  const isMcmv = isMcmvProgram(result);
+  // Os 3 anos de FGTS contam para a taxa do MCMV e são requisito do Pró-Cotista.
+  const asksFgts = isMcmv || (isCaixa && result.program === PRO_COTISTA);
   const accent = isCaixa ? COLORS.orange : [204, 9, 47];
   const dateLabel = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeZone: 'America/Sao_Paulo' }).format(generatedAt);
   const timeLabel = new Intl.DateTimeFormat('pt-BR', { timeStyle: 'medium', timeZone: 'America/Sao_Paulo' }).format(generatedAt);
@@ -107,7 +111,7 @@ export function createHousingSimulationPdf(result, generatedAt = new Date(), inp
   if (personal.length) {
     y = sectionTitle(doc, 'Dados Pessoais', y);
     y = fieldsRow(doc, personal, y);
-    if (isMcmv && typeof input.fgts3y === 'boolean') {
+    if (asksFgts && typeof input.fgts3y === 'boolean') {
       y = answerRow(doc, 'Possui pelo menos 3 anos de trabalho com depósito de FGTS?', input.fgts3y ? 'Sim, tenho 3 anos ou mais' : 'Não', y);
     }
     y += 5;

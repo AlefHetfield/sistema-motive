@@ -1,10 +1,24 @@
 import { REGION_BY_UF } from '../data/municipalLimits.js';
+import { PRO_COTISTA } from './housingProduct.js';
 
 const SBPE_RATES = {
   none: { nominal: 10.9259, effective: 11.49, label: 'Sem relacionamento' },
   b1: { nominal: 10.7447, effective: 11.29, label: 'Bonificação 1' },
   b2: { nominal: 10.654, effective: 11.19, label: 'Bonificação 2 / Plus' },
 };
+
+const effectiveFromNominal = (nominal) => (Math.pow(1 + (nominal / 100) / 12, 12) - 1) * 100;
+
+// Pró-Cotista FGTS na CAIXA, condições vigentes desde 05/10/2026.
+// Taxa: 6,5% do FGTS + 2,16% do banco, mais TR. Prazo de 420 meses e taxa de administração de R$ 25.
+// O teto de R$ 800 mil financiados no imóvel novo já resulta de 80% de R$ 1 milhão.
+const PRO_COTISTA_RULES = {
+  nominal: 8.66,
+  maxPropertyValue: 1000000,
+  maxIncomeUsed: 12000,
+  quota: { Novo: { SAC: 80, PRICE: 60 }, Usado: { SAC: 50, PRICE: 40 } },
+};
+const PRO_COTISTA_RATE = { nominal: PRO_COTISTA_RULES.nominal, effective: effectiveFromNominal(PRO_COTISTA_RULES.nominal), label: 'Nominal de 8,66% a.a. + TR' };
 
 const MIP_BANDS = {
   SBPE: [[25, .0093], [30, .0096], [35, .0116], [40, .0154], [45, .0252], [50, .0386], [55, .0676], [60, .1533], [65, .2731], [70, .3259], [75, .4894], [80.5, .5312]],
@@ -73,7 +87,7 @@ function mcmvRate(income, region, cotista, previousSubsidy) {
 
   if (cotista && income <= 9600) {
     nominal -= .5;
-    effective = (Math.pow(1 + (nominal / 100) / 12, 12) - 1) * 100;
+    effective = effectiveFromNominal(nominal);
   }
 
   return { nominal, effective, label: noDiscount ? 'PMCMV sem desconto' : 'PMCMV com desconto' };
@@ -195,30 +209,46 @@ function calculateCaixa(data, municipality, now) {
   const ageTerm = monthsUntil80y6m(birthDate, now);
   const municipalLimit = municipality?.limit ?? null;
   const region = REGION_BY_UF[uf] || 'SE';
-  const program = modality === 'MCMV' ? classifyMcmv(income, propertyValue, municipalLimit) : 'SBPE';
+  const isSbpe = modality === 'SBPE';
+  const isProCotista = modality === 'PROCOTISTA';
+  const isMcmv = modality === 'MCMV';
+  const usedProperty = propertyCondition !== 'Novo';
+  const program = isMcmv ? classifyMcmv(income, propertyValue, municipalLimit) : isProCotista ? PRO_COTISTA : 'SBPE';
   const isClassMedia = program === 'Classe Média';
   const mcmvRateIncome = isClassMedia ? 9600.01 : (program === 'Faixa 3' && income <= 5000 ? 5000.01 : income);
-  const rate = modality === 'SBPE' ? SBPE_RATES[relationship] || SBPE_RATES.none : mcmvRate(mcmvRateIncome, region, fgts3y, previousSubsidy);
-  const riskRate = modality === 'SBPE' ? SBPE_RATES.none : rate;
-  const quota = modality === 'SBPE'
+  const rate = isSbpe ? SBPE_RATES[relationship] || SBPE_RATES.none : isProCotista ? PRO_COTISTA_RATE : mcmvRate(mcmvRateIncome, region, fgts3y, previousSubsidy);
+  const riskRate = isSbpe ? SBPE_RATES.none : rate;
+  const quota = isSbpe
     ? (system === 'SAC' ? 80 : 70)
-    : (isClassMedia && propertyCondition === 'Usado' && ['S', 'SE'].includes(region) ? 60 : 80);
+    : isProCotista
+      ? PRO_COTISTA_RULES.quota[usedProperty ? 'Usado' : 'Novo'][system === 'PRICE' ? 'PRICE' : 'SAC']
+      : (isClassMedia && propertyCondition === 'Usado' && ['S', 'SE'].includes(region) ? 60 : 80);
   const maxProgramTerm = programMaxTerm({ bank: 'CAIXA', modality, system });
   const maxTerm = Math.min(maxProgramTerm, ageTerm);
   const term = Math.max(1, Math.min(requestedTerm || maxTerm, maxTerm));
-  const commitment = modality === 'SBPE' ? (system === 'SAC' ? .3 : .25) : .3;
-  const minimumFinancing = modality === 'SBPE' || isClassMedia ? 100000 : 50000;
-  const dfiRate = modality === 'SBPE' ? .0066 : .0071;
-  const adminFee = modality === 'MCMV' && income <= 2850 ? 0 : 25;
-  const mip = mipRate(age, modality === 'SBPE' ? 'SBPE' : 'MCMV');
+  const commitment = isSbpe ? (system === 'SAC' ? .3 : .25) : .3;
+  // O Pró-Cotista não divulga financiamento mínimo.
+  const minimumFinancing = isProCotista ? 0 : isSbpe || isClassMedia ? 100000 : 50000;
+  const dfiRate = isSbpe ? .0066 : .0071;
+  const adminFee = isMcmv && income <= 2850 ? 0 : 25;
+  const mip = mipRate(age, isSbpe ? 'SBPE' : 'MCMV');
   const requestedFinanced = Math.max(0, propertyValue - downPayment);
-  const fatalProgram = modality === 'MCMV' && (!municipality || income > 13000 || propertyValue > 600000 || ['Dados incompletos', 'Não se enquadra', 'Município não informado'].includes(program));
+  const proCotistaBlocks = isProCotista ? [
+    !fgts3y && { code: 'procotista-fgts', message: 'O Pró-Cotista exige pelo menos 3 anos de trabalho com depósitos de FGTS.' },
+    propertyValue > PRO_COTISTA_RULES.maxPropertyValue && { code: 'procotista-value', message: 'O imóvel ultrapassa o limite de R$ 1.000.000 do Pró-Cotista.' },
+    usedProperty && income > PRO_COTISTA_RULES.maxIncomeUsed && { code: 'procotista-income', message: 'Para imóvel usado, o Pró-Cotista aceita renda familiar de até R$ 12.000.' },
+  ].filter(Boolean) : [];
+  const fatalProgram = proCotistaBlocks.length > 0
+    || (isMcmv && (!municipality || income > 13000 || propertyValue > 600000 || ['Dados incompletos', 'Não se enquadra', 'Município não informado'].includes(program)));
   const alerts = [];
 
   if (fatalProgram) {
-    if (!municipality) alerts.push({ type: 'error', code: 'mcmv-municipality', message: 'Informe o estado e o município para simular o MCMV.' });
-    if (income > 13000) alerts.push({ type: 'error', code: 'mcmv-income', message: 'A renda ultrapassa o limite de R$ 13.000 do programa.' });
-    if (propertyValue > 600000) alerts.push({ type: 'error', code: 'mcmv-value', message: 'O imóvel ultrapassa o limite de R$ 600.000 do programa.' });
+    if (isMcmv) {
+      if (!municipality) alerts.push({ type: 'error', code: 'mcmv-municipality', message: 'Informe o estado e o município para simular o MCMV.' });
+      if (income > 13000) alerts.push({ type: 'error', code: 'mcmv-income', message: 'A renda ultrapassa o limite de R$ 13.000 do programa.' });
+      if (propertyValue > 600000) alerts.push({ type: 'error', code: 'mcmv-value', message: 'O imóvel ultrapassa o limite de R$ 600.000 do programa.' });
+    }
+    proCotistaBlocks.forEach((block) => alerts.push({ type: 'error', ...block }));
     const emptyParts = { base: 0, mip: 0, dfi: 0, adminFee: 0, total: 0 };
     return commonResult({ bank: 'CAIXA', program, system, financed: 0, propertyValue, term, commitment, income, rate, riskRate, parts: emptyParts, requestedFinanced, quota, age, ageTerm, mip, maxTerm, alerts, fatal: true });
   }
@@ -240,11 +270,14 @@ function calculateCaixa(data, municipality, now) {
 
   if (!requestedTerm) alerts.push({ type: 'info', code: 'term-max', message: `Prazo máximo disponível aplicado: ${term} meses.` });
   else if (requestedTerm > term) {
-    const productLabel = modality === 'SBPE' && system === 'PRICE' ? 'do SBPE PRICE' : `da modalidade ${modality}`;
+    const productLabel = modality === 'SBPE' && system === 'PRICE' ? 'do SBPE PRICE' : isProCotista ? 'do Pró-Cotista' : `da modalidade ${modality}`;
     const reason = ageTerm < maxProgramTerm ? 'pela idade' : `pelo limite de ${maxProgramTerm} meses ${productLabel}`;
     alerts.push({ type: 'warning', code: 'term-adjusted', message: `Prazo ajustado de ${requestedTerm} para ${term} meses ${reason}.` });
   }
-  if (requestedFinanced > propertyValue * quota / 100) alerts.push({ type: 'warning', code: 'quota', message: `A entrada foi ajustada ao limite de ${quota}% de financiamento.` });
+  if (requestedFinanced > propertyValue * quota / 100) {
+    const quotaContext = isProCotista ? ` do Pró-Cotista para imóvel ${usedProperty ? 'usado' : 'novo'} no ${system}` : '';
+    alerts.push({ type: 'warning', code: 'quota', message: `A entrada foi ajustada ao limite de ${quota}% de financiamento${quotaContext}.` });
+  }
   if (financed < minimumFinancing) alerts.push({ type: 'warning', code: 'min-financing', message: `O financiamento mínimo desta modalidade é de R$ ${minimumFinancing.toLocaleString('pt-BR')}.` });
   if (modality === 'SBPE' && relationship !== 'none' && financed < 150000) alerts.push({ type: 'warning', code: 'bonus-min', message: 'A bonificação selecionada exige financiamento mínimo de R$ 150.000.' });
   if (incomeConditioned) alerts.push({ type: 'warning', code: 'income', message: 'O valor financiado foi limitado pela renda informada.' });
@@ -283,4 +316,4 @@ export function calculateHousingSimulation(input, municipality = null, now = new
   return data.bank === 'BRADESCO' ? calculateBradesco(data, now) : calculateCaixa(data, municipality, now);
 }
 
-export { SBPE_RATES };
+export { SBPE_RATES, PRO_COTISTA_RULES };

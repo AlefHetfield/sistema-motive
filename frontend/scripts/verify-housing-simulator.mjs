@@ -19,6 +19,13 @@ const scenarios = [
     expected: { program: 'Faixa 2', financed: 157453.63, installment: 1350, term: 360, effectiveRate: 6.6972, requiredEntry: 92546.37, quota: 62.98 },
   },
   {
+    // 400.000/420 + 400.000 × 8,66%/12 + MIP 0,0144% + DFI 0,0071% de 500.000 + R$ 25.
+    name: 'CAIXA Pró-Cotista novo SAC',
+    input: { bank: 'CAIXA', modality: 'PROCOTISTA', birthDate: '1990-05-20', income: 20000, propertyValue: 500000, downPayment: 0, term: 420, targetInstallment: 0, system: 'SAC', relationship: 'none', propertyCondition: 'Novo', fgts3y: true, previousSubsidy: 'no', uf: '' },
+    municipality: null,
+    expected: { program: 'Pró-Cotista', financed: 400000, installment: 3957.15, term: 420, effectiveRate: 9.0121, requiredEntry: 100000, quota: 80 },
+  },
+  {
     name: 'Bradesco PRICE',
     input: { bank: 'BRADESCO', birthDate: '1985-02-15', income: 12000, propertyValue: 500000, downPayment: 100000, term: 360, targetInstallment: 0, system: 'PRICE', propertyCondition: 'Usado' },
     municipality: null,
@@ -51,6 +58,31 @@ const termAlert = sbpePriceTermLimit.alerts.find((alert) => alert.message.starts
 assert.equal(sbpePriceTermLimit.maxTerm, 360, 'SBPE PRICE: prazo máximo');
 assert.match(termAlert.message, /limite de 360 meses do SBPE PRICE/, 'SBPE PRICE: motivo do ajuste de prazo');
 assert.doesNotMatch(termAlert.message, /idade/, 'SBPE PRICE: não atribuir limite do produto à idade');
+
+// Pró-Cotista: cota por condição do imóvel e sistema, teto de R$ 1 milhão, renda até R$ 12 mil no usado e 3 anos de FGTS.
+const proCotista = (input) => calculateHousingSimulation({ ...scenarios[2].input, ...input }, null, referenceDate);
+for (const [propertyCondition, system, quota] of [['Novo', 'SAC', 80], ['Novo', 'PRICE', 60], ['Usado', 'SAC', 50], ['Usado', 'PRICE', 40]]) {
+  const result = proCotista({ propertyCondition, system, income: 10000, propertyValue: 300000 });
+  assert.equal(result.fatal, false, `Pró-Cotista ${propertyCondition} ${system}: simula sem município`);
+  assert.equal(result.quotaLimit, quota, `Pró-Cotista ${propertyCondition} ${system}: cota máxima`);
+  closeTo(result.financed, 300000 * quota / 100, `Pró-Cotista ${propertyCondition} ${system}: financiamento na cota`);
+  assert.equal(result.term, 420, `Pró-Cotista ${propertyCondition} ${system}: prazo`);
+  assert.equal(result.installment.adminFee, 25, `Pró-Cotista ${propertyCondition} ${system}: taxa de administração`);
+  assert.ok(result.alerts.some(alert => alert.message === `A entrada foi ajustada ao limite de ${quota}% de financiamento do Pró-Cotista para imóvel ${propertyCondition.toLowerCase()} no ${system}.`), `Pró-Cotista ${propertyCondition} ${system}: aviso da cota`);
+}
+const proCotistaCeiling = proCotista({ income: 50000, propertyValue: 1000000 });
+assert.equal(proCotistaCeiling.fatal, false, 'Pró-Cotista: imóvel de R$ 1 milhão é aceito');
+assert.equal(proCotistaCeiling.financed, 800000, 'Pró-Cotista: imóvel novo financia até R$ 800 mil');
+const proCotistaBlock = (input, code) => {
+  const result = proCotista(input);
+  assert.equal(result.fatal, true, `Pró-Cotista ${code}: bloqueia`);
+  assert.deepEqual(result.alerts.map(alert => alert.code), [code], `Pró-Cotista ${code}: só o motivo do bloqueio`);
+};
+proCotistaBlock({ propertyValue: 1000000.01 }, 'procotista-value');
+proCotistaBlock({ propertyCondition: 'Usado', income: 12000.01 }, 'procotista-income');
+proCotistaBlock({ fgts3y: false }, 'procotista-fgts');
+assert.equal(proCotista({ propertyCondition: 'Usado', income: 12000, propertyValue: 400000 }).fatal, false, 'Pró-Cotista usado: renda de R$ 12 mil é aceita');
+assert.equal(proCotista({ income: 80000 }).fatal, false, 'Pró-Cotista novo: sem limite de renda');
 
 // A última parcela estimada deve bater com a tabela completa de amortização, mês a mês.
 const lastFromSchedule = (result) => {
@@ -104,6 +136,7 @@ assert.deepEqual([0, 3200, 3200.01, 5000, 5000.01, 9600, 9600.01, 13000, 13000.0
 assert.equal(programMaxTerm({ bank: 'CAIXA', modality: 'SBPE', system: 'PRICE' }), 360);
 assert.equal(programMaxTerm({ bank: 'CAIXA', modality: 'SBPE', system: 'SAC' }), 420);
 assert.equal(programMaxTerm({ bank: 'CAIXA', modality: 'MCMV', system: 'PRICE' }), 420);
+assert.equal(programMaxTerm({ bank: 'CAIXA', modality: 'PROCOTISTA', system: 'PRICE' }), 420);
 assert.equal(programMaxTerm({ bank: 'BRADESCO', modality: 'SBPE', system: 'PRICE' }), 420);
 
-console.log(`Simulador validado em ${scenarios.length} cenários de referência, no limite de prazo do SBPE PRICE, na estimativa da última parcela (SAC e PRICE) e em ${classified} enquadramentos do MCMV.`);
+console.log(`Simulador validado em ${scenarios.length} cenários de referência, no limite de prazo do SBPE PRICE, nas regras do Pró-Cotista, na estimativa da última parcela (SAC e PRICE) e em ${classified} enquadramentos do MCMV.`);

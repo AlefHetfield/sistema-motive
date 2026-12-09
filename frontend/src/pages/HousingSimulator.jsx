@@ -27,7 +27,8 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { MUNICIPAL_LIMITS, MUNICIPAL_TABLE_EFFECTIVE_DATE } from '../data/municipalLimits';
-import { ageOn, calculateHousingSimulation, estimateLastInstallment, mcmvIncomeBand, monthsUntil80y6m, programMaxTerm } from '../utils/housingSimulator';
+import { ageOn, calculateHousingSimulation, estimateLastInstallment, mcmvIncomeBand, monthsUntil80y6m, programMaxTerm, PRO_COTISTA_RULES } from '../utils/housingSimulator';
+import { productName } from '../utils/housingProduct';
 import SaveSimulationModal from '../components/SaveSimulationModal';
 import FancySelect from '../components/FancySelect';
 import Button from '../components/ui/Button';
@@ -54,7 +55,7 @@ const INITIAL_FORM = {
   modality: 'SBPE',
   birthDate: '',
   income: '',
-  // MCMV: a maioria dos clientes tem 3 anos de FGTS, então a simulação já começa em "Sim".
+  // MCMV e Pró-Cotista: a maioria dos clientes tem 3 anos de FGTS, então a simulação já começa em "Sim".
   fgts3y: true,
   previousSubsidy: 'no',
   uf: '',
@@ -179,9 +180,7 @@ function readinessOf(form) {
 }
 
 function buildShareSummary(result) {
-  const product = result.bank === 'CAIXA' && result.program !== 'SBPE'
-    ? `MCMV — ${result.program}`
-    : result.program;
+  const product = productName(result);
   const generatedAt = new Intl.DateTimeFormat('pt-BR', {
     dateStyle: 'short',
     timeStyle: 'short',
@@ -268,11 +267,11 @@ const CHOICE_TONES = {
   soft: 'border-primary/30 bg-primary/10 text-primary ring-1 ring-primary/20',
 };
 
-function Choice({ selected, onClick, children, tone = 'soft', disabled = false, title }) {
+function Choice({ selected, onClick, children, tone = 'soft', disabled = false, title, fit = false }) {
   const active = CHOICE_TONES[tone] || CHOICE_TONES.soft;
   const isActive = selected && !disabled;
   return (
-    <button type="button" onClick={onClick} disabled={disabled} title={title} aria-pressed={isActive} className={`min-h-11 min-w-0 flex-1 rounded-xl border px-3 py-2 text-sm font-bold leading-5 transition disabled:cursor-not-allowed disabled:border-transparent disabled:bg-slate-100 disabled:text-slate-400 ${isActive ? active : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:bg-slate-50'}`}>
+    <button type="button" onClick={onClick} disabled={disabled} title={title} aria-pressed={isActive} className={`min-h-11 min-w-0 ${fit ? 'flex-auto' : 'flex-1'} rounded-xl border px-3 py-2 text-sm font-bold leading-5 transition disabled:cursor-not-allowed disabled:border-transparent disabled:bg-slate-100 disabled:text-slate-400 ${isActive ? active : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:bg-slate-50'}`}>
       <span className="inline-flex items-center justify-center gap-1.5">
         {isActive && tone === 'soft' && <Check className="h-4 w-4 shrink-0" strokeWidth={2.5} aria-hidden="true" />}
         {children}
@@ -282,14 +281,15 @@ function Choice({ selected, onClick, children, tone = 'soft', disabled = false, 
 }
 
 // Escolha entre poucas opções (Sim/Não, SAC/PRICE...) com botões em vez de lista.
-function ChoiceGroup({ label, hint, feedback, options, value, onChange }) {
+// "fit": cada botão cresce a partir da largura do próprio texto, para rótulos de tamanhos diferentes caberem sem quebrar.
+function ChoiceGroup({ label, hint, feedback, options, value, onChange, fit = false }) {
   const id = useId();
   return (
     <div role="group" aria-labelledby={id} className="space-y-2">
       <p id={id} className="text-[13px] font-bold text-slate-700">{label}</p>
       <div className="flex gap-2">
         {options.map(option => (
-          <Choice key={String(option.value)} selected={value === option.value} tone={option.tone} disabled={option.disabled} title={option.title} onClick={() => onChange(option.value)}>
+          <Choice key={String(option.value)} selected={value === option.value} tone={option.tone} disabled={option.disabled} title={option.title} fit={fit} onClick={() => onChange(option.value)}>
             {option.label}
           </Choice>
         ))}
@@ -772,6 +772,9 @@ function HousingSimulator() {
 
   const isCaixa = form.bank === 'CAIXA';
   const isMcmv = isCaixa && form.modality === 'MCMV';
+  const isProCotista = isCaixa && form.modality === 'PROCOTISTA';
+  const modality = isMcmv || isProCotista ? form.modality : 'SBPE';
+  const proCotistaUsed = form.propertyCondition !== 'Novo';
 
   // Retorno enquanto preenche: idade e prazo máximo, faixa do MCMV pela renda e teto do município.
   const birthISO = dateBRToISO(form.birthDate);
@@ -783,17 +786,30 @@ function HousingSimulator() {
     return { text: `${age} anos · prazo máximo de ${termLimit} meses${termLimit < productMaxTerm ? ' pela idade' : ''}.` };
   })() : null;
   const incomeBand = isMcmv ? mcmvIncomeBand(parseCurrency(form.income)) : null;
-  const incomeFeedback = !incomeBand ? null : incomeBand === 'Não se enquadra'
-    ? { tone: 'warning', text: 'Renda acima do limite do MCMV (R$ 13.000).' }
-    : { text: `Pela renda: ${incomeBand} do MCMV.` };
+  const incomeFeedback = isProCotista
+    ? (proCotistaUsed && parseCurrency(form.income) > PRO_COTISTA_RULES.maxIncomeUsed ? { tone: 'warning', text: 'Renda acima do limite de R$ 12.000 do Pró-Cotista para imóvel usado.' } : null)
+    : !incomeBand ? null : incomeBand === 'Não se enquadra'
+      ? { tone: 'warning', text: 'Renda acima do limite do MCMV (R$ 13.000).' }
+      : { text: `Pela renda: ${incomeBand} do MCMV.` };
+  const fgtsFeedback = isProCotista && !form.fgts3y ? { tone: 'warning', text: 'Sem 3 anos de FGTS o cliente não pode usar o Pró-Cotista.' } : null;
   const selectedMunicipality = isMcmv ? municipalityFor(form) : null;
   const municipalityFeedback = selectedMunicipality
     ? { text: `Teto do MCMV em ${selectedMunicipality.name}: ${currency.format(selectedMunicipality.limit)}.` }
     : null;
+  const propertyValueFeedback = isProCotista && parseCurrency(form.propertyValue) > PRO_COTISTA_RULES.maxPropertyValue
+    ? { tone: 'warning', text: 'Acima do teto de R$ 1.000.000 do Pró-Cotista.' }
+    : null;
+  const proCotistaQuota = PRO_COTISTA_RULES.quota[proCotistaUsed ? 'Usado' : 'Novo'];
+  const conditionFeedback = isProCotista ? { text: `Pró-Cotista: financia até ${proCotistaQuota.SAC}% no SAC e ${proCotistaQuota.PRICE}% no PRICE.` } : null;
 
-  // Alternativas quando o MCMV não se enquadra (renda ou valor acima do programa).
-  const blockedAlternatives = result?.fatal && result.bank === 'CAIXA' && calcForm.modality === 'MCMV' && result.alerts.some(alert => ['mcmv-income', 'mcmv-value'].includes(alert.code) || /ultrapassa o limite/.test(alert.message))
+  // Alternativas quando o MCMV ou o Pró-Cotista não se enquadram (renda, valor ou FGTS fora do programa).
+  const programBlocked = result?.fatal && result.bank === 'CAIXA' && ['MCMV', 'PROCOTISTA'].includes(calcForm.modality)
+    && result.alerts.some(alert => ['mcmv-income', 'mcmv-value', 'procotista-fgts', 'procotista-value', 'procotista-income'].includes(alert.code) || /ultrapassa o limite/.test(alert.message));
+  // Fora do MCMV, o Pró-Cotista costuma ser a taxa mais baixa da CAIXA: só é oferecido se aceitar o cliente.
+  const proCotistaFits = programBlocked && calcForm.modality === 'MCMV' && !simulateScenario({ ...calcForm, modality: 'PROCOTISTA' }).fatal;
+  const blockedAlternatives = programBlocked
     ? [
+      ...(proCotistaFits ? [{ label: 'Simular no Pró-Cotista', onClick: () => choose('modality', 'PROCOTISTA') }] : []),
       { label: 'Simular no SBPE da CAIXA', onClick: () => choose('modality', 'SBPE') },
       { label: 'Simular no Bradesco', onClick: () => choose('bank', 'BRADESCO') },
     ]
@@ -823,11 +839,14 @@ function HousingSimulator() {
               />
               <ChoiceGroup
                 label="Modalidade"
-                value={isMcmv ? 'MCMV' : 'SBPE'}
+                value={modality}
                 onChange={value => choose('modality', value)}
+                fit={mobile}
                 options={[
                   { value: 'SBPE', tone: 'blue', label: 'SBPE' },
-                  { value: 'MCMV', tone: 'blue', label: 'Minha Casa, Minha Vida', disabled: !isCaixa, title: isCaixa ? undefined : 'Disponível só na CAIXA' },
+                  // No celular, três botões não comportam o nome inteiro do programa.
+                  { value: 'MCMV', tone: 'blue', label: mobile ? 'MCMV' : 'Minha Casa, Minha Vida', disabled: !isCaixa, title: isCaixa ? (mobile ? 'Minha Casa, Minha Vida' : undefined) : 'Disponível só na CAIXA' },
+                  { value: 'PROCOTISTA', tone: 'blue', label: 'Pró-Cotista', disabled: !isCaixa, title: isCaixa ? undefined : 'Disponível só na CAIXA' },
                 ]}
               />
             </div>
@@ -839,11 +858,11 @@ function HousingSimulator() {
                   <div className="relative"><CalendarDays className="absolute left-3.5 top-3.5 h-4 w-4 text-gray-400" /><input id="sim-birth-date" className={`${fieldClass} pl-10 ${fieldError('birthDate') ? invalidClass : ''}`} aria-invalid={Boolean(fieldError('birthDate')) || undefined} inputMode="numeric" placeholder="DD/MM/AAAA" value={form.birthDate} onChange={(event) => type('birthDate', formatDateTyping(event.target.value))} /></div>
                 </Field>
                 <Field label="Renda familiar bruta" feedback={incomeFeedback} error={fieldError('income')}><CurrencyField id="sim-income" value={form.income} onChange={(value) => type('income', value)} invalid={Boolean(fieldError('income'))} /></Field>
+                {(isMcmv || isProCotista) && (
+                  <ChoiceGroup label="Possui 3 anos de FGTS?" feedback={fgtsFeedback} value={Boolean(form.fgts3y)} onChange={value => choose('fgts3y', value)} options={[{ value: false, label: 'Não' }, { value: true, label: 'Sim' }]} />
+                )}
                 {isMcmv && (
-                  <>
-                    <ChoiceGroup label="Possui 3 anos de FGTS?" value={Boolean(form.fgts3y)} onChange={value => choose('fgts3y', value)} options={[{ value: false, label: 'Não' }, { value: true, label: 'Sim' }]} />
-                    <ChoiceGroup label="Já recebeu subsídio habitacional?" value={form.previousSubsidy} onChange={value => choose('previousSubsidy', value)} options={[{ value: 'no', label: 'Não' }, { value: 'yes', label: 'Sim' }]} />
-                  </>
+                  <ChoiceGroup label="Já recebeu subsídio habitacional?" value={form.previousSubsidy} onChange={value => choose('previousSubsidy', value)} options={[{ value: 'no', label: 'Não' }, { value: 'yes', label: 'Sim' }]} />
                 )}
               </div>
             </section>
@@ -861,8 +880,8 @@ function HousingSimulator() {
                     </Field>
                   </>
                 )}
-                <Field label="Valor do imóvel" error={fieldError('propertyValue')}><CurrencyField id="sim-property-value" value={form.propertyValue} onChange={(value) => type('propertyValue', value)} invalid={Boolean(fieldError('propertyValue'))} /></Field>
-                <ChoiceGroup label="Condição do imóvel" value={form.propertyCondition} onChange={value => choose('propertyCondition', value)} options={[{ value: 'Novo', label: 'Novo' }, { value: 'Usado', label: 'Usado' }]} />
+                <Field label="Valor do imóvel" feedback={propertyValueFeedback} error={fieldError('propertyValue')}><CurrencyField id="sim-property-value" value={form.propertyValue} onChange={(value) => type('propertyValue', value)} invalid={Boolean(fieldError('propertyValue'))} /></Field>
+                <ChoiceGroup label="Condição do imóvel" feedback={conditionFeedback} value={form.propertyCondition} onChange={value => choose('propertyCondition', value)} options={[{ value: 'Novo', label: 'Novo' }, { value: 'Usado', label: 'Usado' }]} />
               </div>
             </section>
 
