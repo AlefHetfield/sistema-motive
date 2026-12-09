@@ -1,12 +1,6 @@
 import { useRef } from 'react';
-import { Building2, Calculator, MapPin, Users } from 'lucide-react';
+import { MapPin } from 'lucide-react';
 import logoLight from '../assets/logo-light.png';
-
-const metricItems = [
-  { icon: <Users className="h-4 w-4 text-[#8fb5d1]" />, label: 'Clientes', detail: 'Jornada organizada' },
-  { icon: <Calculator className="h-4 w-4 text-[#8fb5d1]" />, label: 'Simulações', detail: 'Decisões mais rápidas' },
-  { icon: <Building2 className="h-4 w-4 text-[#8fb5d1]" />, label: 'Imóveis', detail: 'Portfólio no mapa' },
-];
 
 export default function LoginPropertyScene({ emailFocused, passwordFocused, showPassword, isSubmitting, loginSucceeded }) {
   const sceneRef = useRef(null);
@@ -26,31 +20,28 @@ export default function LoginPropertyScene({ emailFocused, passwordFocused, show
     sceneRef.current?.style.setProperty('--scene-y', '0');
   };
 
+  // O painel tem a altura da tela e a ilustração encolhe para caber, então a página não rola em notebooks de 768 px.
+  // No tema escuro ele fica mais escuro que o fundo da página, para não competir com o formulário.
   return (
     <section
       ref={sceneRef}
       onPointerMove={moveScene}
       onPointerLeave={resetScene}
       style={{ '--scene-x': 0, '--scene-y': 0 }}
-      className="relative hidden min-h-screen overflow-hidden bg-[#2d3944] px-10 py-9 text-white lg:flex lg:flex-col xl:px-14"
+      className="sticky top-0 hidden h-screen overflow-hidden bg-[#2d3944] px-10 py-9 text-white lg:flex lg:flex-col xl:px-14 dark:border-r dark:border-white/[0.06] dark:bg-[#0b131b]"
     >
       <div className="absolute -left-24 top-1/3 h-80 w-80 rounded-full bg-[#6f9abd]/20 blur-3xl" />
       <div className="absolute -right-20 -top-20 h-72 w-72 rounded-full bg-emerald-400/10 blur-3xl" />
 
-      <header className="relative z-10 flex items-center justify-between">
-        <img src={logoLight} alt="Motive Consultoria Imobiliária" className="h-auto w-40 xl:w-44" />
-        <span className="rounded-full border border-white/10 bg-white/[0.06] px-3 py-1.5 text-[10px] font-bold uppercase tracking-[0.18em] text-white/60">Gestão imobiliária</span>
+      <header className="relative z-10">
+        <img src={logoLight} alt="Motive Soluções Imobiliárias" className="h-auto w-40 xl:w-44" />
       </header>
 
-      <div className="relative z-10 mx-auto flex w-full max-w-2xl flex-1 flex-col justify-center py-8">
-        <div className="max-w-xl">
-          <p className="mb-3 text-xs font-bold uppercase tracking-[0.22em] text-[#8fb5d1]">Tudo em um só lugar</p>
-          <h1 className="text-4xl font-bold leading-[1.12] tracking-tight xl:text-5xl">Sua operação imobiliária, mais clara e conectada.</h1>
-          <p className="mt-4 max-w-lg text-sm leading-6 text-white/60 xl:text-base xl:leading-7">Acompanhe clientes, simulações, contratos e imóveis em uma experiência feita para a rotina da Motive.</p>
-        </div>
+      <div className="relative z-10 mx-auto flex min-h-0 w-full max-w-2xl flex-1 flex-col justify-center gap-7 py-8">
+        <p className="max-w-xl text-4xl font-bold leading-[1.12] tracking-tight xl:text-5xl">Encontre. Acompanhe. Conclua.</p>
 
-        <div className="relative mt-7 h-[300px] overflow-hidden rounded-[30px] border border-white/10 bg-white/[0.045] shadow-2xl shadow-black/20 xl:h-[340px]">
-          <svg viewBox="0 0 660 360" aria-hidden="true" className="absolute inset-0 h-full w-full">
+        <div className="relative h-[300px] min-h-[180px] overflow-hidden rounded-[30px] border border-white/10 bg-white/[0.045] shadow-2xl shadow-black/20 xl:h-[340px]">
+          <svg viewBox="0 0 660 360" preserveAspectRatio="xMidYMid slice" aria-hidden="true" className="absolute inset-0 h-full w-full">
             <defs>
               <linearGradient id="login-sky" x1="0" y1="0" x2="1" y2="1">
                 <stop offset="0" stopColor="#435461" />
@@ -125,15 +116,6 @@ export default function LoginPropertyScene({ emailFocused, passwordFocused, show
               <span className="absolute -bottom-3 h-3 w-5 rounded-full bg-black/25 blur-sm" />
             </div>
           </div>
-
-          <div className="absolute bottom-4 left-4 right-4 flex items-center justify-between rounded-2xl border border-white/10 bg-[#283640]/85 px-4 py-3 text-xs text-white/65 backdrop-blur">
-            <span className="flex items-center gap-2"><span className="h-2 w-2 animate-pulse rounded-full bg-emerald-400 motion-reduce:animate-none" />Sistema Motive</span>
-            <span className="font-semibold text-white/80">Encontre. Acompanhe. Conclua.</span>
-          </div>
-        </div>
-
-        <div className="mt-4 grid grid-cols-3 gap-3">
-          {metricItems.map(({ icon, label, detail }) => <div key={label} className="rounded-2xl border border-white/[0.08] bg-white/[0.045] p-3.5">{icon}<p className="mt-2 text-xs font-bold text-white/90">{label}</p><p className="mt-0.5 text-[10px] leading-4 text-white/40">{detail}</p></div>)}
         </div>
       </div>
 
