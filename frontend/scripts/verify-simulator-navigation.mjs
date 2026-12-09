@@ -17,18 +17,21 @@ for (const [name, value] of Object.entries(globals)) {
 }
 
 const frontend = fileURLToPath(new URL('../', import.meta.url));
-const bundlePath = fileURLToPath(new URL(`../.verify-simulator-navigation-${randomUUID()}.mjs`, import.meta.url));
-let root;
-try {
+const bundlePaths = [];
+// Monta a página com o Bradesco ligado ou desligado (config/features.js) e a simulação reaberta em location.state.
+async function loadSimulator(bradescoEnabled) {
+  const bundlePath = fileURLToPath(new URL(`../.verify-simulator-navigation-${randomUUID()}.mjs`, import.meta.url));
+  bundlePaths.push(bundlePath);
   const output = await build({
     absWorkingDir: frontend, entryPoints: ['src/pages/HousingSimulator.jsx'], bundle: true, write: false,
     platform: 'node', format: 'esm', packages: 'external', jsx: 'automatic',
     plugins: [{ name: 'local-simulator-fixtures', setup(builder) {
       builder.onResolve({ filter: /^react(?:\/.*)?$/ }, args => ({ path: args.path, external: true }));
-      builder.onResolve({ filter: /(?:\/housingSimulationPdf|\/SaveSimulationModal|\/FancySelect|\/useMobileLayout)$|^react-router-dom$|^sonner$/ }, args => ({ path: args.path, namespace: 'fixture' }));
+      builder.onResolve({ filter: /(?:\/housingSimulationPdf|\/SaveSimulationModal|\/FancySelect|\/useMobileLayout|\/config\/features)$|^react-router-dom$|^sonner$/ }, args => ({ path: args.path, namespace: 'fixture' }));
       builder.onLoad({ filter: /.*/, namespace: 'fixture' }, ({ path }) => {
-        if (path === 'react-router-dom') return { contents: 'export const useLocation=()=>({state:null});' };
+        if (path === 'react-router-dom') return { contents: 'export const useLocation=()=>({state:globalThis.__simulatorLocationState??null});' };
         if (path === 'sonner') return { contents: 'export const toast={error(){},success(){}};' };
+        if (path.endsWith('/config/features')) return { contents: `export const SIMULATOR_BRADESCO_ENABLED=${bradescoEnabled};` };
         if (path.endsWith('/useMobileLayout')) return { contents: 'export default()=>true;' };
         if (path.endsWith('/housingSimulationPdf')) return { contents: 'export const downloadHousingSimulationPdf=()=>{globalThis.__simulatorSideEffects++;throw Error("Unexpected PDF export");};' };
         if (path.endsWith('/SaveSimulationModal')) return { contents: 'export default()=>{globalThis.__simulatorSideEffects++;throw Error("Unexpected save dialog");};' };
@@ -37,14 +40,26 @@ try {
     } }],
   });
   await writeFile(bundlePath, output.outputFiles[0].text);
-  const { default: HousingSimulator } = await import(pathToFileURL(bundlePath).href);
+  return (await import(pathToFileURL(bundlePath).href)).default;
+}
+
+let root;
+try {
   const { createRoot } = await import('react-dom/client');
-  root = createRoot(document.getElementById('root'));
-  await act(async () => root.render(React.createElement(HousingSimulator)));
+  const { calculateHousingSimulation } = await import('../src/utils/housingSimulator.js');
+  const HousingSimulator = await loadSimulator(false);
+  const mount = async (Component, locationState = null) => {
+    if (root) await act(async () => root.unmount());
+    globalThis.__simulatorLocationState = locationState;
+    root = createRoot(document.getElementById('root'));
+    await act(async () => root.render(React.createElement(Component)));
+  };
+  await mount(HousingSimulator);
 
   const button = label => [...document.querySelectorAll('button')].find(item => item.textContent.trim() === label);
   const bar = () => document.querySelector('[data-result-bar]');
   const form = () => document.getElementById('housing-simulator-form');
+  const modalityLabel = () => [...document.querySelectorAll('[role="group"]')].map(group => document.getElementById(group.getAttribute('aria-labelledby')).textContent.trim()).find(text => text.startsWith('Modalidade'));
   const aside = () => document.querySelector('aside[aria-label="Resultado da simulação"]');
   const onResult = () => form().classList.contains('hidden') && !aside().classList.contains('hidden');
   const click = async element => {
@@ -141,6 +156,7 @@ try {
   assert.match(resultText, /Praticamente estável; a última fica em cerca de R\$\s*[\d.,]+ \(PRICE\)/);
   assert.match(resultText, /% do imóvel/);
   assert.doesNotMatch(resultText, /Cota utilizada|Limite pela renda|Ajustar cenário/, 'Termos antigos e ajuste duplicado removidos');
+  assert.doesNotMatch(resultText, /Comparar com|Bradesco/, 'Sem comparação com o Bradesco');
   assert.equal(bar(), null, 'A barra some no resultado');
   await click(button('Editar dados'));
   assert.equal(onResult(), false);
@@ -178,10 +194,10 @@ try {
   assert.match(form().textContent, /Renda acima do limite de R\$ 12\.000 do Pró-Cotista para imóvel usado\./);
   await fill('#sim-income', '800000');
 
-  await click(button('Bradesco'));
-  assert.equal(button('MCMV').disabled, true, 'MCMV só na CAIXA');
-  assert.equal(button('Pró-Cotista').disabled, true, 'Pró-Cotista só na CAIXA');
-  assert.equal(button('SBPE').getAttribute('aria-pressed'), 'true');
+  // Só a CAIXA: sem escolha de banco, com a etiqueta no título.
+  assert.equal(button('Bradesco'), undefined, 'Sem o Bradesco');
+  assert.doesNotMatch(form().textContent, /Bradesco|Banco/, 'Sem escolha de banco');
+  assert.match(modalityLabel(), /^Modalidade\s*CAIXA$/, 'Etiqueta da CAIXA junto da modalidade');
 
   await click([...document.querySelectorAll('button')].find(item => item.textContent.includes('Limpar simulação')));
   assert.match(bar().textContent, /Faltam 3 dados para calcular/, 'Limpar apaga os dados');
@@ -196,13 +212,43 @@ try {
   await nativeSubmit();
   assert.equal(onResult(), true, 'Enter com os dados completos abre o resultado');
   await settle();
+
+  // Simulação salva no Bradesco: abre como foi gravada e, na primeira alteração, é refeita na CAIXA.
+  const savedInput = { bank: 'BRADESCO', modality: 'MCMV', birthDate: '20/05/1990', income: '8.000,00', fgts3y: true, previousSubsidy: 'no', uf: '', municipality: '', propertyValue: '350.000,00', downPayment: '70.000,00', propertyCondition: 'Usado', system: 'SAC', term: '', targetInstallment: '', relationship: 'b1' };
+  const savedResult = calculateHousingSimulation({ ...savedInput, birthDate: '1990-05-20', income: 8000, propertyValue: 350000, downPayment: 70000 });
+  await mount(HousingSimulator, { housingSimulation: { inputSnapshot: savedInput, resultSnapshot: savedResult } });
+  assert.equal(onResult(), true, 'Simulação salva abre no resultado');
+  assert.match(aside().textContent, /Enquadramento\s*Bradesco SAC/, 'Mostra o resultado gravado');
+  assert.match(aside().textContent, /Simulação salva no Bradesco, que não faz mais parte do simulador\. Ao alterar qualquer dado, ela é refeita na CAIXA\./);
+  await click(button('Editar dados'));
+  assert.equal(button('SBPE').getAttribute('aria-pressed'), 'true', 'Volta para a modalidade SBPE da CAIXA');
+  await fill('#sim-income', '900000');
+  await settle();
+  assert.match(aside().textContent, /Enquadramento\s*SBPE/, 'Recalculada na CAIXA');
+  assert.doesNotMatch(aside().textContent, /Bradesco/, 'Aviso some após a alteração');
+
+  // Com o Bradesco ligado em config/features.js, a escolha do banco e a comparação voltam.
+  await mount(await loadSimulator(true));
+  assert.equal(modalityLabel(), 'Modalidade', 'Com dois bancos, sem etiqueta');
+  await click(button('Bradesco'));
+  assert.equal(button('MCMV').disabled, true, 'MCMV só na CAIXA');
+  assert.equal(button('Pró-Cotista').disabled, true, 'Pró-Cotista só na CAIXA');
+  assert.equal(button('SBPE').getAttribute('aria-pressed'), 'true');
+  await fillClient();
+  await fill('#sim-property-value', '35000000');
+  await settle();
+  await click(bar());
+  assert.match(aside().textContent, /Enquadramento\s*Bradesco SAC/);
+  assert.ok(button('Comparar com CAIXA'), 'Comparação entre bancos');
+
   assert.equal(globalThis.__simulatorSideEffects, 0);
   assert.equal(window.localStorage.length, 0, 'Dados sintéticos não são persistidos');
   assert.equal(window.sessionStorage.length, 0);
-  console.log('Simulador validado: celular em página única com barra de resultado ao vivo, erros por campo e foco no dado que falta, sistema e prazo em botões, retorno de idade, faixa e teto, resultado com dados preservados e nenhuma persistência.');
+  console.log('Simulador validado: celular em página única com barra de resultado ao vivo, erros por campo e foco no dado que falta, sistema e prazo em botões, retorno de idade, faixa e teto, resultado com dados preservados, só a CAIXA (simulação salva no Bradesco refeita na CAIXA), Bradesco de volta pela chave e nenhuma persistência.');
 } finally {
   if (root) await act(async () => root.unmount());
-  await unlink(bundlePath).catch(() => {});
+  await Promise.all(bundlePaths.map(path => unlink(path).catch(() => {})));
+  delete globalThis.__simulatorLocationState;
   dom.window.close();
   for (const [name, descriptor] of descriptors) {
     if (descriptor) Object.defineProperty(globalThis, name, descriptor);

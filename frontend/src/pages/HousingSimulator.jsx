@@ -29,6 +29,7 @@ import { toast } from 'sonner';
 import { MUNICIPAL_LIMITS, MUNICIPAL_TABLE_EFFECTIVE_DATE } from '../data/municipalLimits';
 import { ageOn, calculateHousingSimulation, estimateLastInstallment, mcmvIncomeBand, monthsUntil80y6m, programMaxTerm, PRO_COTISTA_RULES } from '../utils/housingSimulator';
 import { productName } from '../utils/housingProduct';
+import { SIMULATOR_BRADESCO_ENABLED } from '../config/features';
 import SaveSimulationModal from '../components/SaveSimulationModal';
 import FancySelect from '../components/FancySelect';
 import Button from '../components/ui/Button';
@@ -644,8 +645,10 @@ function HousingSimulator() {
   const mobile = useMobileLayout();
   const location = useLocation();
   const restoredSimulation = location.state?.housingSimulation;
-  const restoredForm = restoredSimulation?.inputSnapshot
-    ? { ...INITIAL_FORM, ...restoredSimulation.inputSnapshot }
+  const restoredInput = restoredSimulation?.inputSnapshot;
+  // Com o Bradesco desligado, a simulação salva nele aparece como foi gravada, mas qualquer alteração recalcula na CAIXA.
+  const restoredForm = restoredInput
+    ? { ...INITIAL_FORM, ...restoredInput, ...(!SIMULATOR_BRADESCO_ENABLED && restoredInput.bank === 'BRADESCO' ? { bank: 'CAIXA', modality: 'SBPE' } : {}) }
     : INITIAL_FORM;
   const [form, setForm] = useState(restoredForm);
   // Dados usados no cálculo: acompanham o formulário com uma pequena espera enquanto se digita.
@@ -811,9 +814,11 @@ function HousingSimulator() {
     ? [
       ...(proCotistaFits ? [{ label: 'Simular no Pró-Cotista', onClick: () => choose('modality', 'PROCOTISTA') }] : []),
       { label: 'Simular no SBPE da CAIXA', onClick: () => choose('modality', 'SBPE') },
-      { label: 'Simular no Bradesco', onClick: () => choose('bank', 'BRADESCO') },
+      ...(SIMULATOR_BRADESCO_ENABLED ? [{ label: 'Simular no Bradesco', onClick: () => choose('bank', 'BRADESCO') }] : []),
     ]
     : [];
+  // Simulação salva no Bradesco reaberta com o Bradesco desligado.
+  const savedFromBradesco = !SIMULATOR_BRADESCO_ENABLED && savedResult?.bank === 'BRADESCO';
 
   const showBar = mobile && mobilePane === 'data';
 
@@ -827,18 +832,26 @@ function HousingSimulator() {
               <Button onClick={reset} variant="ghost" size="sm"><RotateCcw className="h-4 w-4" /> Limpar simulação</Button>
             </div>
 
-            <div className="grid gap-4 border-b border-slate-200 bg-slate-50/70 px-5 py-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)] sm:px-6">
+            <div className={`grid gap-4 border-b border-slate-200 bg-slate-50/70 px-5 py-4 sm:px-6 ${SIMULATOR_BRADESCO_ENABLED ? 'sm:grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)]' : ''}`}>
+              {SIMULATOR_BRADESCO_ENABLED && (
+                <ChoiceGroup
+                  label="Banco"
+                  value={form.bank}
+                  onChange={value => choose('bank', value)}
+                  options={[
+                    { value: 'CAIXA', tone: 'blue', label: <span className="flex items-center justify-center gap-2"><Landmark className="h-4 w-4" aria-hidden="true" /> CAIXA</span> },
+                    { value: 'BRADESCO', tone: 'red', label: <span className="flex items-center justify-center gap-2"><Building2 className="h-4 w-4" aria-hidden="true" /> Bradesco</span> },
+                  ]}
+                />
+              )}
               <ChoiceGroup
-                label="Banco"
-                value={form.bank}
-                onChange={value => choose('bank', value)}
-                options={[
-                  { value: 'CAIXA', tone: 'blue', label: <span className="flex items-center justify-center gap-2"><Landmark className="h-4 w-4" aria-hidden="true" /> CAIXA</span> },
-                  { value: 'BRADESCO', tone: 'red', label: <span className="flex items-center justify-center gap-2"><Building2 className="h-4 w-4" aria-hidden="true" /> Bradesco</span> },
-                ]}
-              />
-              <ChoiceGroup
-                label="Modalidade"
+                // Só a CAIXA no simulador: o banco aparece como etiqueta junto da modalidade, em vez de escolha.
+                label={SIMULATOR_BRADESCO_ENABLED ? 'Modalidade' : (
+                  <span className="flex items-center gap-2">
+                    Modalidade
+                    <span className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-bold text-primary"><Landmark className="h-3 w-3" aria-hidden="true" /> CAIXA</span>
+                  </span>
+                )}
                 value={modality}
                 onChange={value => choose('modality', value)}
                 fit={mobile}
@@ -917,13 +930,21 @@ function HousingSimulator() {
               <div className={`overflow-hidden ${surfaceClass} transition-opacity duration-150 ${calcPending ? 'opacity-80' : ''}`} aria-busy={calcPending}>
                 <ResultHighlight result={result} />
                 <div className="space-y-5 p-4 sm:p-5">
+                  {savedFromBradesco && (
+                    <p className="flex items-start gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs leading-5 text-slate-600" role="note">
+                      <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />
+                      Simulação salva no Bradesco, que não faz mais parte do simulador. Ao alterar qualquer dado, ela é refeita na CAIXA.
+                    </p>
+                  )}
                   <ResultDiagnosis result={result} informedEntry={parseCurrency(calcForm.downPayment)} />
-                  <div className="space-y-3">
-                    <Button onClick={() => setShowComparison(value => !value)} aria-expanded={showComparison} aria-controls="simulation-comparison" variant="primarySoft" size="lg" className="w-full">
-                      <GitCompareArrows className="h-4 w-4" /> {showComparison ? 'Ocultar comparação' : `Comparar com ${bankName(result.bank === 'CAIXA' ? 'BRADESCO' : 'CAIXA')}`}
-                    </Button>
-                    {comparison && <div id="simulation-comparison" ref={comparisonRef} className="scroll-mt-4"><ComparisonPanel current={result} alternative={comparison} onClose={() => setShowComparison(false)} /></div>}
-                  </div>
+                  {SIMULATOR_BRADESCO_ENABLED && (
+                    <div className="space-y-3">
+                      <Button onClick={() => setShowComparison(value => !value)} aria-expanded={showComparison} aria-controls="simulation-comparison" variant="primarySoft" size="lg" className="w-full">
+                        <GitCompareArrows className="h-4 w-4" /> {showComparison ? 'Ocultar comparação' : `Comparar com ${bankName(result.bank === 'CAIXA' ? 'BRADESCO' : 'CAIXA')}`}
+                      </Button>
+                      {comparison && <div id="simulation-comparison" ref={comparisonRef} className="scroll-mt-4"><ComparisonPanel current={result} alternative={comparison} onClose={() => setShowComparison(false)} /></div>}
+                    </div>
+                  )}
                   <div className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-slate-200 bg-slate-200">
                     <Metric icon={Clock3} label="Prazo" value={`${result.term} meses`} hint={formatYears(result.term)} />
                     <Metric icon={Percent} label="Taxa efetiva" value={`${percent.format(result.rate.effective)}% a.a.`} hint={result.bank === 'CAIXA' ? result.rate.label : ''} />

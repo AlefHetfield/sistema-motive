@@ -3,7 +3,7 @@ import { ChevronDown, Menu, X } from 'lucide-react';
 import useMobileLayout from '../hooks/useMobileLayout';
 import { Outlet, Link, useLocation } from 'react-router-dom';
 import NoteSyncStatus from './notes/NoteSyncStatus';
-import { NOTES_ENABLED } from '../config/features';
+import { NOTES_ENABLED, SIMULATOR_BRADESCO_ENABLED } from '../config/features';
 import { useAuth } from '../context/AuthContext';
 import { LogOut, LayoutDashboard, Users, FileText, FileSignature, Receipt, CalendarDays, Landmark, MapPinned, ListTodo, StickyNote, FileSearch, ImagePlus, Pin, PinOff, Settings as SettingsIcon } from 'lucide-react';
 import logoLight from '../assets/logo-light.png';
@@ -85,7 +85,9 @@ const pageDescriptions = {
     '/notes': 'Guarde ideias, organize anotações e compartilhe com sua equipe.',
     '/agenda': 'Organize visitas e compromissos sincronizados com o Google Agenda.',
     '/properties-map': 'Consulte os imóveis e acompanhe captações e engenharias.',
-    '/simulador': 'Compare condições de financiamento e gere propostas para seus clientes.',
+    '/simulador': SIMULATOR_BRADESCO_ENABLED
+        ? 'Compare condições de financiamento e gere propostas para seus clientes.'
+        : 'Simule financiamentos da CAIXA e gere propostas para seus clientes.',
     '/receipt-generator': 'Calcule valores e gere recibos de pró-labore em PDF.',
     '/contract-generator': 'Preencha, revise e gere contratos de compra e venda em Word.',
     '/pdf-editor': 'Edite e prepare documentos em PDF para os seus processos.',
