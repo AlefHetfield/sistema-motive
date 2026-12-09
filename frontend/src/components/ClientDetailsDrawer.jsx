@@ -13,6 +13,7 @@ import {
     FileText,
     History,
     Home,
+    Landmark,
     MapPin,
     PauseCircle,
     PlayCircle,
@@ -29,10 +30,12 @@ import { deleteClientSimulation, downloadContractDocx, fetchClientActivities, fe
 import DeleteSimulationModal from './DeleteSimulationModal';
 import StatusBadge from './ui/StatusBadge';
 import ClientTasks from './ClientTasks';
+import SignedStageSelect, { SignedStageAge, SignedStageProgress } from './SignedStageSelect';
 import { clientCreatedLabel } from '../utils/clientAvatar';
 import { formatClientCommission, getClientCommissionBreakdown } from '../utils/clientCommission';
+import { NO_SIGNED_STAGE_LABEL, SIGNED_CLIENT_STATUSES } from '../utils/signedStage';
 
-const SIGNED_STATUSES = ['Assinado', 'Assinado-Movido'];
+const SIGNED_STATUSES = SIGNED_CLIENT_STATUSES;
 
 const formatDate = (value, includeTime = false) => {
     if (!value) return 'Não informada';
@@ -78,6 +81,9 @@ const actionDescription = (activity) => {
     if (activity.action === 'status_changed') {
         return `${statusLabel(activity.statusAntes)} → ${statusLabel(activity.statusDepois)}`;
     }
+    if (activity.action === 'stage_changed') {
+        return `Etapa: ${activity.etapaAntes || NO_SIGNED_STAGE_LABEL} → ${activity.etapaDepois || NO_SIGNED_STAGE_LABEL}`;
+    }
     return 'Dados do cliente atualizados';
 };
 
@@ -85,6 +91,8 @@ export default function ClientDetailsDrawer({
     client,
     activeTab,
     isAssistant,
+    onStageChange,
+    stageUpdating = false,
     onClose,
     onEdit,
     onComplete,
@@ -106,6 +114,9 @@ export default function ClientDetailsDrawer({
     const [downloadingContractId, setDownloadingContractId] = useState(null);
     const [deletingSimulationId, setDeletingSimulationId] = useState(null);
     const [simulationPendingDelete, setSimulationPendingDelete] = useState(null);
+    // Assinados acompanham registro e garantia; arquivados mostram a última etapa, sem editar.
+    const signed = SIGNED_STATUSES.includes(client.status);
+    const showStage = signed || Boolean(client.etapaPosAssinatura);
 
     useEffect(() => {
         const handleKeyDown = (event) => {
@@ -120,6 +131,7 @@ export default function ClientDetailsDrawer({
         };
     }, [onClose, simulationPendingDelete]);
 
+    // Recarrega o histórico quando o servidor confirma uma alteração (ex.: troca de etapa aqui no painel).
     useEffect(() => {
         let active = true;
         fetchClientActivities(client.id)
@@ -127,7 +139,7 @@ export default function ClientDetailsDrawer({
             .catch(() => active && setActivities([]))
             .finally(() => active && setIsLoadingHistory(false));
         return () => { active = false; };
-    }, [client.id]);
+    }, [client.id, client.ultimaAtualizacao]);
 
     useEffect(() => {
         let active = true;
@@ -234,6 +246,20 @@ export default function ClientDetailsDrawer({
                                     </div>
                                 </div>
                             </div>
+                        </section>
+                    )}
+                    {showStage && (
+                        <section aria-labelledby="client-stage-title" className="rounded-2xl border border-gray-100 bg-gray-50/60 p-4">
+                            <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+                                <div className="min-w-0">
+                                    <h3 id="client-stage-title" className="flex items-center gap-2 text-sm font-bold text-gray-900"><Landmark size={17} className="text-primary" />Registro e garantia</h3>
+                                    {client.etapaPosAssinatura
+                                        ? <SignedStageAge client={client} className="mt-0.5" />
+                                        : <p className="mt-0.5 text-[11px] text-gray-500">{signed ? 'Escolha "Em Registro" quando o contrato for ao cartório.' : 'Sem etapa registrada.'}</p>}
+                                </div>
+                                {signed && onStageChange && <SignedStageSelect client={client} onChange={onStageChange} disabled={stageUpdating} loading={stageUpdating} />}
+                            </div>
+                            <SignedStageProgress className="mt-4" stage={client.etapaPosAssinatura} signedOn={client.dataAssinaturaContrato ? formatDate(client.dataAssinaturaContrato) : null} />
                         </section>
                     )}
                     <section>

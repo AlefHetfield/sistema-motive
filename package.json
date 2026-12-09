@@ -6,6 +6,7 @@
   "type": "module",
   "scripts": {
     "test:clients": "node --test scripts/verify-client-status-age.mjs",
+    "test:client-signed-stage": "node --test scripts/verify-client-signed-stage.mjs",
     "test:client-commissions": "node --test scripts/verify-client-commissions.mjs",
     "test:engineerings": "node --test scripts/verify-engineerings.mjs",
     "test:prospects": "node --test scripts/verify-prospects.mjs",

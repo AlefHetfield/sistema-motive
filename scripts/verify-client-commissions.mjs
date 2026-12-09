@@ -337,7 +337,7 @@ test('rotas normais protegem respostas de clientes e cadastro pelo gerador de co
   assert.match(server, /app\.post\('\/api\/clients\/commission-report', createCommissionReportHandler\(prisma\)\)/);
   assert.match(server, /app\.post\('\/api\/contracts\/from-new-client', requireAuth, resolveClientUser/);
   assert.match(server, /client: presentClient\(result\.client, req\.user\)/);
-  assert.match(server, /\.\.\.clientWriteData\(req\.body, req\.user\)/);
+  assert.match(server, /\.\.\.withSignedStage\(clientWriteData\(req\.body, req\.user\)\)\.data/);
   const updateRoute = server.slice(server.indexOf("app.put('/api/clients/:id'"), server.indexOf('// [DELETE] Deletar um cliente'));
   assert.match(updateRoute, /prisma\.\$transaction\(async tx =>/);
   assert.match(updateRoute, /SELECT "id" FROM "clients" WHERE "id" = \$\{parseInt\(id\)\} FOR UPDATE/);

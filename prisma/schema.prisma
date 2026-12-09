@@ -20,6 +20,9 @@ model Client {
   agencia                String?
   modalidade             String?
   status                 String?
+  // Etapa de registro e garantia, só para clientes assinados (o status continua "Assinado").
+  etapaPosAssinatura     String?
+  etapaPosAssinaturaEm   DateTime?
   valorFinanciado        Decimal?            @db.Decimal(15, 2)
   matricula              String?
   cidade                 String?
@@ -97,9 +100,11 @@ model ActivityLog {
   id           Int      @id @default(autoincrement())
   clientId     Int
   clientNome   String
-  action       String // "created", "updated", "status_changed", "deleted"
+  action       String // "created", "updated", "status_changed", "stage_changed", "deleted"
   statusAntes  String?
   statusDepois String?
+  etapaAntes   String?
+  etapaDepois  String?
   userName     String
   createdAt    DateTime @default(now())
 

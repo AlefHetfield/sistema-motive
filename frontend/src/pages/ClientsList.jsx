@@ -6,7 +6,7 @@ import FancySelect from '../components/FancySelect';
 import { fetchClients, deleteClient, saveClient } from '../services/api';
 import useActivityLog from '../hooks/useActivityLog';
 import { useAuth } from '../context/AuthContext';
-import { FilePenLine, Trash2, PlusCircle, List, User, MoreHorizontal, Home, Search, AlertTriangle, Calendar, CheckCircle2, Check, Clock, X, Archive, RotateCcw, Filter, ChevronDown, Hourglass, ArrowUpDown, ArrowUp, ArrowDown, LayoutGrid, PauseCircle, PlayCircle } from 'lucide-react';
+import { FilePenLine, Trash2, PlusCircle, List, User, MoreHorizontal, Home, Search, AlertTriangle, Calendar, CheckCircle2, Clock, X, Archive, RotateCcw, Filter, ChevronDown, Hourglass, ArrowUpDown, ArrowUp, ArrowDown, LayoutGrid, PauseCircle, PlayCircle, CircleDashed, Landmark } from 'lucide-react';
 import KanbanBoard from '../components/KanbanBoard';
 import LoadingAnimation from '../components/LoadingAnimation';
 import ClientModal from '../components/ClientModal';
@@ -18,37 +18,67 @@ import SearchInput from '../components/SearchInput';
 import StatusBadge from '../components/ui/StatusBadge';
 import useMobileLayout from '../hooks/useMobileLayout';
 import ClientStatusAge from '../components/ClientStatusAge';
+import StatusSelect from '../components/StatusSelect';
+import SignedStageSelect, { SignedStageAge } from '../components/SignedStageSelect';
 import ClientAvatar from '../components/ClientAvatar';
 import ClientSummaryStrip from '../components/ClientSummaryStrip';
 import ClientCommissionReport from '../components/ClientCommissionReport';
 import { formatClientCommission, getClientCommissionBreakdown, summarizeClientCommissions } from '../utils/clientCommission';
 import { isStalledClient, STALLED_CLIENT_DAYS } from '../utils/clientStatusAge';
 import { formatCPF } from '../utils/cpf';
-import { ACTIVE_CLIENT_STATUSES, CLIENT_STATUS_PHASES } from '../utils/clientStatus';
-import { getStatusDefinition, statusToneIconClasses } from '../components/ui/statusDefinitions';
+import { ACTIVE_CLIENT_STATUSES } from '../utils/clientStatus';
+import { NO_SIGNED_STAGE_LABEL, SIGNED_CLIENT_STATUSES, SIGNED_STAGE_IN_PROGRESS, SIGNED_STAGES, signedStageNeedsAttention, signedStageOrder } from '../utils/signedStage';
 
 // Status dos ativos na ordem do processo (fases compartilhadas com o Kanban).
 const STATUS_OPTIONS = ACTIVE_CLIENT_STATUSES;
-const SIGNED_STATUSES = ["Assinado-Movido", "Assinado"];
+const SIGNED_STATUSES = SIGNED_CLIENT_STATUSES;
 const FINAL_STATUSES = [...SIGNED_STATUSES, "Arquivado"];
 
 // Clientes ativos que dependem de uma ação da equipe (fora de espera).
 const ATTENTION_STATUSES = ['Inconforme', 'Aguardando Reserva', 'Aguardando Conformidade'];
 const needsAttention = client => !client.emEspera && ATTENTION_STATUSES.includes(client.status);
-// Detalhe do atalho "Aguardando ação": quantos há em cada etapa (as zeradas não aparecem).
-const ATTENTION_NOTE_PARTS = [
-    { status: 'Inconforme', label: count => (count === 1 ? 'inconforme' : 'inconformes') },
-    { status: 'Aguardando Reserva', label: () => 'ag. reserva' },
-    { status: 'Aguardando Conformidade', label: () => 'ag. conformidade' },
-];
+// Faixa âmbar na linha: pendência do processo (ativos) ou do registro e garantia (assinados).
+const rowNeedsAttention = (client, tab) => (tab === 'signed' ? signedStageNeedsAttention(client) : tab === 'active' && needsAttention(client));
 
-// Atalhos de filtro dos ativos; um por vez, ligados pelo resumo e pela folha de filtros.
-const QUICK_FILTERS = [
-    { key: 'attention', label: 'Aguardando ação', icon: AlertTriangle, tone: 'text-amber-700', match: needsAttention, title: 'Mostrar só clientes inconformes, aguardando reserva ou aguardando conformidade' },
-    { key: 'stalled', label: `Parados ${STALLED_CLIENT_DAYS}+ dias`, icon: Hourglass, tone: 'text-orange-700', match: client => isStalledClient(client), title: `Mostrar só clientes há ${STALLED_CLIENT_DAYS} dias ou mais na mesma etapa, fora de espera` },
-    { key: 'waiting', label: 'Em espera', icon: PauseCircle, tone: 'text-slate-600', match: client => Boolean(client.emEspera), title: 'Mostrar só clientes em espera' },
-];
-const quickFilterByKey = Object.fromEntries(QUICK_FILTERS.map(filter => [filter.key, filter]));
+// Valor do filtro de etapa para assinados que ainda não têm etapa.
+const NO_STAGE_FILTER = '__sem-etapa';
+
+// Atalhos de filtro de cada aba; um por vez, ligados pelo resumo e pela folha de filtros.
+// O detalhe ("breakdown") conta quantos há em cada valor do campo; os zerados não aparecem.
+const QUICK_FILTERS_BY_TAB = {
+    active: [
+        {
+            key: 'attention', label: 'Aguardando ação', icon: AlertTriangle, tone: 'text-amber-700', match: needsAttention,
+            title: 'Mostrar só clientes inconformes, aguardando reserva ou aguardando conformidade',
+            breakdown: { field: 'status', parts: [
+                { value: 'Inconforme', label: count => (count === 1 ? 'inconforme' : 'inconformes') },
+                { value: 'Aguardando Reserva', label: () => 'ag. reserva' },
+                { value: 'Aguardando Conformidade', label: () => 'ag. conformidade' },
+            ] },
+        },
+        { key: 'stalled', label: `Parados ${STALLED_CLIENT_DAYS}+ dias`, icon: Hourglass, tone: 'text-orange-700', match: client => isStalledClient(client), title: `Mostrar só clientes há ${STALLED_CLIENT_DAYS} dias ou mais na mesma etapa, fora de espera` },
+        { key: 'waiting', label: 'Em espera', icon: PauseCircle, tone: 'text-slate-600', match: client => Boolean(client.emEspera), title: 'Mostrar só clientes em espera' },
+    ],
+    signed: [
+        {
+            key: 'signedAttention', label: 'Aguardando ação', icon: AlertTriangle, tone: 'text-amber-700', match: signedStageNeedsAttention,
+            title: 'Mostrar só assinados com exigência no registro ou garantia inconforme',
+            breakdown: { field: 'etapaPosAssinatura', parts: [
+                { value: 'Exigência', label: count => (count === 1 ? 'exigência' : 'exigências') },
+                { value: 'Garantia Inconforme', label: count => (count === 1 ? 'garantia inconforme' : 'garantias inconformes') },
+            ] },
+        },
+        {
+            key: 'signedInProgress', label: 'Em andamento', icon: Landmark, tone: 'text-blue-700', match: client => SIGNED_STAGE_IN_PROGRESS.includes(client.etapaPosAssinatura),
+            title: 'Mostrar só assinados em registro no cartório ou com garantia enviada ao banco',
+            breakdown: { field: 'etapaPosAssinatura', parts: [
+                { value: 'Em Registro', label: () => 'em registro' },
+                { value: 'Garantia Enviada', label: count => (count === 1 ? 'garantia enviada' : 'garantias enviadas') },
+            ] },
+        },
+        { key: 'signedNoStage', label: 'Sem etapa', icon: CircleDashed, tone: 'text-slate-600', match: client => !client.etapaPosAssinatura, title: 'Mostrar só assinados que ainda não têm etapa de registro ou garantia' },
+    ],
+};
 
 const compactMoney = value => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', notation: 'compact', maximumFractionDigits: 1 }).format(value);
 
@@ -147,163 +177,6 @@ const SkeletonRow = ({ columns }) => (
         ))}
     </tr>
 );
-
-// Seletor de status com as etapas agrupadas pelas fases do processo, como no Kanban.
-// No computador as fases ficam em duas colunas; no celular, numa coluna com rolagem.
-const STATUS_PHASE_COLUMNS = [CLIENT_STATUS_PHASES.slice(0, 3), CLIENT_STATUS_PHASES.slice(3)];
-
-const StatusSelect = ({ currentStatus, clientName, onChange, disabled = false, loading = false }) => {
-    const [open, setOpen] = useState(false);
-    const buttonRef = useRef(null);
-    const popoverRef = useRef(null);
-
-    const handleSelect = (status) => {
-        if (disabled) return;
-        setOpen(false);
-        buttonRef.current?.focus();
-        if (status !== currentStatus) onChange?.(status);
-    };
-
-    // Posiciona junto ao botão, dentro da tela, e leva o foco à etapa atual.
-    useLayoutEffect(() => {
-        if (!open) return;
-        const updatePosition = (event) => {
-            const popover = popoverRef.current;
-            const button = buttonRef.current;
-            if (!popover || !button || (event?.type === 'scroll' && popover.contains(event.target))) return;
-            const margin = 8;
-            const gap = 6;
-            const rect = button.getBoundingClientRect();
-            popover.style.maxHeight = `${window.innerHeight - margin * 2}px`;
-            const box = popover.getBoundingClientRect();
-            const spaceBelow = window.innerHeight - rect.bottom - gap - margin;
-            const spaceAbove = rect.top - gap - margin;
-            const openUpwards = spaceBelow < box.height && spaceAbove > spaceBelow;
-            const preferredTop = openUpwards ? rect.top - box.height - gap : rect.bottom + gap;
-            popover.style.top = `${Math.max(margin, Math.min(preferredTop, window.innerHeight - box.height - margin))}px`;
-            popover.style.left = `${Math.max(margin, Math.min(rect.left, window.innerWidth - box.width - margin))}px`;
-            popover.style.visibility = 'visible';
-        };
-
-        updatePosition();
-        const popover = popoverRef.current;
-        const activeOption = popover?.querySelector('[aria-selected="true"] button') || popover?.querySelector('[role="option"] button');
-        if (activeOption) {
-            if (popover.scrollHeight > popover.clientHeight) popover.scrollTop = Math.max(0, activeOption.offsetTop - popover.clientHeight / 2);
-            activeOption.focus({ preventScroll: true });
-        }
-        window.addEventListener('resize', updatePosition);
-        window.addEventListener('scroll', updatePosition, true);
-        return () => {
-            window.removeEventListener('resize', updatePosition);
-            window.removeEventListener('scroll', updatePosition, true);
-        };
-    }, [open]);
-
-    // Fecha ao clicar fora ou com Esc.
-    useEffect(() => {
-        if (!open) return;
-        const handleMouseDown = (event) => {
-            if (!buttonRef.current?.contains(event.target) && !popoverRef.current?.contains(event.target)) setOpen(false);
-        };
-        const handleEscape = (event) => {
-            if (event.key !== 'Escape') return;
-            setOpen(false);
-            buttonRef.current?.focus();
-        };
-        document.addEventListener('mousedown', handleMouseDown);
-        document.addEventListener('keydown', handleEscape);
-        return () => {
-            document.removeEventListener('mousedown', handleMouseDown);
-            document.removeEventListener('keydown', handleEscape);
-        };
-    }, [open]);
-
-    // Setas percorrem as etapas na ordem do processo.
-    const handleKeyDown = (event) => {
-        if (event.key === 'Tab') {
-            setOpen(false);
-            return;
-        }
-        const options = [...popoverRef.current.querySelectorAll('[role="option"] button')];
-        const index = options.indexOf(document.activeElement);
-        const next = {
-            ArrowDown: options[Math.min(options.length - 1, index + 1)],
-            ArrowUp: options[Math.max(0, index - 1)],
-            Home: options[0],
-            End: options[options.length - 1],
-        }[event.key];
-        if (next) {
-            event.preventDefault();
-            next.focus();
-        }
-    };
-
-    return (
-        <>
-            <button
-                ref={buttonRef}
-                type="button"
-                onClick={() => !disabled && setOpen(value => !value)}
-                disabled={disabled}
-                aria-haspopup="listbox"
-                aria-expanded={open}
-                title={disabled ? undefined : 'Alterar status'}
-                className={`group flex max-w-full items-center gap-1 rounded-full transition-all ${disabled ? 'cursor-not-allowed opacity-50' : 'hover:shadow-sm active:scale-[0.97]'}`}
-            >
-                <StatusBadge status={currentStatus} loading={loading} />
-                <ChevronDown size={14} className={`shrink-0 transition-transform duration-200 ${open ? 'rotate-180' : ''}`} />
-            </button>
-            {open && !disabled && createPortal(
-                <div
-                    ref={popoverRef}
-                    role="listbox"
-                    aria-label={clientName ? `Alterar status de ${clientName}` : 'Alterar status'}
-                    onKeyDown={handleKeyDown}
-                    style={{ visibility: 'hidden', width: 'min(32rem, calc(100vw - 16px))' }}
-                    className="fixed z-[9999] overflow-y-auto overscroll-contain rounded-2xl border border-gray-200 bg-white p-2 shadow-xl ring-1 ring-black/5"
-                >
-                    <div className="grid gap-x-2 sm:grid-cols-2">
-                        {STATUS_PHASE_COLUMNS.map(phases => (
-                            <div key={phases[0].label}>
-                                {phases.map(phase => {
-                                    const phaseNumber = CLIENT_STATUS_PHASES.indexOf(phase) + 1;
-                                    const currentPhase = phase.statuses.includes(currentStatus);
-                                    return (
-                                        <div key={phase.label} role="group" aria-label={`Fase ${phaseNumber}: ${phase.label}`} className="pb-1">
-                                            <p aria-hidden="true" className={`flex items-center gap-1.5 px-2.5 pb-1 pt-2 text-[11px] font-bold uppercase tracking-wide ${currentPhase ? 'text-primary' : 'text-gray-400'}`}>
-                                                {phaseNumber}. {phase.label}
-                                                {currentPhase && <span className="font-semibold normal-case tracking-normal">· fase atual</span>}
-                                            </p>
-                                            {phase.statuses.map(status => {
-                                                const { icon: Icon, tone } = getStatusDefinition(status);
-                                                const active = status === currentStatus;
-                                                return (
-                                                    <div key={status} role="option" aria-selected={active}>
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => handleSelect(status)}
-                                                            className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/40 ${active ? 'bg-primary/10 font-semibold text-primary' : 'font-medium text-gray-700 hover:bg-gray-50 focus-visible:bg-gray-50'}`}
-                                                        >
-                                                            <Icon size={16} className={`shrink-0 ${statusToneIconClasses[tone] || 'text-gray-500'}`} aria-hidden="true" />
-                                                            <span className="min-w-0 flex-1 leading-5">{status}</span>
-                                                            {active && <Check size={16} className="shrink-0 text-primary" aria-hidden="true" />}
-                                                        </button>
-                                                    </div>
-                                                );
-                                            })}
-                                        </div>
-                                    );
-                                })}
-                            </div>
-                        ))}
-                    </div>
-                </div>,
-                document.body
-            )}
-        </>
-    );
-};
 
 const SortableHeader = ({ label, column, sortDescriptor, onSort, align = 'left' }) => {
     const active = sortDescriptor.column === column;
@@ -850,7 +723,13 @@ const ClientsList = () => {
         setMonthYearFilter('');
     };
 
-    const activeQuickFilter = activeTab === 'active' ? quickFilterByKey[quickFilter] : null;
+    const tabQuickFilters = QUICK_FILTERS_BY_TAB[activeTab] || null;
+    const activeQuickFilter = tabQuickFilters?.find(filter => filter.key === quickFilter) || null;
+    // Nos assinados, o filtro "Status" escolhe a etapa de registro e garantia.
+    const filteringStage = activeTab === 'signed';
+    const statusFilterOptions = filteringStage
+        ? [{ label: 'Todas as etapas', value: '' }, { label: `${NO_SIGNED_STAGE_LABEL} (sem etapa)`, value: NO_STAGE_FILTER }, ...SIGNED_STAGES.map(stage => ({ label: stage, value: stage }))]
+        : [{ label: 'Todos os status', value: '' }, ...STATUS_OPTIONS.map(status => ({ label: status, value: status }))];
     const activeFiltersCount = Object.values(filters).filter(v => v !== '').length
         + (monthYearFilter && activeTab !== 'active' ? 1 : 0)
         + (activeQuickFilter ? 1 : 0);
@@ -868,8 +747,8 @@ const ClientsList = () => {
             .filter(([, value]) => value !== '')
             .map(([key, value]) => ({
                 key,
-                label: labels[key],
-                value: key === 'venda' ? (value === 'sim' ? 'Com venda' : 'Sem venda') : value,
+                label: key === 'status' && activeTab === 'signed' ? 'Etapa' : labels[key],
+                value: key === 'venda' ? (value === 'sim' ? 'Com venda' : 'Sem venda') : value === NO_STAGE_FILTER ? 'Sem etapa' : value,
             }));
 
         if (monthYearFilter && activeTab !== 'active') {
@@ -924,7 +803,9 @@ const ClientsList = () => {
             // Filtros avançados
             const agenciaMatch = filters.agencia === '' || client.agencia === filters.agencia;
             const responsavelMatch = filters.responsavel === '' || (client.responsavel === filters.responsavel || client.corretor === filters.responsavel);
-            const statusMatch = filters.status === '' || client.status === filters.status;
+            const statusMatch = filters.status === '' || (activeTab === 'signed'
+                ? (filters.status === NO_STAGE_FILTER ? !client.etapaPosAssinatura : client.etapaPosAssinatura === filters.status)
+                : client.status === filters.status);
             const vendaMatch = filters.venda === '' || (filters.venda === 'sim' ? client.venda : !client.venda);
             const modalidadeMatch = filters.modalidade === '' || client.modalidade === filters.modalidade;
 
@@ -959,21 +840,19 @@ const ClientsList = () => {
     }, [allClients, appliedSearchTerm, filters, activeTab, monthYearFilter]);
 
     const quickFilterItems = useMemo(() => {
-        if (activeTab !== 'active') return null;
-        const attentionClients = baseClients.filter(needsAttention);
-        const attentionNote = ATTENTION_NOTE_PARTS
-            .map(({ status, label }) => {
-                const count = attentionClients.filter(client => client.status === status).length;
-                return count ? `${count} ${label(count)}` : null;
-            })
-            .filter(Boolean)
-            .join(' · ');
-        return QUICK_FILTERS.map(({ match, ...filter }) => {
-            const count = baseClients.filter(match).length;
-            const note = filter.key === 'attention' && count ? attentionNote : null;
-            return { ...filter, count, note };
+        if (!tabQuickFilters) return null;
+        return tabQuickFilters.map(({ match, breakdown, ...filter }) => {
+            const matched = baseClients.filter(match);
+            const note = breakdown && matched.length ? breakdown.parts
+                .map(({ value, label }) => {
+                    const count = matched.filter(client => client[breakdown.field] === value).length;
+                    return count ? `${count} ${label(count)}` : null;
+                })
+                .filter(Boolean)
+                .join(' · ') : null;
+            return { ...filter, count: matched.length, note };
         });
-    }, [activeTab, baseClients]);
+    }, [tabQuickFilters, baseClients]);
 
     const filteredClients = useMemo(() => {
         const filtered = activeQuickFilter ? baseClients.filter(activeQuickFilter.match) : [...baseClients];
@@ -985,7 +864,11 @@ const ClientsList = () => {
                 let second = b[sortDescriptor.column];
 
                 // Tratamento especial para campos específicos
-                if (sortDescriptor.column === 'status') {
+                if (sortDescriptor.column === 'status' && activeTab === 'signed') {
+                    // Nos assinados, pela ordem das etapas de registro e garantia (sem etapa primeiro).
+                    first = signedStageOrder(a.etapaPosAssinatura);
+                    second = signedStageOrder(b.etapaPosAssinatura);
+                } else if (sortDescriptor.column === 'status') {
                     // Ordenação por posição na lista STATUS_OPTIONS
                     const firstIndex = STATUS_OPTIONS.indexOf(first);
                     const secondIndex = STATUS_OPTIONS.indexOf(second);
@@ -1125,15 +1008,15 @@ const ClientsList = () => {
                         <FancySelect ariaLabel="Filtrar por período" value={monthYearFilter} onChange={setMonthYearFilter} placeholder="Todos os períodos" options={[{ label: 'Todos os períodos', value: '' }, ...uniqueMonthYears]} />
                     </div>}
                 </>}
-                {/* Status */}
+                {/* Status (nos assinados, a etapa de registro e garantia) */}
                 <div>
-                    <label className="block text-xs font-semibold text-gray-600 uppercase tracking-wider mb-2">Status</label>
+                    <label className="block text-xs font-semibold text-gray-600 uppercase tracking-wider mb-2">{filteringStage ? 'Etapa' : 'Status'}</label>
                     <div className="relative">
                         <FancySelect
                             value={filters.status}
                             onChange={(val) => setFilters({ ...filters, status: val })}
-                            placeholder="Todos os status"
-                            options={[{ label: 'Todos os status', value: '' }, ...STATUS_OPTIONS.map(s => ({ label: s, value: s }))]}
+                            placeholder={statusFilterOptions[0].label}
+                            options={statusFilterOptions}
                         />
                     </div>
                 </div>
@@ -1246,6 +1129,29 @@ const ClientsList = () => {
         }
     };
 
+    // Etapa de registro e garantia dos assinados: muda na hora e volta atrás se falhar.
+    const handleStageUpdate = async (client, stage) => {
+        const previous = { etapaPosAssinatura: client.etapaPosAssinatura ?? null, etapaPosAssinaturaEm: client.etapaPosAssinaturaEm ?? null };
+        setUpdatingStatusMap(m => ({ ...m, [client.id]: true }));
+        setAllClients(list => list.map(c => c.id === client.id ? { ...c, etapaPosAssinatura: stage, etapaPosAssinaturaEm: stage ? new Date().toISOString() : null } : c));
+        try {
+            const savedClient = await saveClient({ id: client.id, etapaPosAssinatura: stage });
+            setAllClients(list => list.map(c => c.id === client.id ? savedClient : c));
+            logActivity?.(`Etapa de ${client.nome} alterada para ${stage || NO_SIGNED_STAGE_LABEL}`);
+            toast.success(stage ? `${client.nome}: etapa alterada para ${stage}` : `${client.nome} voltou para ${NO_SIGNED_STAGE_LABEL}, sem etapa`);
+        } catch (error) {
+            console.error('Erro ao alterar etapa:', error);
+            setAllClients(list => list.map(c => c.id === client.id ? { ...c, ...previous } : c));
+            toast.error(error.message || 'Não foi possível alterar a etapa.');
+        } finally {
+            setUpdatingStatusMap(m => {
+                const copy = { ...m };
+                delete copy[client.id];
+                return copy;
+            });
+        }
+    };
+
     if (isLoading) {
         return <LoadingAnimation fullScreen size="lg" message="Carregando clientes..." />;
     }
@@ -1263,8 +1169,11 @@ const ClientsList = () => {
                     role="tab"
                     aria-selected={activeTab === tab.id}
                     onClick={() => {
+                        if (tab.id === activeTab) return;
                         setActiveTab(tab.id);
-                        if (tab.id !== 'active') setQuickFilter('');
+                        // Atalhos e opções de status são de cada aba.
+                        setQuickFilter('');
+                        setFilters(current => ({ ...current, status: '' }));
                     }}
                     className={`shrink-0 whitespace-nowrap rounded-lg py-2 text-sm font-semibold transition-all ${mobile ? 'flex-1 px-3' : 'px-5'} ${
                         activeTab === tab.id
@@ -1449,7 +1358,7 @@ const ClientsList = () => {
                                     <SortableHeader label="Cliente" column="nome" sortDescriptor={sortDescriptor} onSort={handleSort} />
                                     <SortableHeader label="Imóvel" column="imovel" sortDescriptor={sortDescriptor} onSort={handleSort} />
                                     <SortableHeader label="Atendimento" column="responsavel" sortDescriptor={sortDescriptor} onSort={handleSort} />
-                                    <SortableHeader label="Status" column="status" sortDescriptor={sortDescriptor} onSort={handleSort} />
+                                    <SortableHeader label={activeTab === 'signed' ? 'Etapa' : 'Status'} column="status" sortDescriptor={sortDescriptor} onSort={handleSort} />
                                     {activeTab !== 'active' && <SortableHeader label="Concluído em" column="dataAssinaturaContrato" sortDescriptor={sortDescriptor} onSort={handleSort} />}
                                     {!isAssistant && <SortableHeader label="Financeiro" column="valorFinanciado" sortDescriptor={sortDescriptor} onSort={handleSort} align="right" />}
                                     <th className={`px-2.5 py-3 text-right text-[11px] font-semibold uppercase tracking-wider text-gray-500 ${stickyActionsClass}`}>Ações</th>
@@ -1459,7 +1368,7 @@ const ClientsList = () => {
                                 {filteredClients.length > 0 ? filteredClients.map(client => {
                                     const commission = isAdmin && client.venda ? getClientCommissionBreakdown(client) : null;
                                     const [imovelName, imovelMeta] = client.imovel ? client.imovel.split(' - ', 2) : [client.imovel || '', ''];
-                                    const attention = needsAttention(client);
+                                    const attention = rowNeedsAttention(client, activeTab);
                                     return (
                                         <tr key={client.id} onClick={event => openDetailsFromRow(event, client.id)} className={`group cursor-pointer transition-all ${client.emEspera ? 'bg-slate-50/90 opacity-70 hover:opacity-90' : 'bg-white hover:bg-gray-50/80'}`}>
                                             <td className={`border-l-2 px-2.5 py-2.5 ${attention ? 'border-l-amber-400' : 'border-l-transparent'}`}>
@@ -1494,7 +1403,17 @@ const ClientsList = () => {
                                                         <ClientStatusAge client={client} />
                                                         {client.emEspera && <p className={`mt-1 text-[11px] font-medium ${client.dataRetomada && new Date(client.dataRetomada).toISOString().slice(0, 10) <= new Date().toISOString().slice(0, 10) ? 'text-amber-700' : 'text-gray-500'}`}>{getWaitResumeLabel(client.dataRetomada)}</p>}
                                                     </div>
-                                                ) : <StatusBadge status={client.status} />}
+                                                ) : activeTab === 'signed' ? (
+                                                    <div>
+                                                        <SignedStageSelect client={client} onChange={handleStageUpdate} disabled={!!updatingStatusMap[client.id]} loading={!!updatingStatusMap[client.id]} />
+                                                        <SignedStageAge client={client} />
+                                                    </div>
+                                                ) : (
+                                                    <div>
+                                                        <StatusBadge status={client.status} />
+                                                        {client.etapaPosAssinatura && <p className="mt-1 text-[11px] text-gray-500">Última etapa: {client.etapaPosAssinatura}</p>}
+                                                    </div>
+                                                )}
                                             </td>
                                             {activeTab !== 'active' && (
                                                 <td className="px-2.5 py-2.5">
@@ -1558,7 +1477,7 @@ const ClientsList = () => {
 
                             return (
                                 <article key={client.id} onClick={event => openDetailsFromRow(event, client.id)} className={`app-card relative cursor-pointer overflow-hidden rounded-2xl border transition-opacity ${client.emEspera ? 'bg-slate-50 opacity-70' : 'bg-white'}`}>
-                                    {needsAttention(client) && <span aria-hidden="true" className="absolute inset-y-3 left-0 z-10 w-1 rounded-r-full bg-amber-400" />}
+                                    {rowNeedsAttention(client, activeTab) && <span aria-hidden="true" className="absolute inset-y-3 left-0 z-10 w-1 rounded-r-full bg-amber-400" />}
 
                                     {/* Cliente e ações */}
                                     <div className="flex items-start gap-3 pb-2 pl-3 pr-1.5 pt-2.5">
@@ -1586,6 +1505,14 @@ const ClientsList = () => {
                                                 <StatusSelect currentStatus={client.status} clientName={client.nome} onChange={(newStatus) => handleQuickStatusUpdate(client.id, newStatus)} disabled={client.emEspera || !!updatingStatusMap[client.id]} loading={!!updatingStatusMap[client.id]} />
                                                 <ClientStatusAge client={client} />
                                                 {client.emEspera && <p className="mt-0.5 text-[11px] font-medium text-amber-700">{getWaitResumeLabel(client.dataRetomada)}</p>}
+                                            </div>
+                                        ) : activeTab === 'signed' ? (
+                                            <div className="min-w-0">
+                                                <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                                                    <SignedStageSelect client={client} onChange={handleStageUpdate} disabled={!!updatingStatusMap[client.id]} loading={!!updatingStatusMap[client.id]} />
+                                                    <span className="text-xs text-gray-500">{client.dataAssinaturaContrato ? `Assinado em ${formatDate(client.dataAssinaturaContrato)}` : 'Assinatura não informada'}</span>
+                                                </div>
+                                                <SignedStageAge client={client} />
                                             </div>
                                         ) : (
                                             <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
@@ -1656,6 +1583,8 @@ const ClientsList = () => {
                     client={detailsClient}
                     activeTab={activeTab}
                     isAssistant={isAssistant}
+                    onStageChange={handleStageUpdate}
+                    stageUpdating={!!updatingStatusMap[detailsClient.id]}
                     onClose={() => setDetailsClientId(null)}
                     onEdit={(client) => {
                         setDetailsClientId(null);

@@ -44,6 +44,8 @@ function readSession(req) {
 
 **Convenção de Status:** `Em Análise`, `Aprovado`, `Assinado-Movido`, `Arquivado` (estados finais).
 
+**Etapa pós-assinatura (aba Assinados):** fica em `etapaPosAssinatura` (`Em Registro`, `Exigência`, `Garantia Enviada`, `Garantia Inconforme`, `Garantia Conforme`; `null` = só "Assinado"), sem mudar o `status`, para relatórios e painel continuarem contando os assinados. A lista fica em [signedStage.js](frontend/src/utils/signedStage.js); o servidor valida e data a mudança em [clientSignedStage.js](api/clientSignedStage.js) e grava `stage_changed` no histórico (`etapaAntes`/`etapaDepois`). Voltar o cliente para os ativos limpa a etapa; arquivar mantém.
+
 ## Relatórios Automáticos (Cron Jobs)
 
 **Mensal** (dia 1 às 09:00):

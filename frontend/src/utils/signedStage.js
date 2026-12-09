@@ -1,0 +1,24 @@
+// Etapas depois da assinatura: registro em cartório e garantia no banco.
+// Ficam num campo próprio (etapaPosAssinatura); o status do cliente continua "Assinado".
+export const SIGNED_STAGE_PHASES = [
+    { label: 'Registro', statuses: ['Em Registro', 'Exigência'] },
+    { label: 'Garantia', statuses: ['Garantia Enviada', 'Garantia Inconforme', 'Garantia Conforme'] },
+];
+
+export const SIGNED_STAGES = SIGNED_STAGE_PHASES.flatMap(phase => phase.statuses);
+
+// Rótulo de quem ainda não tem etapa: só assinou.
+export const NO_SIGNED_STAGE_LABEL = 'Assinado';
+
+export const SIGNED_CLIENT_STATUSES = ['Assinado-Movido', 'Assinado'];
+
+// Pendências que dependem da equipe; as demais etapas aguardam cartório ou banco.
+export const SIGNED_STAGE_ATTENTION = ['Exigência', 'Garantia Inconforme'];
+export const SIGNED_STAGE_IN_PROGRESS = ['Em Registro', 'Garantia Enviada'];
+
+export const isSignedStage = value => SIGNED_STAGES.includes(value);
+
+export const signedStageNeedsAttention = client => SIGNED_STAGE_ATTENTION.includes(client?.etapaPosAssinatura);
+
+// Ordem para classificar a lista: sem etapa primeiro, depois a ordem do processo.
+export const signedStageOrder = stage => (stage ? SIGNED_STAGES.indexOf(stage) + 1 : 0);

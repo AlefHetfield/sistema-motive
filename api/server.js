@@ -23,6 +23,7 @@ import { lookupReceiptCompany } from './receiptCompany.js';
 import { encodeSession, decodeSession } from './session.js';
 import { withClientStatusSince } from './clientStatusAge.js';
 import { clientWriteData, presentClient, currentClientUser, createCommissionReportHandler } from './clientCommission.js';
+import { withSignedStage } from './clientSignedStage.js';
 
 // Configurar Prisma com pool de conexões para Vercel
 const prisma = new PrismaClient({
@@ -920,7 +921,7 @@ app.post('/api/clients', async (req, res) => {
     const newClient = await prisma.$transaction(async tx => {
       const created = await tx.client.create({
         data: {
-          ...clientWriteData(req.body, req.user),
+          ...withSignedStage(clientWriteData(req.body, req.user)).data,
           ultimoUsuarioAlteracao: req.user.nome
         },
       });
@@ -968,8 +969,9 @@ app.put('/api/clients/:id', async (req, res) => {
       await tx.$queryRaw`SELECT "id" FROM "clients" WHERE "id" = ${parseInt(id)} FOR UPDATE`;
       const clienteAntes = await tx.client.findUnique({ where: { id: parseInt(id) } });
       if (!clienteAntes) throw Object.assign(new Error('Cliente não encontrado.'), { status: 404 });
+      const { data: clientData, stageChange } = withSignedStage(clientWriteData(req.body, req.user, clienteAntes), clienteAntes);
       const updateData = {
-        ...clientWriteData(req.body, req.user, clienteAntes),
+        ...clientData,
         ultimoUsuarioAlteracao: req.user.nome
       };
 
@@ -999,7 +1001,7 @@ app.put('/api/clients/:id', async (req, res) => {
       const statusMudou = clienteAntes.status !== updated.status;
       const foiPausado = !clienteAntes.emEspera && updated.emEspera;
       const foiRetomado = clienteAntes.emEspera && !updated.emEspera;
-      const activityAction = foiPausado ? 'paused' : foiRetomado ? 'resumed' : statusMudou ? 'status_changed' : 'updated';
+      const activityAction = foiPausado ? 'paused' : foiRetomado ? 'resumed' : statusMudou ? 'status_changed' : stageChange ? 'stage_changed' : 'updated';
       await tx.activityLog.create({
         data: {
           clientId: updated.id,
@@ -1007,6 +1009,7 @@ app.put('/api/clients/:id', async (req, res) => {
           action: activityAction,
           statusAntes: clienteAntes.status,
           statusDepois: updated.status,
+          ...stageChange,
           userName: req.user.nome
         }
       });

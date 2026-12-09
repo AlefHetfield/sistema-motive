@@ -31,6 +31,7 @@ import { API_BASE_URL } from '../config/api';
 import { fetchClients, fetchProperties, taskApi } from '../services/api';
 import { summarizeClientCommissions } from '../utils/clientCommission';
 import { formatRelativeTime } from '../utils/relativeTime';
+import { NO_SIGNED_STAGE_LABEL } from '../utils/signedStage';
 import { taskDateLabel } from '../utils/taskDates';
 
 const SIGNED_STATUSES = ['Assinado-Movido', 'Assinado'];
@@ -78,6 +79,7 @@ const activityLabel = action => ({
     created: 'cadastrou',
     updated: 'atualizou',
     status_changed: 'alterou o status de',
+    stage_changed: 'alterou a etapa de',
     deleted: 'excluiu',
 }[action] || 'atualizou');
 
@@ -369,7 +371,7 @@ const Dashboard = () => {
                                     <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary"><Users size={15} /></span>
                                     <span className="min-w-0 flex-1">
                                         <span className="block truncate text-sm text-gray-700"><strong className="font-semibold text-gray-900">{activity.userName}</strong> {activityLabel(activity.action)} <strong className="font-semibold text-gray-900">{activity.clientNome}</strong></span>
-                                        <span className="mt-1 block truncate text-xs text-gray-400">{activity.action === 'status_changed' ? `${activity.statusAntes || 'Sem status'} → ${activity.statusDepois || 'Sem status'} · ` : ''}{formatRelativeTime(activity.createdAt)}</span>
+                                        <span className="mt-1 block truncate text-xs text-gray-400">{activity.action === 'status_changed' ? `${activity.statusAntes || 'Sem status'} → ${activity.statusDepois || 'Sem status'} · ` : ''}{activity.action === 'stage_changed' ? `${activity.etapaAntes || NO_SIGNED_STAGE_LABEL} → ${activity.etapaDepois || NO_SIGNED_STAGE_LABEL} · ` : ''}{formatRelativeTime(activity.createdAt)}</span>
                                     </span>
                                 </Link>
                             ))}
