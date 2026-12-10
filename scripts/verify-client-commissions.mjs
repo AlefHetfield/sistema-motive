@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import express from 'express';
-import { buildCommissionReport, clientWriteData, commissionReportInput, createCommissionReportHandler, currentClientUser, presentClient } from '../api/clientCommission.js';
+import { buildCommissionReport, canAccessClients, clientWriteData, commissionReportInput, createCommissionReportHandler, currentClientUser, presentClient, requireClientAccess } from '../api/clientCommission.js';
 import { getClientCommissionBreakdown, isVaniaBroker, summarizeClientCommissions } from '../frontend/src/utils/clientCommission.js';
 
 const now = new Date('2026-11-10T18:00:00.000Z');
@@ -22,7 +22,7 @@ async function serve(t, prisma) {
     req.user = { id: Number(req.get('X-User')), role: 'ADM' };
     next();
   });
-  app.use(currentClientUser(prisma));
+  app.use(currentClientUser(prisma), requireClientAccess);
   app.post('/commission-report', createCommissionReportHandler(prisma, () => now));
   app.get('/clients', async (req, res) => res.json((await prisma.client.findMany({})).map(item => presentClient(item, req.user))));
   app.put('/clients/:id', async (req, res) => {
@@ -244,9 +244,9 @@ test('API valida conta ativa e papel atual, preserva comissão em edições de a
   assert.equal((await request(null, '/clients')).status, 401);
   assert.equal((await request(4, '/clients')).status, 401);
   assert.equal((await request(999, '/clients')).status, 401);
+  const listed = await (await request(2, '/clients')).json();
+  assert.ok(listed.every(item => ['comissaoEstimada', 'visitaDiego', 'reservaAnuncios', 'descontosComissao'].every(field => !Object.hasOwn(item, field))));
   for (const user of [2, 3]) {
-    const listed = await (await request(user, '/clients')).json();
-    assert.ok(listed.every(item => ['comissaoEstimada', 'visitaDiego', 'reservaAnuncios', 'descontosComissao'].every(field => !Object.hasOwn(item, field))));
     assert.equal((await request(user, '/commission-report', { ids: [1], scope: 'Ativos' })).status, 403);
     assert.equal((await request(user, '/clients/1', { comissaoEstimada: null }, 'PUT')).status, 403);
   }
@@ -280,9 +280,10 @@ test('API rejeita operações Prisma, recalcula troca de corretor e preserva os 
       assert.equal((await request(user, '/clients/1', body, 'PUT')).status, 403);
     }
     const response = await request(user, '/clients/1', { corretor: 'Vânia' }, 'PUT');
-    assert.equal(response.status, 422);
+    // O corretor é barrado antes (sem acesso a clientes); o assistente recebe a revisão sem valores.
+    assert.equal(response.status, user === 3 ? 403 : 422);
     const error = await response.json();
-    assert.equal(error.code, 'COMMISSION_REVIEW_REQUIRED');
+    if (user === 2) assert.equal(error.code, 'COMMISSION_REVIEW_REQUIRED');
     assert.doesNotMatch(error.error, /500|R\$|Visita Diego/);
     assert.equal(records.get(1).corretor, 'Outro corretor');
   }
@@ -333,9 +334,9 @@ test('API conserva Reserva Anúncios na reabertura e edição operacional, e atu
 
 test('rotas normais protegem respostas de clientes e cadastro pelo gerador de contratos', async () => {
   const server = await readFile(new URL('../api/server.js', import.meta.url), 'utf8');
-  assert.match(server, /app\.use\('\/api\/clients', requireAuth, resolveClientUser\)/);
+  assert.match(server, /app\.use\('\/api\/clients', requireAuth, resolveClientUser, requireClientAccess\)/);
   assert.match(server, /app\.post\('\/api\/clients\/commission-report', createCommissionReportHandler\(prisma\)\)/);
-  assert.match(server, /app\.post\('\/api\/contracts\/from-new-client', requireAuth, resolveClientUser/);
+  assert.match(server, /app\.post\('\/api\/contracts\/from-new-client', requireAuth, resolveClientUser, requireClientAccess,/);
   assert.match(server, /client: presentClient\(result\.client, req\.user\)/);
   assert.match(server, /\.\.\.withSignedStage\(clientWriteData\(req\.body, req\.user\)\)\.data/);
   const updateRoute = server.slice(server.indexOf("app.put('/api/clients/:id'"), server.indexOf('// [DELETE] Deletar um cliente'));
@@ -452,5 +453,29 @@ test('PostgreSQL local mantém legado null, centavos, privacidade e valor após 
     await prisma.client.deleteMany({ where: { id: { in: clientIds } } });
     await prisma.user.deleteMany({ where: { id: { in: userIds } } });
     await prisma.$disconnect();
+  }
+});
+
+test('corretor não acessa clientes e as rotas sem login foram fechadas', async t => {
+  assert.equal(canAccessClients(admin), true);
+  assert.equal(canAccessClients(assistant), true);
+  assert.equal(canAccessClients(broker), false);
+  assert.equal(canAccessClients(undefined), false);
+  const { prisma, records } = fixture();
+  const request = await serve(t, prisma);
+  assert.equal((await request(3, '/clients')).status, 403);
+  assert.equal((await request(3, '/clients/1', { status: 'Engenharia Solicitada' }, 'PUT')).status, 403);
+  assert.equal(records.get(1).status, 'Aprovado');
+  assert.equal((await request(2, '/clients')).status, 200);
+
+  const server = await readFile(new URL('../api/server.js', import.meta.url), 'utf8');
+  assert.doesNotMatch(server, /\/api\/debug\//);
+  assert.match(server, /app\.get\('\/api\/activities\/recent', requireRole\('ADM', 'ASSISTENTE'\)/);
+  assert.match(server, /app\.get\('\/api\/reports\/monthly\/run', requireRole\('ADM'\)/);
+  assert.match(server, /app\.get\('\/api\/reports\/weekly\/run', requireRole\('ADM'\)/);
+  for (const [start, end] of [["app.get('/api/contracts/:id/download'", '// [DELETE] Excluir um contrato'], ["app.delete('/api/contracts/:id'", "app.post('/api/clients/commission-report'"]]) {
+    const route = server.slice(server.indexOf(start), server.indexOf(end));
+    assert.match(route, /requireAuth, resolveClientUser, async/);
+    assert.match(route, /contract\.clientId !== null && !canAccessClients\(req\.user\)/);
   }
 });

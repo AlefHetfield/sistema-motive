@@ -1,5 +1,7 @@
 # Script de Teste Rápido - API Render.com
 
+> **Aviso (dez/2026):** as rotas `/api/debug/status` e `/api/debug/list-users` foram removidas porque expunham dados sem login. Para checar se a API está no ar, use `/api/health`.
+
 ## Teste no Navegador (Console)
 
 Abra o DevTools (F12) no navegador e execute:

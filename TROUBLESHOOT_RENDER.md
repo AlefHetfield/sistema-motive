@@ -1,5 +1,7 @@
 # Troubleshooting - Erro 500 no Render.com
 
+> **Aviso (dez/2026):** as rotas `/api/debug/status` e `/api/debug/list-users` foram removidas porque expunham dados sem login. Para checar se a API está no ar, use `/api/health`.
+
 ## Problema Atual
 ❌ `GET /api/users` retornando status 500 no Render.com
 

@@ -35,6 +35,7 @@ import FancySelect from '../components/FancySelect';
 import Button from '../components/ui/Button';
 import { controlClass, surfaceClass } from '../components/ui/styles';
 import useMobileLayout from '../hooks/useMobileLayout';
+import { useAuth } from '../context/AuthContext';
 
 const currency = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
 const percent = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -657,6 +658,8 @@ function HousingSimulator() {
   const [savedResult, setSavedResult] = useState(restoredSimulation?.resultSnapshot || null);
   const [showComparison, setShowComparison] = useState(false);
   const [showSaveModal, setShowSaveModal] = useState(false);
+  // Salvar no cadastro exige acesso ao CRM; corretores ficam com PDF e resumo.
+  const clientAccess = useAuth().canAccessClients();
   const [showErrors, setShowErrors] = useState(false);
   const [customTerm, setCustomTerm] = useState(false);
   const [mobilePane, setMobilePane] = useState(restoredSimulation?.resultSnapshot ? 'result' : 'data');
@@ -959,9 +962,11 @@ function HousingSimulator() {
                     </div>
                   </div>
 
-                  <Button onClick={() => setShowSaveModal(true)} variant="successSoft" size="lg" className="w-full">
-                    <Save className="h-4 w-4" /> Salvar no cadastro do cliente
-                  </Button>
+                  {clientAccess && (
+                    <Button onClick={() => setShowSaveModal(true)} variant="successSoft" size="lg" className="w-full">
+                      <Save className="h-4 w-4" /> Salvar no cadastro do cliente
+                    </Button>
+                  )}
                   <div className="grid grid-cols-2 gap-2.5">
                     <Button onClick={copySummary} variant="secondary" size="lg" className="w-full px-3"><Copy className="h-4 w-4" /> Copiar resumo</Button>
                     <Button onClick={generatePdf} size="lg" className="w-full px-3"><FileDown className="h-4 w-4" /> Gerar PDF</Button>

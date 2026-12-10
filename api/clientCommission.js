@@ -59,6 +59,14 @@ export function presentClient(client, user) {
   return result;
 }
 
+// Corretores não acessam o CRM de clientes (dados pessoais, contratos, simulações e histórico).
+export const canAccessClients = user => ['ADM', 'ASSISTENTE'].includes(user?.role);
+
+export function requireClientAccess(req, res, next) {
+  if (!canAccessClients(req.user)) return res.status(403).json({ error: 'Seu perfil não tem acesso aos clientes.' });
+  next();
+}
+
 export function currentClientUser(prisma) {
   return async (req, res, next) => {
     try {

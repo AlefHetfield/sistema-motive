@@ -208,6 +208,9 @@ export const AuthProvider = ({ children }) => {
         return user?.role === 'ADM';
     };
 
+    // Mesma regra da API (canAccessClients em api/clientCommission.js): corretores não acessam clientes.
+    const canAccessClients = () => ['ADM', 'ASSISTENTE'].includes(user?.role);
+
     const value = {
         user,
         isAuthenticated,
@@ -218,6 +221,7 @@ export const AuthProvider = ({ children }) => {
         checkAuth,
         hasRole,
         isAdmin,
+        canAccessClients,
     };
 
     return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

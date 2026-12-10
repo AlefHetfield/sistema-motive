@@ -143,12 +143,14 @@ function PersonForm({ title, person, index, canRemove, onChange, onRemove }) {
 }
 
 export default function ContractGenerator() {
-  const { user } = useAuth();
+  const { user, canAccessClients } = useAuth();
+  // Corretores não acessam o CRM: para eles só existe o contrato avulso.
+  const clientAccess = canAccessClients();
   const location = useLocation();
   const [mobilePanel, setMobilePanel] = useState('form');
   const restored = location.state?.contractData;
-  const requestedClientId = Number(location.state?.contractClientId || location.state?.clientId || 0);
-  const restoredMode = location.state?.contractMode || (restored && !requestedClientId ? 'standalone' : 'client');
+  const requestedClientId = clientAccess ? Number(location.state?.contractClientId || location.state?.clientId || 0) : 0;
+  const restoredMode = !clientAccess ? 'standalone' : location.state?.contractMode || (restored && !requestedClientId ? 'standalone' : 'client');
   const [currentStep, setCurrentStep] = useState(restored ? 5 : 0);
   const [furthestStep, setFurthestStep] = useState(restored ? 5 : 0);
   const [contractMode, setContractMode] = useState(restoredMode);
@@ -157,7 +159,7 @@ export default function ContractGenerator() {
   const [selectedClient, setSelectedClient] = useState(null);
   const prefillClientRef = useRef(restored ? 0 : requestedClientId);
   const [data, setData] = useState(restored || initialData());
-  const [isLoadingClients, setIsLoadingClients] = useState(true);
+  const [isLoadingClients, setIsLoadingClients] = useState(clientAccess);
   const [isGenerating, setIsGenerating] = useState(false);
   const [standaloneContracts, setStandaloneContracts] = useState([]);
   const [isLoadingStandalone, setIsLoadingStandalone] = useState(true);
@@ -172,8 +174,8 @@ export default function ContractGenerator() {
     setData(draft.data);
     setCurrentStep(Math.max(0, Math.min(5, Number(draft.currentStep) || 0)));
     setFurthestStep(Math.max(0, Math.min(5, Number(draft.furthestStep || draft.currentStep) || 0)));
-    setContractMode(draft.contractMode === 'standalone' ? 'standalone' : 'client');
-    setDraftClientId(Number(draft.clientId) || 0);
+    setContractMode(clientAccess && draft.contractMode !== 'standalone' ? 'client' : 'standalone');
+    setDraftClientId(clientAccess ? Number(draft.clientId) || 0 : 0);
     setPropertyId(String(draft.propertyId || ''));
   }, !!restored || !!requestedClientId);
   useEffect(() => { setFurthestStep(value => Math.max(value, currentStep)); }, [currentStep]);
@@ -189,6 +191,7 @@ export default function ContractGenerator() {
   }, [draftClientId, clients]);
 
   useEffect(() => {
+    if (!clientAccess) return undefined;
     let active = true;
     fetchClients()
       .then(list => {
@@ -201,7 +204,7 @@ export default function ContractGenerator() {
       .catch(() => active && toast.error('Não foi possível carregar os clientes.'))
       .finally(() => active && setIsLoadingClients(false));
     return () => { active = false; };
-  }, [requestedClientId]);
+  }, [requestedClientId, clientAccess]);
 
   useEffect(() => {
     let active = true;
@@ -417,7 +420,7 @@ export default function ContractGenerator() {
               {!!Object.keys(errors).length && <div role="alert" className="mb-4 rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">{errors.client || errors.composition || 'Confira os campos indicados abaixo antes de continuar.'}</div>}
               {currentStep === 0 && (
                 <div className="space-y-5">
-                  <div className="grid gap-3 sm:grid-cols-2">
+                  {clientAccess && <div className="grid gap-3 sm:grid-cols-2">
                     <button type="button" onClick={() => chooseMode('client')} className={`rounded-2xl border p-4 text-left transition ${contractMode === 'client' ? 'border-primary bg-primary/5 ring-2 ring-primary/10' : 'border-gray-200 hover:border-gray-300 hover:bg-gray-50'}`}>
                       <span className={`mb-3 flex h-10 w-10 items-center justify-center rounded-xl ${contractMode === 'client' ? 'bg-primary text-white' : 'bg-gray-100 text-gray-500'}`}><UserRound className="h-5 w-5" /></span>
                       <span className="block text-sm font-bold text-gray-900">Cliente cadastrado</span>
@@ -428,7 +431,7 @@ export default function ContractGenerator() {
                       <span className="block text-sm font-bold text-gray-900">Contrato avulso</span>
                       <span className="mt-1 block text-xs leading-5 text-gray-500">Preencha manualmente sem criar um cliente no sistema.</span>
                     </button>
-                  </div>
+                  </div>}
 
                   {contractMode === 'client' ? (
                     <div className="space-y-4 border-t border-gray-100 pt-5">
@@ -469,7 +472,7 @@ export default function ContractGenerator() {
                     <div className="mb-2 flex items-center justify-between"><h4 className="text-sm font-bold text-slate-800">{section.title}</h4><button type="button" className="text-xs font-semibold text-primary hover:underline" onClick={() => { setCurrentStep(section.step); setErrors({}); }}>Editar</button></div>
                     {section.lines.map((line, i) => <p key={i} className="mt-1 break-words whitespace-pre-wrap text-xs leading-5 text-slate-600">{line}</p>)}
                   </section>)}
-                </div><div className="flex gap-2.5 rounded-xl border border-blue-200 bg-blue-50 p-4 text-sm leading-5 text-blue-800"><ShieldCheck className="mt-0.5 h-4 w-4 shrink-0" /><p>{contractMode === 'client' ? 'O contrato será registrado no histórico do cliente e baixado em Word.' : 'Você pode gerar apenas o contrato ou também cadastrar o primeiro comprador como cliente.'} Revise o documento antes da assinatura.</p></div></div>}
+                </div><div className="flex gap-2.5 rounded-xl border border-blue-200 bg-blue-50 p-4 text-sm leading-5 text-blue-800"><ShieldCheck className="mt-0.5 h-4 w-4 shrink-0" /><p>{contractMode === 'client' ? 'O contrato será registrado no histórico do cliente e baixado em Word.' : clientAccess ? 'Você pode gerar apenas o contrato ou também cadastrar o primeiro comprador como cliente.' : 'O contrato ficará no seu histórico de contratos avulsos e será baixado em Word.'} Revise o documento antes da assinatura.</p></div></div>}
             </div>
             <footer className="flex flex-col-reverse items-stretch justify-between gap-3 border-t border-gray-100 bg-gray-50 px-5 py-4 sm:flex-row sm:items-center sm:px-6">
               <Button disabled={currentStep === 0} onClick={() => setCurrentStep(step => Math.max(0, step - 1))} variant="ghost">
@@ -482,7 +485,7 @@ export default function ContractGenerator() {
                 </Button>
               ) : (
                 <div className="flex flex-col gap-2 sm:flex-row">
-                  {contractMode === 'standalone' && (
+                  {contractMode === 'standalone' && clientAccess && (
                     <Button disabled={isGenerating || !data.contrato.cidade || !data.contrato.data} onClick={() => handleGenerate(true)} variant="primarySoft">
                       <UserPlus className="h-4 w-4" />Gerar e cadastrar comprador
                     </Button>
@@ -494,7 +497,7 @@ export default function ContractGenerator() {
                     onClick={() => handleGenerate(false)}
                     variant="success"
                   >
-                    <Download className="h-4 w-4" />{contractMode === 'standalone' ? 'Gerar somente contrato' : 'Gerar e baixar Word'}
+                    <Download className="h-4 w-4" />{contractMode === 'standalone' && clientAccess ? 'Gerar somente contrato' : 'Gerar e baixar Word'}
                   </Button>
                 </div>
               )}

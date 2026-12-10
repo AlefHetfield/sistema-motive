@@ -46,7 +46,7 @@ const router = createBrowserRouter(createRoutesFromElements(
     <Route path="/" element={<PrivateRoute><AppLayout /></PrivateRoute>}>
       <Route index element={<HomeRedirect />} />
       <Route path="dashboard" element={<PrivateRoute requiredRole="ADM"><Dashboard /></PrivateRoute>} />
-      <Route path="clients" element={<PrivateRoute><ClientsList /></PrivateRoute>} />
+      <Route path="clients" element={<PrivateRoute requiredRole={['ADM', 'ASSISTENTE']}><ClientsList /></PrivateRoute>} />
       <Route path="engineerings" element={<PrivateRoute requiredRole={['ADM', 'ASSISTENTE']}><EngineeringRedirect /></PrivateRoute>} />
       <Route path="pdf-editor" element={<PdfEditor />} />
       <Route path="receipt-generator" element={<ReceiptGenerator />} />

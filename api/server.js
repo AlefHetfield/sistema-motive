@@ -22,7 +22,7 @@ import { createMarketRouter } from './marketOverview.js';
 import { lookupReceiptCompany } from './receiptCompany.js';
 import { encodeSession, decodeSession } from './session.js';
 import { withClientStatusSince } from './clientStatusAge.js';
-import { clientWriteData, presentClient, currentClientUser, createCommissionReportHandler } from './clientCommission.js';
+import { clientWriteData, presentClient, currentClientUser, createCommissionReportHandler, canAccessClients, requireClientAccess } from './clientCommission.js';
 import { withSignedStage } from './clientSignedStage.js';
 
 // Configurar Prisma com pool de conexões para Vercel
@@ -137,7 +137,8 @@ app.post('/api/receipts/company', requireAuth, async (req, res) => {
   }
 });
 const resolveClientUser = currentClientUser(prisma);
-app.use('/api/clients', requireAuth, resolveClientUser);
+// Todas as rotas /api/clients/* (dados, contratos, simulações e histórico) ficam fora do alcance do corretor.
+app.use('/api/clients', requireAuth, resolveClientUser, requireClientAccess);
 
 async function getUsersTableColumns() {
   const rows = await prisma.$queryRaw`
@@ -432,7 +433,7 @@ app.get('/api/health', async (req, res) => {
 });
 
 // Buscar últimas atividades
-app.get('/api/activities/recent', requireAuth, async (req, res) => {
+app.get('/api/activities/recent', requireRole('ADM', 'ASSISTENTE'), async (req, res) => {
   try {
     const limit = parseInt(req.query.limit) || 9;
     const activities = await prisma.activityLog.findMany({
@@ -697,7 +698,7 @@ app.post('/api/contracts/standalone', requireAuth, async (req, res) => {
 });
 
 // [CREATE] Cadastrar o primeiro comprador como cliente e vincular o contrato
-app.post('/api/contracts/from-new-client', requireAuth, resolveClientUser, async (req, res) => {
+app.post('/api/contracts/from-new-client', requireAuth, resolveClientUser, requireClientAccess, async (req, res) => {
   if (JSON.stringify(req.body || {}).length > 100000) {
     return res.status(413).json({ error: 'Os dados do contrato excedem o limite permitido.' });
   }
@@ -815,13 +816,16 @@ app.post('/api/clients/:id/contracts', requireAuth, async (req, res) => {
 });
 
 // [DOWNLOAD] Gerar novamente o DOCX a partir do retrato salvo
-app.get('/api/contracts/:id/download', requireAuth, async (req, res) => {
+app.get('/api/contracts/:id/download', requireAuth, resolveClientUser, async (req, res) => {
   const contractId = parseInt(req.params.id);
   if (!contractId) return res.status(400).json({ error: 'ID do contrato inválido.' });
 
   try {
     const contract = await prisma.contract.findUnique({ where: { id: contractId } });
     if (!contract) return res.status(404).json({ error: 'Contrato não encontrado.' });
+    if (contract.clientId !== null && !canAccessClients(req.user)) {
+      return res.status(403).json({ error: 'Seu perfil não tem acesso aos clientes.' });
+    }
     if (contract.clientId === null && req.user.role !== 'ADM' && contract.createdById !== req.user.id) {
       return res.status(403).json({ error: 'Você não pode acessar este contrato avulso.' });
     }
@@ -838,7 +842,7 @@ app.get('/api/contracts/:id/download', requireAuth, async (req, res) => {
 });
 
 // [DELETE] Excluir um contrato criado pelo próprio usuário ou por um administrador
-app.delete('/api/contracts/:id', requireAuth, async (req, res) => {
+app.delete('/api/contracts/:id', requireAuth, resolveClientUser, async (req, res) => {
   const contractId = parseInt(req.params.id);
   if (!contractId) return res.status(400).json({ error: 'ID do contrato inválido.' });
 
@@ -848,6 +852,9 @@ app.delete('/api/contracts/:id', requireAuth, async (req, res) => {
       include: { client: { select: { nome: true } } },
     });
     if (!contract) return res.status(404).json({ error: 'Contrato não encontrado.' });
+    if (contract.clientId !== null && !canAccessClients(req.user)) {
+      return res.status(403).json({ error: 'Seu perfil não tem acesso aos clientes.' });
+    }
     if (req.user.role !== 'ADM' && contract.createdById !== req.user.id) {
       return res.status(403).json({ error: 'Você não pode excluir este contrato.' });
     }
@@ -1044,7 +1051,7 @@ app.delete('/api/clients/:id', async (req, res) => {
 // --- RELATÓRIO MENSAL ---
 // Endpoint manual para gerar e enviar (ou salvar) relatório do mês especificado
 // GET /api/reports/monthly/run?month=11&year=2025
-app.get('/api/reports/monthly/run', async (req, res) => {
+app.get('/api/reports/monthly/run', requireRole('ADM'), async (req, res) => {
   try {
     const now = new Date();
     const month = parseInt(req.query.month) || (now.getMonth() + 1);
@@ -1081,7 +1088,7 @@ cron.schedule('0 9 1 * *', async () => {
 
 // --- RELATÓRIO SEMANAL ---
 // Endpoint manual: /api/reports/weekly/run?start=2025-11-17&end=2025-11-24
-app.get('/api/reports/weekly/run', requireAuth, async (req, res) => {
+app.get('/api/reports/weekly/run', requireRole('ADM'), async (req, res) => {
   try {
     const end = req.query.end ? new Date(req.query.end) : new Date();
     const start = req.query.start ? new Date(req.query.start) : new Date(end.getTime() - 7*24*60*60*1000);
@@ -1284,91 +1291,6 @@ app.delete('/api/users/:id', requireRole('ADM'), async (req, res) => {
   } catch (error) {
     console.error('Erro ao deletar usuário:', error);
     res.status(500).json({ error: 'Não foi possível deletar o usuário' });
-  }
-});
-
-// Diagnóstico completo do sistema (sem autenticação para debugging)
-app.get('/api/debug/status', async (req, res) => {
-  try {
-    // Teste de conexão com banco
-    let dbStatus = 'disconnected';
-    let dbError = null;
-    let userCount = 0;
-    
-    try {
-      await prisma.$connect();
-      const count = await prisma.user.count();
-      userCount = count;
-      dbStatus = 'connected';
-    } catch (err) {
-      dbError = err.message;
-    }
-    
-    res.json({
-      status: 'ok',
-      timestamp: new Date().toISOString(),
-      environment: process.env.NODE_ENV,
-      database: {
-        status: dbStatus,
-        userCount: userCount,
-        error: dbError,
-        url_configured: !!process.env.DATABASE_URL,
-        url_preview: process.env.DATABASE_URL ? process.env.DATABASE_URL.substring(0, 20) + '...' : 'NOT SET'
-      },
-      cors: {
-        origin: process.env.CORS_ORIGIN || 'http://localhost:5173'
-      },
-      cookies: {
-        parser_active: true,
-        received: Object.keys(req.cookies || {})
-      }
-    });
-  } catch (error) {
-    res.status(500).json({
-      status: 'error',
-      message: error.message,
-      stack: process.env.NODE_ENV === 'development' ? error.stack : undefined
-    });
-  }
-});
-
-// Teste de listagem de usuários SEM autenticação (temporário para debug)
-app.get('/api/debug/list-users', async (req, res) => {
-  try {
-    console.log('[DEBUG] Tentando listar usuários sem autenticação...');
-    
-    const users = await prisma.user.findMany({
-      orderBy: { nome: 'asc' },
-      select: {
-        id: true,
-        nome: true,
-        email: true,
-        role: true,
-        isActive: true,
-        lastLogin: true,
-        createdAt: true,
-        mustChangePassword: true
-      }
-    });
-    
-    console.log('[DEBUG] Sucesso! Encontrados', users.length, 'usuários');
-    
-    res.json({
-      success: true,
-      count: users.length,
-      users: users,
-      message: 'Se você está vendo isso, o Prisma está funcionando. O problema está na autenticação.',
-      cookies_received: Object.keys(req.cookies || {}),
-      session_exists: !!readSession(req)
-    });
-  } catch (error) {
-    console.error('[DEBUG] Erro ao listar usuários:', error);
-    res.status(500).json({ 
-      success: false,
-      error: error.message,
-      stack: error.stack,
-      message: 'Erro ao acessar o banco de dados via Prisma'
-    });
   }
 });
 
