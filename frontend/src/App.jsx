@@ -26,10 +26,13 @@ const Tasks = lazy(() => import('./pages/Tasks'));
 const CalendarPage = lazy(() => import('./pages/Calendar'));
 const Notes = lazy(() => import('./pages/Notes'));
 
-// Tela inicial: o administrador abre no Dashboard (só ele tem acesso); os demais, no Editor de PDF.
+// Tela inicial por perfil: o administrador abre no Dashboard (só ele tem acesso), o assistente em Clientes
+// e o corretor no Simulador. Um perfil sem tela definida abre no Editor de PDF.
+const HOME_BY_ROLE = { ADM: '/dashboard', ASSISTENTE: '/clients', CORRETOR: '/simulador' };
+
 function HomeRedirect() {
   const { user } = useAuth();
-  return <Navigate to={user?.role === 'ADM' ? '/dashboard' : '/pdf-editor'} replace />;
+  return <Navigate to={HOME_BY_ROLE[user?.role] ?? '/pdf-editor'} replace />;
 }
 
 function EngineeringRedirect() {
