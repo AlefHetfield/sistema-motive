@@ -56,8 +56,8 @@ const ChangePasswordModal = ({ user, onSuccess }) => {
     };
 
     return (
-        <div className="fixed inset-0 bg-black/60 flex items-center justify-center p-4 z-50 animate-fade-in">
-            <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="change-password-title" className="bg-white rounded-2xl shadow-2xl w-full max-w-md animate-fade-in">
+        <div className="fixed inset-0 bg-black/60 flex items-center justify-center p-4 z-[90] animate-fade-in">
+            <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="change-password-title" className="bg-white rounded-2xl shadow-2xl w-full max-w-md">
                 {/* Header */}
                 <div className="p-6 border-b border-gray-100">
                     <div className="flex items-center gap-3 mb-2">

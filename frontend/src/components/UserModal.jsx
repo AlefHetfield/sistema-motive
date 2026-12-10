@@ -1,9 +1,11 @@
 import { useState, useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { X, Mail, User, Lock, Shield, Eye, EyeOff } from 'lucide-react';
 import ModernInput from './ModernInput';
 import FancySelect from './FancySelect';
 import useDialog from './ui/useDialog';
 import { useToast } from '../hooks/useToast';
+import { controlClass, formLabelClass } from './ui/styles';
 
 const UserModal = ({ user, onClose, onSave }) => {
     const [formData, setFormData] = useState({
@@ -70,9 +72,14 @@ const UserModal = ({ user, onClose, onSave }) => {
         }
     };
 
-    return (
-        <div className="mobile-safe-overlay fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 animate-fade-in">
-            <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="user-modal-title" className="flex max-h-[calc(100dvh-1.5rem)] w-full max-w-md flex-col overflow-hidden rounded-2xl bg-white shadow-xl animate-fade-in">
+    // Renderiza no <body>: dentro de Configurações um ancestral animado com transform
+    // vira o bloco de contenção do "fixed" e o modal ficava preso/cortado no card.
+    // z-[90] fica acima do cabeçalho (z-[70]) e do menu móvel (z-[80]).
+    // A animação de entrada vem da regra global de [role="dialog"] (animations.css);
+    // a classe animate-fade-in aqui deixava o modal com opacidade 0 ao terminar.
+    return createPortal(
+        <div className="mobile-safe-overlay fixed inset-0 z-[90] flex items-center justify-center bg-black/50 p-4">
+            <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="user-modal-title" className="flex max-h-[calc(100dvh-1.5rem)] w-full max-w-md flex-col overflow-hidden rounded-2xl bg-white shadow-xl">
                 {/* Header */}
                 <div className="flex shrink-0 items-center justify-between gap-3 border-b border-gray-100 p-4 sm:p-6">
                     <h3 id="user-modal-title" className="text-xl font-bold text-gray-900">
@@ -115,26 +122,27 @@ const UserModal = ({ user, onClose, onSave }) => {
 
                     {/* Senha */}
                     <div>
-                        <label className="block text-sm font-medium text-gray-700 mb-2">
-                            Senha {user && <span className="text-gray-400 font-normal">(deixe em branco para manter)</span>}
+                        <label htmlFor="user-modal-password" className={formLabelClass}>
+                            Senha{!user && ' *'} {user && <span className="font-normal text-gray-400">(deixe em branco para manter)</span>}
                         </label>
                         <div className="relative">
-                            <div className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400">
+                            <div className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-gray-400">
                                 <Lock size={18} />
                             </div>
                             <input
+                                id="user-modal-password"
                                 type={showPassword ? 'text' : 'password'}
                                 name="password"
                                 value={formData.password}
                                 onChange={handleInputChange}
                                 required={!user} // Obrigatório apenas na criação
-                                className="w-full pl-10 pr-12 py-2.5 border border-gray-200 rounded-xl
-                                         focus:ring-2 focus:ring-primary/20 focus:border-primary
-                                         transition-all duration-200 outline-none"
+                                autoComplete="new-password"
+                                className={`${controlClass} pl-10 pr-12`}
                                 placeholder={user ? 'Nova senha (opcional)' : 'Digite a senha'}
                             />
                             <button
                                 type="button"
+                                aria-label={showPassword ? 'Ocultar senha' : 'Mostrar senha'}
                                 onClick={() => setShowPassword(!showPassword)}
                                 className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 transition-colors"
                             >
@@ -145,9 +153,7 @@ const UserModal = ({ user, onClose, onSave }) => {
 
                     {/* Função */}
                     <div>
-                        <label className="block text-sm font-medium text-gray-700 mb-2">
-                            Função
-                        </label>
+                        <div className={formLabelClass}>Função</div>
                         <FancySelect
                             value={formData.role}
                             onChange={handleRoleChange}
@@ -199,7 +205,8 @@ const UserModal = ({ user, onClose, onSave }) => {
                     </div>
                 </form>
             </div>
-        </div>
+        </div>,
+        document.body
     );
 };
 

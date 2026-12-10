@@ -28,9 +28,11 @@ const UserManagement = ({ embedded = false }) => {
         setTimeout(() => setNotification(null), 4000);
     }, []);
 
-    const fetchUsers = useCallback(async () => {
+    // Recargas após salvar/ativar são silenciosas: sem isso a lista inteira some
+    // e dá lugar à animação de carregamento a cada alteração.
+    const fetchUsers = useCallback(async ({ silent = false } = {}) => {
         try {
-            setIsLoading(true);
+            if (!silent) setIsLoading(true);
             const response = await fetch(`${API_BASE_URL}/api/users`, {
                 credentials: 'include',
             });
@@ -109,7 +111,7 @@ const UserManagement = ({ embedded = false }) => {
 
             if (response.ok) {
                 showNotification('Usuário deletado com sucesso', 'success');
-                await fetchUsers();
+                await fetchUsers({ silent: true });
             } else {
                 let errorMessage = 'Erro ao deletar usuário';
                 try {
@@ -140,7 +142,7 @@ const UserManagement = ({ embedded = false }) => {
                     `Usuário ${isActive ? 'ativado' : 'desativado'} com sucesso`,
                     'success'
                 );
-                fetchUsers();
+                fetchUsers({ silent: true });
             } else {
                 showNotification('Erro ao atualizar usuário', 'error');
             }
@@ -150,36 +152,33 @@ const UserManagement = ({ embedded = false }) => {
         }
     };
 
+    // O UserModal mostra o aviso de sucesso/erro e só fecha quando esta função
+    // termina sem erro; por isso as falhas são lançadas em vez de engolidas.
     const handleSaveUser = async (userData) => {
-        try {
-            const url = selectedUser
-                ? `${API_BASE_URL}/api/users/${selectedUser.id}`
-                : `${API_BASE_URL}/api/users`;
-            
-            const method = selectedUser ? 'PUT' : 'POST';
+        const url = selectedUser
+            ? `${API_BASE_URL}/api/users/${selectedUser.id}`
+            : `${API_BASE_URL}/api/users`;
 
-            const response = await fetch(url, {
+        const method = selectedUser ? 'PUT' : 'POST';
+
+        let response;
+        try {
+            response = await fetch(url, {
                 method,
                 headers: { 'Content-Type': 'application/json' },
                 credentials: 'include',
                 body: JSON.stringify(userData),
             });
-
-            if (response.ok) {
-                showNotification(
-                    selectedUser ? 'Usuário atualizado com sucesso' : 'Usuário criado com sucesso',
-                    'success'
-                );
-                setIsModalOpen(false);
-                fetchUsers();
-            } else {
-                const error = await response.json();
-                showNotification(error.error || 'Erro ao salvar usuário', 'error');
-            }
-        } catch (error) {
-            console.error('Erro ao salvar usuário:', error);
-            showNotification('Erro ao salvar usuário', 'error');
+        } catch {
+            throw new Error('Não foi possível conectar com o servidor');
         }
+
+        if (!response.ok) {
+            const error = await response.json().catch(() => ({}));
+            throw new Error(error.error || 'Tente novamente');
+        }
+
+        fetchUsers({ silent: true });
     };
 
     const filteredUsers = users.filter((user) => {

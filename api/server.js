@@ -1223,7 +1223,15 @@ app.put('/api/users/:id', requireRole('ADM'), async (req, res) => {
     if (role !== undefined) updateData.role = role;
     if (isActive !== undefined) updateData.isActive = isActive;
     if (mustChangePassword !== undefined) updateData.mustChangePassword = mustChangePassword;
-    
+
+    // Mesma checagem da criação: sem ela o índice único do email gerava um 500 genérico
+    if (email !== undefined) {
+      const existingUser = await prisma.user.findUnique({ where: { email }, select: { id: true } });
+      if (existingUser && existingUser.id !== parseInt(id)) {
+        return res.status(400).json({ error: 'Este email já está em uso' });
+      }
+    }
+
     // Se uma nova senha foi fornecida, faz o hash
     if (password) {
       updateData.passwordHash = await bcrypt.hash(password, 10);
