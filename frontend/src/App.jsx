@@ -57,7 +57,7 @@ const router = createBrowserRouter(createRoutesFromElements(
       <Route path="matriculas" element={<MatriculaSearch />} />
       <Route path="tasks" element={<Tasks />} />
       <Route path="notes" element={NOTES_ENABLED ? <Notes /> : <Navigate to="/" replace />} />
-      <Route path="agenda" element={<CalendarPage />} />
+      <Route path="agenda" element={<PrivateRoute requiredRole={['ADM', 'ASSISTENTE']}><CalendarPage /></PrivateRoute>} />
       <Route path="settings" element={<Settings />} />
       <Route path="users" element={<PrivateRoute requiredRole="ADM"><Navigate to="/settings?tab=users" replace /></PrivateRoute>} />
     </Route>

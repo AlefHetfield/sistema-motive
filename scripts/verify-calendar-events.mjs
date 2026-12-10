@@ -74,3 +74,11 @@ test('sem limpar na criação nem tipo inventado na leitura', () => {
   assert.equal(normalizeEvent({ id: 'x', extendedProperties: { private: { eventType: 'qualquer' } } }).eventType, '');
   assert.equal(normalizeEvent({ id: 'x' }).eventType, '', 'Evento antigo, sem tipo: o título decide');
 });
+
+test('agenda é exclusiva de administradores e assistentes', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const server = await readFile(new URL('../api/server.js', import.meta.url), 'utf8');
+  assert.match(server, /app\.use\('\/api\/calendar', createCalendarRouter\(requireRole\('ADM', 'ASSISTENTE'\)\)\)/);
+  const app = await readFile(new URL('../frontend/src/App.jsx', import.meta.url), 'utf8');
+  assert.match(app, /path="agenda" element=\{<PrivateRoute requiredRole=\{\['ADM', 'ASSISTENTE'\]\}><CalendarPage \/>/);
+});

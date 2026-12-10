@@ -66,7 +66,7 @@ const NAV_ITEMS = [
     { to: '/clients', label: 'Clientes', icon: Users, group: 'Operação', roles: ['ADM', 'ASSISTENTE'] },
     { to: '/tasks', label: 'Tarefas', icon: ListTodo, group: 'Operação' },
     { to: '/notes', label: 'Notas', icon: StickyNote, group: 'Operação' },
-    { to: '/agenda', label: 'Agenda', icon: CalendarDays, group: 'Operação' },
+    { to: '/agenda', label: 'Agenda', icon: CalendarDays, group: 'Operação', roles: ['ADM', 'ASSISTENTE'] },
     { to: '/properties-map', label: 'Imóveis', icon: MapPinned, group: 'Operação' },
     { to: '/simulador', label: 'Simulador Habitacional', menuLabel: 'Simulador', icon: Landmark, group: 'Ferramentas comerciais' },
     { to: '/receipt-generator', label: 'Gerador de Recibos', menuLabel: 'Recibos', icon: Receipt, group: 'Ferramentas comerciais' },

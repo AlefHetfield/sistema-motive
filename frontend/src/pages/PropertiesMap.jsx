@@ -218,6 +218,9 @@ const PHOTO_TOAST = { position: 'bottom-center' };
 
 function PropertyDetail({ property, onClose, onEdit, onDelete, onToggleFavorite, isFavoriteUpdating, canManageEngineerings, onOpenEngineering, onCreateEngineering, engineeringRevision, active, mapExpanded = false }) {
   const mobile = useMobileLayout();
+  // A agenda é só de administradores e assistentes; corretores não veem "Agendar visita".
+  const { user } = useAuth();
+  const canUseAgenda = ['ADM', 'ASSISTENTE'].includes(user?.role);
   const [activePhoto, setActivePhoto] = useState(0);
   const [expanded, setExpanded] = useState(false);
   const [photosOpen, setPhotosOpen] = useState(false);
@@ -390,8 +393,8 @@ function PropertyDetail({ property, onClose, onEdit, onDelete, onToggleFavorite,
       </div>
       </div>
       <footer className="mobile-safe-bottom flex shrink-0 items-center gap-2 border-t border-slate-200 bg-slate-50 p-3">
-        <Link to={`/agenda?newProperty=${property.id}`} className="inline-flex min-h-11 min-w-0 flex-1 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-3 py-2 text-sm font-bold text-white shadow-sm transition hover:bg-emerald-700 active:scale-[0.99]"><CalendarPlus className="h-4 w-4 shrink-0" />Agendar visita</Link>
-        <button type="button" onClick={() => copyToClipboard(propertyShareText(property, displayTitle), 'Resumo copiado. É só colar no WhatsApp do cliente.')} title="Copiar resumo para enviar ao cliente" className="inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-bold text-gray-600 transition hover:bg-slate-100"><Share2 className="h-4 w-4" />Compartilhar</button>
+        {canUseAgenda && <Link to={`/agenda?newProperty=${property.id}`} className="inline-flex min-h-11 min-w-0 flex-1 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-3 py-2 text-sm font-bold text-white shadow-sm transition hover:bg-emerald-700 active:scale-[0.99]"><CalendarPlus className="h-4 w-4 shrink-0" />Agendar visita</Link>}
+        <button type="button" onClick={() => copyToClipboard(propertyShareText(property, displayTitle), 'Resumo copiado. É só colar no WhatsApp do cliente.')} title="Copiar resumo para enviar ao cliente" className={`inline-flex min-h-11 ${canUseAgenda ? 'shrink-0' : 'flex-1'} items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-bold text-gray-600 transition hover:bg-slate-100`}><Share2 className="h-4 w-4" />Compartilhar</button>
         <details ref={actionsRef} className="group relative shrink-0">
           <summary aria-label="Mais ações" title="Mais ações" className="flex min-h-11 min-w-11 cursor-pointer list-none items-center justify-center rounded-xl border border-slate-200 bg-white px-3 text-gray-600 hover:bg-slate-100 [&::-webkit-details-marker]:hidden"><MoreHorizontal className="h-4 w-4" /></summary>
           <div className="absolute bottom-[calc(100%+12px)] right-0 z-10 max-h-[min(65dvh,280px)] w-56 overflow-y-auto rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl">

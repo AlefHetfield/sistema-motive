@@ -125,7 +125,8 @@ app.use('/api/property-prospects', createProspectRouter(prisma, requireAuth));
 app.use('/api/tasks', createTaskRouter(prisma, requireAuth));
 app.use('/api/notes', createNoteRouter(prisma, requireAuth));
 app.use('/api/note-labels', createNoteLabelRouter(prisma, requireAuth));
-app.use('/api/calendar', createCalendarRouter(requireAuth));
+// Agenda da equipe: corretores não acessam.
+app.use('/api/calendar', createCalendarRouter(requireRole('ADM', 'ASSISTENTE')));
 app.use('/api/engineerings', createEngineeringRouter(prisma, requireAuth));
 app.use('/api/releases', createReleaseRouter(prisma, requireAuth));
 app.use('/api/market', createMarketRouter(requireAuth));
