@@ -11,7 +11,6 @@ import { surfaceClass } from '../components/ui/styles';
 import useMobileLayout from '../hooks/useMobileLayout';
 import { useDelayedFlag } from '../hooks/useDelayedFlag';
 import { useToast } from '../hooks/useToast';
-import PhotoHealthOverview from '../components/photo-editor/PhotoHealthOverview';
 import { fetchPropertyDetails, fetchPropertyDrivePhotos, fetchPropertyPhotoEdits, propertyDriveImageUrl, propertyDriveThumbUrl, savePropertyPhotoEdits } from '../services/api';
 import { createZip, saveBlob } from '../utils/photoDownload';
 import { EXPORT_PRESETS, copySettings, defaultSettings, enhancedPhotoName, enhancedZipName, isDefaultSettings } from '../utils/photoEnhance';
@@ -726,8 +725,6 @@ export default function PhotoEditor() {
         </div>}
         {!photos.length && <Button variant="secondary" size="sm" className="w-full" onClick={() => fileInputRef.current?.click()}><ImagePlus className="h-4 w-4" aria-hidden="true" />Enviar fotos do computador ou celular</Button>}
       </Section>
-
-      {!propertyId && <div className="border-t border-slate-100 pt-5"><PhotoHealthOverview onOpen={selectProperty} /></div>}
 
       <div className="border-t border-slate-100 pt-5">
         <AdjustPanel photo={current?.status === 'error' ? null : current} onChange={updateSettings} othersCount={othersReady} onApplyToOthers={applyToOthers} busy={busy}

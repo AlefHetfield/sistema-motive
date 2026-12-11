@@ -61,7 +61,8 @@ export function createProspectRouter(prisma, requireAuth, {
     try {
       const user = await prisma.user.findUnique({ where: { id: positiveId(req.user?.id) }, select: { id: true, nome: true, role: true, isActive: true } });
       if (!user?.isActive) return res.status(401).json({ error: 'Sessão inválida. Entre novamente.' });
-      if (!['ADM', 'ASSISTENTE', 'CORRETOR'].includes(user.role)) return res.status(403).json({ error: 'Acesso negado.' });
+      // Captação é só de administradores e assistentes: o corretor não acessa (decidido em 2026-12-11).
+      if (!['ADM', 'ASSISTENTE'].includes(user.role)) return res.status(403).json({ error: 'Acesso negado.' });
       req.user = user; res.set('Cache-Control', 'private, no-store'); next();
     } catch { res.status(503).json({ error: 'Não foi possível verificar seu acesso.' }); }
   });

@@ -113,7 +113,8 @@ export function createEngineeringRouter(prisma, requireAuth) {
       user = await prisma.user.findUnique({ where: { id: positiveId(req.user?.id) }, select: { id: true, role: true, isActive: true } });
     } catch { return res.status(503).json({ error: 'Não foi possível verificar seu acesso.' }); }
     if (!user?.isActive) return res.status(401).json({ error: 'Sessão inválida. Entre novamente.' });
-    if (!['ADM', 'ASSISTENTE'].includes(user.role)) return res.status(403).json({ error: 'Acesso negado.' });
+    // Corretores também acompanham as engenharias (decidido em 2026-12-11).
+    if (!['ADM', 'ASSISTENTE', 'CORRETOR'].includes(user.role)) return res.status(403).json({ error: 'Acesso negado.' });
     res.set('Cache-Control', 'private, no-store');
     next();
   });

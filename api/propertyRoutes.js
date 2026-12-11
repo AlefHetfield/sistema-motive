@@ -5,7 +5,7 @@ import { LARGE_THUMBNAIL_SIZE, driveFolderReachable, fetchDriveImage, fetchDrive
 import { createPropertyListingRefresh } from './propertyListingRefresh.js';
 import { LAND_CONFIGURATION_TYPES, landConfigurationFromArea, withLandConfiguration } from './landConfiguration.js';
 import { postCoverResponse, sanitizePostCoverSettings } from './postCoverSettings.js';
-import { MAX_PHOTO_EDITS, analysisVersion, photoEditResponse, photoEditRow, photoHealthRow } from './propertyPhotoEdits.js';
+import { MAX_PHOTO_EDITS, analysisVersion, photoEditResponse, photoEditRow } from './propertyPhotoEdits.js';
 
 const validPropertyId = value => /^[1-9]\d*$/.test(value) && Number.isSafeInteger(Number(value));
 
@@ -565,26 +565,6 @@ export function createPropertyRouter(prisma, requireAuth, { listingRefreshOption
     } catch (error) {
       console.error('Erro ao carregar miniatura do Drive:', error.message);
       res.status(error.status || 502).json({ error: error.message || 'Não foi possível carregar a miniatura.' });
-    }
-  });
-
-  // Saúde das fotos dos anúncios (fora os indisponíveis): o resumo de cada imóvel já verificado e os que têm pasta
-  // do Drive mas ainda não foram verificados. A verificação acontece no navegador, ao abrir as fotos do imóvel.
-  router.get('/photo-health', async (req, res) => {
-    res.setHeader('Cache-Control', 'private, no-store');
-    try {
-      const properties = await prisma.property.findMany({
-        where: { driveFolderUrl: { not: null }, NOT: [{ driveFolderUrl: '' }, { status: 'Indisponível' }] },
-        select: { id: true, code: true, title: true, neighborhood: true, city: true, photoEdits: { select: { analysis: true } } },
-        orderBy: { id: 'asc' },
-      });
-      const checked = properties.filter(property => property.photoEdits.length).map(photoHealthRow);
-      checked.sort((a, b) => b.redo / b.checked - a.redo / a.checked || b.redo - a.redo || a.id - b.id);
-      const unchecked = properties.filter(property => !property.photoEdits.length).map(({ id, code, title }) => ({ id, code: code || '', title: title || '' }));
-      res.json({ properties: checked, unchecked });
-    } catch (error) {
-      console.error('Erro ao montar a saúde das fotos:', error);
-      res.status(500).json({ error: 'Não foi possível carregar a saúde das fotos dos imóveis.' });
     }
   });
 

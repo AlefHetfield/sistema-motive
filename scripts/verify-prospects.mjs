@@ -103,8 +103,9 @@ test('API e PostgreSQL locais: cadastro, imagem privada, concorrência, busca, d
   const userIds = [], ids = [], suffix = randomUUID();
   let server;
   try {
-    for (const role of ['ADM', 'ASSISTENTE', 'CORRETOR']) {
-      const user = await prisma.user.create({ data: { nome: `QA captação ${suffix}`, email: `qa-prospect-${role}-${suffix}@example.test`, passwordHash: 'test-only', role } });
+    // userIds: 0 administrador, 1 e 2 assistentes, 3 corretor (sem acesso à captação).
+    for (const [index, role] of ['ADM', 'ASSISTENTE', 'ASSISTENTE', 'CORRETOR'].entries()) {
+      const user = await prisma.user.create({ data: { nome: `QA captação ${suffix}`, email: `qa-prospect-${role}-${index}-${suffix}@example.test`, passwordHash: 'test-only', role } });
       userIds.push(user.id);
     }
     const app = express(); app.use(express.json({ limit: '1mb' }));
@@ -123,6 +124,9 @@ test('API e PostgreSQL locais: cadastro, imagem privada, concorrência, busca, d
       ...(body ? { body: JSON.stringify(body) } : {}),
     });
     assert.equal((await request('', { user: null })).status, 401);
+    for (const [method, path] of [['GET', ''], ['POST', ''], ['GET', '/1'], ['GET', '/1/photo'], ['PATCH', '/1'], ['PATCH', '/1/favorite'], ['DELETE', '/1'], ['POST', '/lookup-postal-code']]) {
+      assert.equal((await request(path, { method, user: userIds[3], body: method === 'GET' ? undefined : {} })).status, 403, `Corretor não acessa a captação (${method} ${path || '/'}).`);
+    }
     const image = await sharp({ create: { width: 1000, height: 750, channels: 3, background: '#315B78' } }).jpeg().toBuffer();
     const createdResponse = await request('', { method: 'POST', user: userIds[2], body: { ...address, notes: suffix, postalCode: '13170-123', photoDataUrl: `data:image/jpeg;base64,${image.toString('base64')}` } });
     assert.equal(createdResponse.status, 201);
@@ -194,7 +198,7 @@ test('API e PostgreSQL locais: cadastro, imagem privada, concorrência, busca, d
     assert.equal((await (await request(`?q=${suffix}`)).json()).items.length, 0);
     assert.equal((await (await request(`?q=${suffix}&stage=DISCARDED`)).json()).items.length, 1);
     assert.equal((await request(`/${item.id}`, { method: 'DELETE', user: null, body: { version: item.version } })).status, 401);
-    assert.equal((await request(`/${item.id}`, { method: 'DELETE', user: userIds[1], body: { version: item.version } })).status, 403, 'Outro usuário não pode excluir o cadastro do corretor.');
+    assert.equal((await request(`/${item.id}`, { method: 'DELETE', user: userIds[1], body: { version: item.version } })).status, 403, 'Outro usuário não pode excluir o cadastro do colega.');
     assert.equal((await request(`/${item.id}/photo`)).status, 200, 'Recusa da exclusão preserva a foto.');
     assert.equal((await request(`/${item.id}`, { method: 'DELETE', body: { version: item.version - 1 } })).status, 409, 'Uma versão antiga não pode excluir uma captação alterada.');
     for (const body of [{}, { version: 0 }, { version: { equals: item.version } }, { version: item.version, createdById: userIds[0] }]) {
@@ -206,7 +210,7 @@ test('API e PostgreSQL locais: cadastro, imagem privada, concorrência, busca, d
       assert.equal(ownResponse.status, 201);
       const own = await ownResponse.json(); ids.push(own.id);
       const removed = await request(`/${own.id}`, { method: 'DELETE', user, body: { version: own.version } });
-      assert.equal(removed.status, 204, 'Assistente e corretor podem excluir os próprios cadastros.');
+      assert.equal(removed.status, 204, 'Assistentes podem excluir os próprios cadastros.');
       assert.equal(await removed.text(), '');
       assert.equal(await prisma.propertyProspect.findUnique({ where: { id: own.id } }), null);
       assert.equal((await request(`/${own.id}/photo`)).status, 404, 'Excluir o registro também remove a foto.');

@@ -418,13 +418,6 @@ export async function savePropertyPhotoEdits(propertyId, edits, { keepalive = fa
     return (await response.json()).edits;
 }
 
-// Saúde das fotos dos anúncios: { properties: [resumo por imóvel], unchecked: [imóveis ainda não verificados] }.
-export async function fetchPhotoHealth({ signal } = {}) {
-    const response = await fetch(`${API_BASE_URL}/api/properties/photo-health`, { credentials: 'include', signal });
-    if (!response.ok) throw await apiError(response, 'Falha ao carregar a saúde das fotos.');
-    return response.json();
-}
-
 export async function fetchPropertyDrivePhotos(propertyId) {
     const response = await fetch(`${API_BASE_URL}/api/properties/${propertyId}/drive-photos`, { credentials: 'include' });
     if (!response.ok) throw await apiError(response, 'Falha ao buscar as fotos do Google Drive.');

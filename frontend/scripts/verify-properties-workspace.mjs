@@ -138,15 +138,17 @@ try {
   await click(link('Mapa'));
   assert.equal(scenario.mapMounts, 1);
   await mount('CORRETOR');
-  assert.equal(link('Engenharias'), undefined, 'Engenharias continua restrito.');
-  assert.ok(link('Captação'), 'Corretor pode acessar a captação, como o mapa.');
+  assert.ok(link('Engenharias'), 'Corretor acompanha as engenharias.');
+  assert.equal(link('Captação'), undefined, 'Captação não aparece para o corretor.');
   assert.equal(scenario.engineeringMounts, 0);
+  await mount('CORRETOR', '/properties-map?tab=engineerings&engineering=71');
+  assert.equal(scenario.engineeringMounts, 1, 'Link direto de engenharia funciona para corretor.');
+  assert.equal(scenario.mapMounts, 0, 'Engenharias não carrega o mapa sem necessidade.');
   await mount('CORRETOR', '/properties-map?tab=captacao');
-  assert.equal(scenario.prospectMounts, 1, 'Link direto da captação funciona para corretor.');
-  assert.equal(scenario.mapMounts, 0, 'Captação não carrega o mapa sem necessidade.');
-  await mount('CORRETOR', '/properties-map?tab=engineerings');
   assert.equal(document.querySelector('[role="alert"]').textContent, 'Acesso negado');
-  assert.equal(scenario.engineeringMounts, 0, 'URL forçada não monta a área restrita');
+  assert.equal(scenario.prospectMounts, 0, 'URL forçada não monta a captação.');
+  await mount('ASSISTENTE', '/properties-map?tab=captacao');
+  assert.equal(scenario.prospectMounts, 1, 'Assistente continua com a captação.');
   console.log('Área de imóveis validada: navegação, histórico, telas e filtros preservados, carregamento sob demanda, vínculo e permissões.');
 } finally {
   if (root) await act(async () => root.unmount());

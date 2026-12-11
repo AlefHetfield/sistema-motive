@@ -230,12 +230,12 @@ try {
   assert.ok(document.querySelector('article'));
   await click(button('Cancelar'));
   scenario.deleteError = null;
-  scenario.user = { id: 3, role: 'CORRETOR' };
+  scenario.user = { id: 3, role: 'ASSISTENTE' };
   await act(async () => root.render(React.createElement(Page))); await flush();
-  assert.ok(!trash(), 'Corretor não vê exclusão de cadastros de outros.');
-  scenario.user = { id: 2, role: 'CORRETOR' };
+  assert.ok(!trash(), 'Assistente não vê exclusão de cadastros de outros.');
+  scenario.user = { id: 2, role: 'ASSISTENTE' };
   await act(async () => root.render(React.createElement(Page))); await flush();
-  assert.ok(trash(), 'Corretor vê exclusão dos próprios cadastros.');
+  assert.ok(trash(), 'Assistente vê exclusão dos próprios cadastros.');
   await click(button('Registrar contato'));
   assert.ok(document.querySelector('[role="dialog"]'));
   assert.ok(document.activeElement.id.endsWith('-ownerName'), 'Registrar contato abre diretamente o campo do proprietário.');

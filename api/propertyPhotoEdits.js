@@ -38,17 +38,3 @@ export function photoEditResponse(record) {
     updatedByName: settings ? record.updatedByName || '' : '',
   };
 }
-
-// Resumo de um imóvel para a lista de anúncios com fotos a refazer. A saúde sai da análise guardada, com as regras
-// de agora: quando uma regra muda (a foto em pé deixou de contar), as fotos já verificadas acompanham na hora.
-export function photoHealthRow(property) {
-  const summary = { id: property.id, code: property.code || '', title: property.title || '', neighborhood: property.neighborhood || '', city: property.city || '', checked: 0, ok: 0, fix: 0, redo: 0, reasons: {} };
-  (property.photoEdits || []).forEach(row => {
-    const health = photoHealth(sanitizeAnalysis(row.analysis));
-    if (!health) return;
-    summary.checked += 1;
-    summary[health.grade] += 1;
-    health.redo.forEach(reason => { summary.reasons[reason] = (summary.reasons[reason] || 0) + 1; });
-  });
-  return summary;
-}

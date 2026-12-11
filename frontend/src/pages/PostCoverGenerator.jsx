@@ -48,7 +48,7 @@ function savedCoverText(saved) {
 }
 
 function readSaved() {
-  const fallback = { layoutId: 'sq', values: DEFAULT_VALUES, showEntrada: true, showParcelas: true, tags: NO_TAGS, enhance: true };
+  const fallback = { layoutId: 'sq', values: DEFAULT_VALUES, showEntrada: true, showParcelas: true, tags: NO_TAGS };
   try {
     const saved = JSON.parse(window.localStorage.getItem(STORAGE_KEY) || 'null');
     if (!saved || typeof saved !== 'object') return fallback;
@@ -62,7 +62,6 @@ function readSaved() {
       showEntrada: typeof saved.showEntrada === 'boolean' ? saved.showEntrada : true,
       showParcelas: typeof saved.showParcelas === 'boolean' ? saved.showParcelas : true,
       tags: { preco: saved.tags?.preco === true, doc: saved.tags?.doc === true },
-      enhance: saved.enhance !== false,
     };
   } catch {
     return fallback;
@@ -245,7 +244,8 @@ export default function PostCoverGenerator() {
   const [exporting, setExporting] = useState('');
   const [pickerOpen, setPickerOpen] = useState(false);
   const [enhanceAvailable] = useState(photoEditorSupported);
-  const [enhance, setEnhance] = useState(initial.enhance);
+  // Realçar começa desligado; liga com a capa guardada que estava realçada ou vindo do editor de fotos.
+  const [enhance, setEnhance] = useState(false);
   const [enhanced, setEnhanced] = useState({}); // endereço da foto original → versão realçada { url, image, edited }
   const [enhancing, setEnhancing] = useState(() => new Set());
   const [enhanceFailed, setEnhanceFailed] = useState(() => new Set());
@@ -292,11 +292,11 @@ export default function PostCoverGenerator() {
 
   useEffect(() => {
     try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify({ layoutId, values, showEntrada, showParcelas, tags, enhance }));
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify({ layoutId, values, showEntrada, showParcelas, tags }));
     } catch {
       // A capa continua funcionando mesmo quando o navegador bloqueia o armazenamento local.
     }
-  }, [layoutId, values, showEntrada, showParcelas, tags, enhance]);
+  }, [layoutId, values, showEntrada, showParcelas, tags]);
 
   // `realces`: versões realçadas por foto (na exportação vêm as mais novas, que podem não ter chegado ao estado).
   const coverFor = useCallback((id, realces = enhanced) => ({
@@ -471,6 +471,7 @@ export default function PostCoverGenerator() {
         // Entrada, parcelas e selos são de cada imóvel: não herdam os da capa anterior.
         setValues(currentValues => ({ ...currentValues, ...propertyCoverValues(details), entrada: '', parcelas: '' }));
         setTags(NO_TAGS);
+        setEnhance(false);
         setCaptionDraft(null);
         setPriceNotice(null);
       }
@@ -480,6 +481,7 @@ export default function PostCoverGenerator() {
       });
       // Foto mandada pelo editor de fotos ("Criar capa com esta foto"): entra como principal e as outras seguem a capa guardada.
       const lead = handoff?.lead || null;
+      if (lead) setEnhance(true); // a foto vem com os ajustes feitos no editor
       if (lead?.kind === 'local') {
         photoFromBlob(lead.blob, lead.name, null, lead.edit).then(photo => { if (active) placePhoto(0, photo); }).catch(() => {});
         setActiveSlot(0);
@@ -514,6 +516,7 @@ export default function PostCoverGenerator() {
     if (propertyId) return;
     const lead = takeCoverHandoff('')?.lead;
     if (lead?.kind !== 'local') return;
+    setEnhance(true);
     photoFromBlob(lead.blob, lead.name, null, lead.edit).then(photo => placePhoto(0, photo)).catch(() => {});
     // A foto do editor só vale ao abrir a página.
     // eslint-disable-next-line react-hooks/exhaustive-deps

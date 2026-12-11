@@ -96,6 +96,10 @@ const pageDescriptions = {
     '/matriculas': 'Encontre matrículas por rua, número, bairro, lote e quadra.',
     '/settings': 'Ajuste as preferências e configurações do sistema.',
 };
+// O corretor não acessa a captação: a descrição de Imóveis fala só do que ele vê.
+const brokerPageDescriptions = {
+    '/properties-map': 'Consulte os imóveis e acompanhe as engenharias.',
+};
 
 // Tom cinza das páginas sem cor de grupo (Configurações e páginas fora do menu).
 const NEUTRAL_TONE = {
@@ -431,7 +435,7 @@ const AppLayout = () => {
                                 )}
                             </div>
                             <p className="mt-1 hidden truncate text-xs text-gray-500 lg:block">
-                                {pageDescriptions[location.pathname] || 'Ferramentas para a operação da Motive.'}
+                                {(user?.role === 'CORRETOR' && brokerPageDescriptions[location.pathname]) || pageDescriptions[location.pathname] || 'Ferramentas para a operação da Motive.'}
                             </p>
                         </div>
                     </div>

@@ -424,7 +424,7 @@ function DeleteModal({ property, onClose, onConfirm, isDeleting }) {
 
 export default function PropertiesMap({ active = true, onOpenEngineering, onCreateEngineering, engineeringRevision = 0, toolbarTarget }) {
   const { user } = useAuth();
-  const canManageEngineerings = ['ADM', 'ASSISTENTE'].includes(user?.role);
+  const canManageEngineerings = ['ADM', 'ASSISTENTE', 'CORRETOR'].includes(user?.role); // corretores também (2026-12-11)
   const mobile = useMobileLayout();
   const [mobileView, setMobileView] = useState('map');
   const [mobileFilters, setMobileFilters] = useState(false);

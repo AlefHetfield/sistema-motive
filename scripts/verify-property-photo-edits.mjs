@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import express from 'express';
 import { Prisma } from '@prisma/client';
 import { createPropertyRouter } from '../api/propertyRoutes.js';
-import { photoEditResponse, photoEditRow, photoHealthRow } from '../api/propertyPhotoEdits.js';
+import { photoEditResponse, photoEditRow } from '../api/propertyPhotoEdits.js';
 import { ANALYSIS_VERSION } from '../frontend/src/utils/photoEnhance.js';
 
 const ANALYSIS = Object.freeze({
@@ -50,28 +50,13 @@ test('a resposta só diz quem ajustou quando há ajuste', () => {
   assert.equal(withSettings.settings.adjust.exp, 0.5);
 });
 
-test('resumo de saúde por imóvel, com as regras de agora', () => {
-  const good = { ...ANALYSIS, rotation: 0, gains: [1, 1, 1] };
-  const row = photoHealthRow({ id: 4, code: 'CA-1', title: 'Casa', photoEdits: [
-    { analysis: { ...ANALYSIS, longSide: 900 } }, { analysis: { ...ANALYSIS, longSide: 900, brightness: 0.12 } }, { analysis: ANALYSIS }, { analysis: good },
-    // Verificada quando foto em pé pedia foto nova: hoje está boa.
-    { analysis: { ...good, aspect: 0.75 }, grade: 'redo', reasons: ['vertical'] },
-    { analysis: { bad: true } },
-  ] });
-  assert.deepEqual({ checked: row.checked, ok: row.ok, fix: row.fix, redo: row.redo, reasons: row.reasons }, { checked: 5, ok: 2, fix: 1, redo: 2, reasons: { lowres: 2, verydark: 1 } });
-});
-
-test('API guarda, lê e resume os ajustes das fotos', async () => {
+test('API guarda e lê os ajustes das fotos', async () => {
   const rows = new Map();
   const key = where => `${where.propertyId_driveFileId.propertyId}|${where.propertyId_driveFileId.driveFileId}`;
   const stored = data => ({ ...data, settings: data.settings === Prisma.DbNull ? null : data.settings ?? null });
   const prisma = {
     property: {
       findUnique: async ({ where }) => (where.id === 7 ? { id: 7 } : null),
-      findMany: async () => [
-        { id: 7, code: 'CA-007', title: 'Casa', neighborhood: 'Centro', city: 'Sumaré', photoEdits: [...rows.values()].filter(row => row.propertyId === 7) },
-        { id: 8, code: 'AP-008', title: 'Apto', neighborhood: '', city: '', photoEdits: [] },
-      ],
     },
     propertyPhotoEdit: {
       findMany: async ({ where }) => [...rows.values()].filter(row => row.propertyId === where.propertyId),
@@ -134,10 +119,6 @@ test('API guarda, lê e resume os ajustes das fotos', async () => {
     await save(7, [{ driveId: 'f1', analysis: ANALYSIS, settings: null }]);
     assert.equal(rows.get('7|f1').settings, null);
 
-    const health = await (await fetch(`${base}/photo-health`)).json();
-    assert.deepEqual(health.unchecked, [{ id: 8, code: 'AP-008', title: 'Apto' }]);
-    assert.equal(health.properties.length, 1);
-    assert.deepEqual({ checked: health.properties[0].checked, redo: health.properties[0].redo, reasons: health.properties[0].reasons }, { checked: 2, redo: 1, reasons: { lowres: 1 } });
   } finally {
     server.close();
   }

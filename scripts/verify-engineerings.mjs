@@ -191,12 +191,13 @@ test('API: autenticação, perfil atual e usuário ativo protegem todas as opera
   const request = (user, path = '', method = 'GET') => fetch(`${base}${path}`, { method, headers: { ...(user ? { 'X-User': user } : {}), 'Content-Type': 'application/json' }, ...(method === 'POST' || method === 'PATCH' ? { body: JSON.stringify({ imovel: 'Casa' }) } : {}) });
   assert.equal((await request(null)).status, 401);
   assert.equal((await request(null, '?propertyId=10&pageSize=1')).status, 401);
-  for (const user of [3, 4, 99]) for (const [method, path] of [['GET', ''], ['GET', '?propertyId=10&pageSize=1'], ['GET', '/1'], ['GET', '/properties?q=Privado'], ['POST', ''], ['PATCH', '/1'], ['PATCH', '/1/archive'], ['DELETE', '/1']]) {
-    assert.equal((await request(user, path, method)).status, user === 3 ? 403 : 401);
+  for (const user of [4, 99]) for (const [method, path] of [['GET', ''], ['GET', '?propertyId=10&pageSize=1'], ['GET', '/1'], ['GET', '/properties?q=Privado'], ['POST', ''], ['PATCH', '/1'], ['PATCH', '/1/archive'], ['DELETE', '/1']]) {
+    assert.equal((await request(user, path, method)).status, 401);
   }
   assert.equal((await request(1)).status, 200);
   assert.equal((await request(2)).status, 200);
-  users.get(1).role = 'CORRETOR';
+  assert.equal((await request(3)).status, 200, 'Corretor também acompanha as engenharias.');
+  users.get(1).role = 'VISITANTE';
   assert.equal((await request(1)).status, 403, 'O perfil antigo do cookie não pode conceder acesso.');
 });
 
@@ -471,7 +472,9 @@ test('PostgreSQL local: arquivamento preserva o imóvel e a engenharia vinculada
     assert.equal((await request(`/${independent.data.id}`, 'DELETE')).status, 204);
     assert.ok((await request(`/${independent.data.id}`)).data.archivedAt);
     await prisma.user.update({ where: { id: userId }, data: { role: 'CORRETOR' } });
-    assert.equal((await request()).status, 403, 'Mudança de papel no banco revoga acesso imediatamente.');
+    assert.equal((await request()).status, 200, 'Corretor também acompanha as engenharias.');
+    await prisma.user.update({ where: { id: userId }, data: { isActive: false } });
+    assert.equal((await request()).status, 401, 'Desativar o usuário no banco revoga o acesso imediatamente.');
   } finally {
     if (server) await new Promise(resolve => server.close(resolve));
     await prisma.engineering.deleteMany({ where: { imovel: { startsWith: prefix } } });

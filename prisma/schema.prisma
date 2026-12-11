@@ -223,8 +223,7 @@ model PropertyPostCover {
 
 // Análise e ajustes de cada foto do Drive do imóvel, feitos no editor de fotos. A foto em si não muda: quem abre
 // o editor, a capa de post ou baixa as fotos realçadas recebe a mesma correção. settings nulo = correção automática.
-// grade e reasons: a saúde da foto quando foi analisada (ok, fix: o realce resolve, redo: melhor refazer). A lista de
-// anúncios recalcula pela análise, com as regras de agora.
+// grade e reasons: a saúde da foto quando foi analisada (ok, fix: o realce resolve, redo: melhor refazer).
 model PropertyPhotoEdit {
   propertyId    Int
   driveFileId   String   @db.VarChar(200)
