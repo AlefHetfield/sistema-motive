@@ -1,14 +1,17 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Copy, Crosshair, Download, FolderOpen, Home, ImagePlus, Images, LoaderCircle, RotateCcw, Share2, TrendingDown, X } from 'lucide-react';
+import { Copy, Crosshair, Download, FolderOpen, Home, ImagePlus, Images, LoaderCircle, RotateCcw, Share2, SlidersHorizontal, TrendingDown, WandSparkles, X } from 'lucide-react';
 import Button from '../components/ui/Button';
 import TaskPropertyPicker from '../components/TaskPropertyPicker';
 import DrivePhotoPicker from '../components/post-cover/DrivePhotoPicker';
 import { formLabelClass, surfaceClass, textAreaClass } from '../components/ui/styles';
 import useMobileLayout from '../hooks/useMobileLayout';
 import { useToast } from '../hooks/useToast';
-import { fetchPropertyDetails, fetchPropertyDrivePhotos, fetchPropertyPostCover, propertyDriveImageUrl, savePropertyPostCover } from '../services/api';
+import { fetchPropertyDetails, fetchPropertyDrivePhotos, fetchPropertyPhotoEdits, fetchPropertyPostCover, propertyDriveImageUrl, savePropertyPostCover } from '../services/api';
 import { createZip, saveBlob } from '../utils/photoDownload';
+import { isDefaultSettings } from '../utils/photoEnhance';
+import { createPhotoWorker, photoEditorSupported } from '../utils/photoEnhanceClient';
+import { editFor, onPhotoEditsChange, photoEditMap, takeCoverHandoff } from '../utils/photoEditStore';
 import {
   COVER_FONT, COVER_FONT_WEIGHTS, COVER_LAYOUTS, COVER_TAGS, MAX_COVER_ZOOM,
   buildCoverCaption, clampFrame, coverFileName, coverZipName, drawPostCover, emptyFrame, formatCoverPrice, formatMoneyInput,
@@ -20,6 +23,8 @@ import tagDocUrl from '../assets/post-cover/selo-documentacao-inclusa.webp';
 // Gerador de capas de post de imóvel: o modelo fixo da Motive, só com as fotos e os valores variáveis.
 // A imagem é montada no navegador. Com um imóvel escolhido, a capa exportada fica guardada nele (textos, selos,
 // fotos do Drive e enquadramento) para ser refeita depois, por exemplo quando o preço baixar.
+// Com "Realçar as fotos" ligado, cada foto passa pelo mesmo tratamento do editor de fotos (num worker): com os
+// ajustes feitos no editor, se houver, ou com a correção automática.
 
 const STORAGE_KEY = 'motive:capa-post:v1';
 const FONT_URL = 'https://fonts.googleapis.com/css2?family=Montserrat:wght@600;700;900&display=swap';
@@ -31,6 +36,7 @@ const MAX_PHOTOS = 3;
 const MAX_CAPTION = 2200;
 const NUDGE = 8;
 const THUMB_SCALE = 0.2;
+const ENHANCE_SIZE = 3072; // dá para o zoom de 3× sem perder nitidez
 
 const emptyFrames = () => Object.fromEntries(Object.values(COVER_LAYOUTS).map(layout => [layout.id, layout.slots.map(emptyFrame)]));
 const otherLayoutId = id => (id === 'sq' ? 'vt' : 'sq');
@@ -42,7 +48,7 @@ function savedCoverText(saved) {
 }
 
 function readSaved() {
-  const fallback = { layoutId: 'sq', values: DEFAULT_VALUES, showEntrada: true, showParcelas: true, tags: NO_TAGS };
+  const fallback = { layoutId: 'sq', values: DEFAULT_VALUES, showEntrada: true, showParcelas: true, tags: NO_TAGS, enhance: true };
   try {
     const saved = JSON.parse(window.localStorage.getItem(STORAGE_KEY) || 'null');
     if (!saved || typeof saved !== 'object') return fallback;
@@ -56,6 +62,7 @@ function readSaved() {
       showEntrada: typeof saved.showEntrada === 'boolean' ? saved.showEntrada : true,
       showParcelas: typeof saved.showParcelas === 'boolean' ? saved.showParcelas : true,
       tags: { preco: saved.tags?.preco === true, doc: saved.tags?.doc === true },
+      enhance: saved.enhance !== false,
     };
   } catch {
     return fallback;
@@ -71,10 +78,11 @@ const loadImage = src => new Promise((resolve, reject) => {
 
 // A foto vira um endereço local (blob:) antes de ir para o canvas: assim a capa pode ser exportada mesmo com
 // fotos que vieram da API do Drive em outro endereço (no desenvolvimento, API e site ficam em portas diferentes).
-async function photoFromBlob(blob, name, driveId = null) {
+// `blob` fica junto para o realce; `edit` são os ajustes do editor que vieram com uma foto do computador.
+async function photoFromBlob(blob, name, driveId = null, edit = null) {
   const url = URL.createObjectURL(blob);
   try {
-    return { url, image: await loadImage(url), name, driveId };
+    return { url, image: await loadImage(url), name, driveId, blob, edit };
   } catch (error) {
     URL.revokeObjectURL(url);
     throw error;
@@ -107,6 +115,29 @@ async function drivePhoto(file) {
   if (!response.ok) throw new Error('Não foi possível baixar a foto do Drive.');
   return photoFromBlob(await response.blob(), file.name, file.id);
 }
+
+// Ajustes do editor para a foto (os guardados da foto do Drive ou os que vieram com a do computador); null = automático.
+const listNumbers = numbers => (numbers.length < 2 ? String(numbers[0]) : `${numbers.slice(0, -1).join(', ')} e ${numbers.at(-1)}`);
+const photoNumbers = numbers => `${numbers.length === 1 ? 'A foto' : 'As fotos'} ${listNumbers(numbers)}`;
+
+// Texto que acompanha a chave "Realçar as fotos".
+function enhanceStatusText({ enhance, photos, enhancing, enhanced, failed }) {
+  if (!enhance) return 'Desligada: as fotos entram como estão.';
+  const numbered = photos.map((photo, index) => (photo ? { photo, number: index + 1 } : null)).filter(Boolean);
+  const busy = numbered.filter(({ photo }) => enhancing.has(photo.url)).length;
+  if (busy) return `Realçando ${busy === 1 ? '1 foto' : `${busy} fotos`}…`;
+  const parts = ['Clareia, acerta a cor e recupera a luz das janelas, como no editor de fotos.'];
+  const edited = numbered.filter(({ photo }) => enhanced[photo.url]?.edited).map(({ number }) => number);
+  if (edited.length) parts.push(`${photoNumbers(edited)} ${edited.length === 1 ? 'usa' : 'usam'} os ajustes feitos no editor de fotos.`);
+  const broken = numbered.filter(({ photo }) => failed.has(photo.url)).map(({ number }) => number);
+  if (broken.length) parts.push(`${photoNumbers(broken)} ${broken.length === 1 ? 'não pôde ser realçada e entra como está.' : 'não puderam ser realçadas e entram como estão.'}`);
+  return parts.join(' ');
+}
+
+// Ajuste de uma foto: o guardado no imóvel (fotos do Drive) ou o que veio do editor (foto do computador).
+const photoEditFor = (photo, edits) => (photo.driveId ? editFor(edits.get(photo.driveId)) : photo.edit) || null;
+// A análise entra na assinatura: quando o editor analisa a foto de novo, a capa refaz o realce.
+const editSignature = edit => (edit ? JSON.stringify([edit.analysis, edit.settings]) : 'auto');
 
 // A fonte da capa (Montserrat) só é carregada quando esta página abre.
 let fontRequest;
@@ -213,6 +244,12 @@ export default function PostCoverGenerator() {
   const [loadingSlots, setLoadingSlots] = useState(() => new Set());
   const [exporting, setExporting] = useState('');
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [enhanceAvailable] = useState(photoEditorSupported);
+  const [enhance, setEnhance] = useState(initial.enhance);
+  const [enhanced, setEnhanced] = useState({}); // endereço da foto original → versão realçada { url, image, edited }
+  const [enhancing, setEnhancing] = useState(() => new Set());
+  const [enhanceFailed, setEnhanceFailed] = useState(() => new Set());
+  const [editsVersion, setEditsVersion] = useState(0);
   // Dados do imóvel escolhido. Tudo guarda de qual imóvel é (`key`), para não mostrar nada do anterior.
   const [loaded, setLoaded] = useState({ key: '', property: null, drive: NO_DRIVE, error: '', saved: null });
   const [priceNotice, setPriceNotice] = useState(null);
@@ -223,6 +260,9 @@ export default function PostCoverGenerator() {
   const dragRef = useRef(null);
   const photosRef = useRef(photos);
   const latestRef = useRef({});
+  const workerRef = useRef(null);
+  const enhancedRef = useRef(new Map());
+  const jobsRef = useRef(new Map());
 
   const layout = COVER_LAYOUTS[layoutId];
   const otherLayout = COVER_LAYOUTS[otherLayoutId(layoutId)];
@@ -252,16 +292,17 @@ export default function PostCoverGenerator() {
 
   useEffect(() => {
     try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify({ layoutId, values, showEntrada, showParcelas, tags }));
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify({ layoutId, values, showEntrada, showParcelas, tags, enhance }));
     } catch {
       // A capa continua funcionando mesmo quando o navegador bloqueia o armazenamento local.
     }
-  }, [layoutId, values, showEntrada, showParcelas, tags]);
+  }, [layoutId, values, showEntrada, showParcelas, tags, enhance]);
 
-  const coverFor = useCallback(id => ({
+  // `realces`: versões realçadas por foto (na exportação vêm as mais novas, que podem não ter chegado ao estado).
+  const coverFor = useCallback((id, realces = enhanced) => ({
     layout: id, values, showEntrada, showParcelas, tags, tagImages,
-    photos: photos.map(photo => photo?.image || null), frames: frames[id],
-  }), [values, showEntrada, showParcelas, tags, tagImages, photos, frames]);
+    photos: photos.map(photo => (photo ? (enhance && realces[photo.url]?.image) || photo.image : null)), frames: frames[id],
+  }), [values, showEntrada, showParcelas, tags, tagImages, photos, frames, enhance, enhanced]);
 
   // Capa grande do layout atual e miniatura do outro (para baixar as duas sabendo como a outra ficou).
   useEffect(() => {
@@ -283,6 +324,91 @@ export default function PostCoverGenerator() {
     return next;
   });
 
+  // ===== Realce das fotos =====
+  const photoWorker = useCallback(() => {
+    if (!workerRef.current) workerRef.current = createPhotoWorker();
+    return workerRef.current;
+  }, []);
+  useEffect(() => {
+    const realces = enhancedRef.current;
+    return () => {
+      workerRef.current?.terminate();
+      workerRef.current = null;
+      realces.forEach(entry => URL.revokeObjectURL(entry.url));
+      realces.clear();
+    };
+  }, []);
+  // Ajustes das fotos do imóvel (guardados nele). Mudanças feitas no editor de fotos aberto em outra aba chegam na
+  // hora: as fotos da capa são realçadas de novo.
+  const editsRef = useRef({ propertyId: '', map: new Map() });
+  useEffect(() => onPhotoEditsChange((changedProperty, changes) => {
+    if (changedProperty !== editsRef.current.propertyId) return;
+    changes.forEach((entry, driveId) => editsRef.current.map.set(driveId, entry));
+    setEditsVersion(version => version + 1);
+  }), []);
+
+  const markEnhancing = useCallback((url, busy) => setEnhancing(current => {
+    if (current.has(url) === busy) return current;
+    const next = new Set(current);
+    if (busy) next.add(url); else next.delete(url);
+    return next;
+  }), []);
+  const clearFailure = useCallback(url => setEnhanceFailed(current => (current.has(url) ? new Set([...current].filter(item => item !== url)) : current)), []);
+  const dropEnhanced = useCallback(url => {
+    const entry = enhancedRef.current.get(url);
+    if (entry) {
+      URL.revokeObjectURL(entry.url);
+      enhancedRef.current.delete(url);
+      setEnhanced(Object.fromEntries(enhancedRef.current));
+    }
+    jobsRef.current.delete(url);
+    markEnhancing(url, false);
+    clearFailure(url);
+  }, [markEnhancing, clearFailure]);
+
+  // Versão realçada de uma foto (a pronta, a que está sendo feita ou uma nova). Resolve null se não der certo.
+  const enhancePhoto = useCallback(photo => {
+    const edit = photoEditFor(photo, editsRef.current.map);
+    const signature = editSignature(edit);
+    const done = enhancedRef.current.get(photo.url);
+    if (done?.signature === signature) return Promise.resolve(done);
+    const running = jobsRef.current.get(photo.url);
+    if (running?.signature === signature) return running.promise;
+    const job = { signature };
+    job.promise = (async () => {
+      const { blob } = await photoWorker().call('export', {
+        blob: photo.blob, analysis: edit?.analysis || null, settings: edit?.settings || null, maxSide: ENHANCE_SIZE, quality: 0.92,
+      });
+      const result = await photoFromBlob(blob, photo.name, photo.driveId);
+      if (jobsRef.current.get(photo.url) !== job || !photosRef.current.includes(photo)) {
+        URL.revokeObjectURL(result.url);
+        return null;
+      }
+      const previous = enhancedRef.current.get(photo.url);
+      if (previous) URL.revokeObjectURL(previous.url);
+      const entry = { url: result.url, image: result.image, signature, edited: Boolean(edit && !isDefaultSettings(edit.settings, edit.analysis)) };
+      enhancedRef.current.set(photo.url, entry);
+      setEnhanced(Object.fromEntries(enhancedRef.current));
+      clearFailure(photo.url);
+      return entry;
+    })().catch(error => {
+      if (error?.code !== 'closed' && jobsRef.current.get(photo.url) === job) setEnhanceFailed(current => new Set(current).add(photo.url));
+      return null;
+    }).finally(() => {
+      if (jobsRef.current.get(photo.url) !== job) return;
+      jobsRef.current.delete(photo.url);
+      markEnhancing(photo.url, false);
+    });
+    jobsRef.current.set(photo.url, job);
+    markEnhancing(photo.url, true);
+    return job.promise;
+  }, [photoWorker, markEnhancing, clearFailure]);
+
+  useEffect(() => {
+    if (!enhance || !enhanceAvailable) return;
+    photos.forEach(photo => photo && enhancePhoto(photo));
+  }, [enhance, enhanceAvailable, photos, editsVersion, enhancePhoto]);
+
   // Coloca uma foto num espaço. O enquadramento desse espaço volta ao centro nos dois layouts, a não ser que
   // venha o enquadramento guardado (`restored`: { sq, vt }).
   const placePhoto = useCallback((index, photo, restored = null) => {
@@ -291,8 +417,11 @@ export default function PostCoverGenerator() {
     photosRef.current = next;
     setPhotos(next);
     setFrames(currentFrames => Object.fromEntries(Object.entries(currentFrames).map(([id, list]) => [id, list.map((frame, position) => (position === index ? (restored?.[id] || emptyFrame()) : frame))])));
-    if (previous && previous !== photo) URL.revokeObjectURL(previous.url);
-  }, []);
+    if (previous && previous !== photo) {
+      URL.revokeObjectURL(previous.url);
+      dropEnhanced(previous.url);
+    }
+  }, [dropEnhanced]);
 
   // Imóvel escolhido. Se ele já tem capa guardada, ela volta como estava (com o valor atualizado se o preço mudou);
   // senão, cidade, bairro e valor vêm do cadastro e as primeiras fotos do Drive entram na capa.
@@ -308,11 +437,17 @@ export default function PostCoverGenerator() {
         if (active) setLoaded({ key: propertyId, property: null, drive: NO_DRIVE, error: error.message || 'Não foi possível carregar o imóvel.', saved: null });
         return;
       }
-      const [drive, saved] = await Promise.all([
+      const [drive, saved, photoEdits] = await Promise.all([
         loadDrivePhotos(details),
         fetchPropertyPostCover(details.id, { signal: controller.signal }).catch(() => null),
+        fetchPropertyPhotoEdits(details.id, { signal: controller.signal }).then(photoEditMap).catch(() => new Map()),
       ]);
       if (!active) return;
+      // Vindo do editor, o estado das fotos de lá vale mais que o guardado (a gravação pode não ter terminado).
+      const handoff = takeCoverHandoff(propertyId);
+      photoEditMap(handoff?.edits).forEach((entry, driveId) => photoEdits.set(driveId, entry));
+      editsRef.current = { propertyId: String(details.id), map: photoEdits };
+      setEditsVersion(version => version + 1);
       const { files } = drive;
       const settings = saved?.settings || null;
       if (settings) {
@@ -323,6 +458,7 @@ export default function PostCoverGenerator() {
         setShowEntrada(settings.showEntrada);
         setShowParcelas(settings.showParcelas);
         setTags(settings.tags);
+        setEnhance(settings.enhance);
         // Legenda editada à mão: o valor antigo escrito nela também passa a ser o novo.
         const oldPreco = settings.values.preco;
         const caption = priceChanged && settings.caption && oldPreco ? settings.caption.replaceAll(`R$ ${oldPreco}`, `R$ ${preco}`) : settings.caption;
@@ -342,10 +478,24 @@ export default function PostCoverGenerator() {
         key: propertyId, property: details, drive, error: '',
         saved: saved ? { updatedAt: saved.updatedAt, updatedByName: saved.updatedByName, restored: true } : null,
       });
+      // Foto mandada pelo editor de fotos ("Criar capa com esta foto"): entra como principal e as outras seguem a capa guardada.
+      const lead = handoff?.lead || null;
+      if (lead?.kind === 'local') {
+        photoFromBlob(lead.blob, lead.name, null, lead.edit).then(photo => { if (active) placePhoto(0, photo); }).catch(() => {});
+        setActiveSlot(0);
+      }
       if (!files.length) return; // sem fotos no Drive, as fotos já escolhidas ficam
-      planCoverPhotos(files, settings?.photos, MAX_PHOTOS).forEach((item, index) => {
+      const savedIds = settings?.photos || [];
+      const leadInFolder = lead?.kind === 'drive' && files.some(file => file.id === lead.driveId);
+      const plan = leadInFolder ? planCoverPhotos(files, [lead.driveId, ...savedIds.filter(id => id && id !== lead.driveId)], MAX_PHOTOS)
+        : lead?.kind === 'local' ? [null, ...planCoverPhotos(files, savedIds.slice(1), MAX_PHOTOS - 1)]
+          : planCoverPhotos(files, savedIds, MAX_PHOTOS);
+      if (leadInFolder) setActiveSlot(0);
+      plan.forEach((item, index) => {
+        if (lead?.kind === 'local' && index === 0) return;
         if (!item) { placePhoto(index, null); return; } // nada do imóvel anterior
-        const restored = item.saved && settings ? { sq: settings.frames.sq[index], vt: settings.frames.vt[index] } : null;
+        // O enquadramento guardado só volta para a mesma foto no mesmo espaço.
+        const restored = item.saved && settings && settings.photos[index] === item.file.id ? { sq: settings.frames.sq[index], vt: settings.frames.vt[index] } : null;
         setSlotLoading(index, true);
         drivePhoto(item.file)
           .then(photo => {
@@ -358,6 +508,16 @@ export default function PostCoverGenerator() {
     })();
     return () => { active = false; controller.abort(); };
   }, [propertyId, placePhoto]);
+
+  // Sem imóvel, a foto do computador mandada pelo editor de fotos entra como principal.
+  useEffect(() => {
+    if (propertyId) return;
+    const lead = takeCoverHandoff('')?.lead;
+    if (lead?.kind !== 'local') return;
+    photoFromBlob(lead.blob, lead.name, null, lead.edit).then(photo => placePhoto(0, photo)).catch(() => {});
+    // A foto do editor só vale ao abrir a página.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const selectProperty = item => {
     const next = new URLSearchParams(searchParams);
@@ -509,7 +669,7 @@ export default function PostCoverGenerator() {
   const rememberCover = async () => {
     if (!property) return;
     const settings = {
-      layoutId, values, showEntrada, showParcelas, tags, frames, caption: captionDraft,
+      layoutId, values, showEntrada, showParcelas, tags, frames, caption: captionDraft, enhance,
       photos: photosRef.current.map(photo => photo?.driveId || null), propertyPrice: property.price ?? null,
     };
     try {
@@ -521,12 +681,12 @@ export default function PostCoverGenerator() {
     }
   };
 
-  const renderLayout = id => {
+  const renderLayout = (id, realces) => {
     const target = COVER_LAYOUTS[id];
     const canvas = document.createElement('canvas');
     canvas.width = target.outW;
     canvas.height = target.outH;
-    drawPostCover(canvas.getContext('2d'), coverFor(id));
+    drawPostCover(canvas.getContext('2d'), coverFor(id, realces));
     return canvas;
   };
 
@@ -547,7 +707,13 @@ export default function PostCoverGenerator() {
     if (fontStatus !== 'ready') notify.warning('A fonte da capa (Montserrat) não carregou. A imagem sai com a fonte padrão do navegador.');
     setExporting(kind);
     try {
-      const blobs = await Promise.all(ids.map(id => canvasToBlob(renderLayout(id))));
+      // Com o realce ligado, espera as fotos que ainda estão sendo realçadas (a que falhar entra como está).
+      let realces = enhanced;
+      if (enhance && enhanceAvailable) {
+        await Promise.all(photosRef.current.filter(Boolean).map(photo => enhancePhoto(photo)));
+        realces = Object.fromEntries(enhancedRef.current);
+      }
+      const blobs = await Promise.all(ids.map(id => canvasToBlob(renderLayout(id, realces))));
       await action(blobs);
       rememberCover();
     } catch (error) {
@@ -679,12 +845,17 @@ export default function PostCoverGenerator() {
           {layout.slots.map((_, index) => {
             const photo = photos[index];
             const selected = index === slot;
+            const realce = photo && enhance ? enhanced[photo.url] : null;
+            const busy = Boolean(photo && enhance && enhancing.has(photo.url));
             return <button key={index} type="button" aria-pressed={selected} onClick={() => (selected || !photo ? pickFile(index) : setActiveSlot(index))}
               title={photo ? `Foto ${index + 1}: ${photo.name}. Clique de novo para trocar.` : `Escolher a foto ${index + 1}`}
-              style={photo ? { backgroundImage: `url("${photo.url}")` } : undefined}
+              style={photo ? { backgroundImage: `url("${realce?.url || photo.url}")` } : undefined}
               className={`relative flex items-end overflow-hidden rounded-xl border-2 bg-slate-100 bg-cover bg-center p-2 text-left text-xs font-bold transition focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/20 ${slotCount === 1 ? 'min-h-16 items-center' : 'aspect-[4/3]'} ${selected ? 'border-[#C08C35] ring-2 ring-[#C08C35]' : 'border-slate-200 hover:border-slate-300'} ${photo ? 'text-white [text-shadow:0_1px_3px_rgba(0,0,0,.8)]' : 'text-gray-500'}`}>
               {loadingSlots.has(index) && <span className="absolute inset-0 grid place-items-center bg-white/60"><LoaderCircle className="h-5 w-5 text-primary motion-safe:animate-spin" aria-hidden="true" /></span>}
-              <span className="relative">{slotCount === 1 ? 'Foto principal' : `Foto ${index + 1}${index === 0 ? ' · principal' : ''}`}</span>
+              {!loadingSlots.has(index) && (busy || realce?.edited) && <span className="absolute right-1.5 top-1.5 grid h-6 w-6 place-items-center rounded-full bg-black/55 text-[#fff]" title={busy ? 'Realçando a foto…' : 'Com ajustes feitos no editor de fotos'}>
+                {busy ? <LoaderCircle className="h-3.5 w-3.5 motion-safe:animate-spin" aria-hidden="true" /> : <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />}
+              </span>}
+              <span className="relative">{slotCount === 1 ? 'Foto principal' : `Foto ${index + 1}${index === 0 ? ' · principal' : ''}`}<span className="sr-only">{busy ? ', realçando' : realce?.edited ? ', com ajustes feitos no editor de fotos' : ''}</span></span>
             </button>;
           })}
         </div>
@@ -700,6 +871,23 @@ export default function PostCoverGenerator() {
           <input id={fieldId('zoom')} type="range" min="1" max={MAX_COVER_ZOOM} step="0.01" value={activeFrame.z} disabled={!photos[slot]}
             onChange={event => updateFrame(slot, frame => ({ ...frame, z: Number(event.target.value) }))} className="w-full accent-[#C08C35] disabled:opacity-40" />
         </div>
+        {enhanceAvailable && <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+          <div className="flex items-start gap-3">
+            <WandSparkles className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+            <div className="min-w-0 flex-1">
+              <p id={fieldId('realce')} className="text-sm font-bold text-gray-900">Realçar as fotos</p>
+              <p id={fieldId('realce-status')} className="mt-0.5 text-xs leading-5 text-gray-500" aria-live="polite">{enhanceStatusText({ enhance, photos, enhancing, enhanced, failed: enhanceFailed })}</p>
+            </div>
+            <button type="button" role="switch" aria-checked={enhance} aria-labelledby={fieldId('realce')} aria-describedby={fieldId('realce-status')} onClick={() => setEnhance(on => !on)}
+              className={`relative mt-0.5 inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/25 ${enhance ? 'bg-[#315B78]' : 'bg-slate-300'}`}>
+              <span aria-hidden="true" className={`inline-block h-5 w-5 rounded-full bg-[#fff] shadow transition-transform ${enhance ? 'translate-x-[22px]' : 'translate-x-0.5'}`} />
+            </button>
+          </div>
+          {enhance && propertyId && photos[slot]?.driveId && <Link to={`/editor-fotos?imovel=${encodeURIComponent(propertyId)}&foto=${encodeURIComponent(photos[slot].driveId)}`} target="_blank" rel="noopener"
+            className="mt-2 ml-7 inline-flex min-h-8 items-center gap-1.5 text-xs font-bold text-primary hover:underline">
+            <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />Ajustar {slotCount === 1 ? 'a foto' : `a foto ${slot + 1}`} no editor de fotos<span className="sr-only"> (abre em outra aba; a capa se atualiza sozinha)</span>
+          </Link>}
+        </div>}
         <input ref={fileInputRef} type="file" accept="image/*" className="hidden" onChange={event => applyLocalFile(event.target.files?.[0], pendingSlotRef.current)} />
         {localPhotoInUse && <p className="text-xs text-gray-500">Fotos do computador não ficam guardadas no imóvel: {property.driveFolderUrl ? 'ao reabrir a capa, entram as fotos do Drive.' : 'ao reabrir a capa, escolha-as de novo.'}</p>}
         {property && DRIVE_NOTICES[drive.status] && <div role="status" className="flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs leading-5 text-amber-900">

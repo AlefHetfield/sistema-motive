@@ -1,9 +1,13 @@
 import express from 'express';
+import { Prisma } from '@prisma/client';
 import { parsePropertyImport } from './propertyImporter.js';
-import { driveFolderReachable, fetchDriveImage, fetchDriveThumbnail, listDriveFolderImages, normalizeDriveFolderUrl } from './googleDrive.js';
+import { LARGE_THUMBNAIL_SIZE, driveFolderReachable, fetchDriveImage, fetchDriveThumbnail, listDriveFolderImages, normalizeDriveFolderUrl } from './googleDrive.js';
 import { createPropertyListingRefresh } from './propertyListingRefresh.js';
 import { LAND_CONFIGURATION_TYPES, landConfigurationFromArea, withLandConfiguration } from './landConfiguration.js';
 import { postCoverResponse, sanitizePostCoverSettings } from './postCoverSettings.js';
+import { MAX_PHOTO_EDITS, analysisVersion, photoEditResponse, photoEditRow, photoHealthRow } from './propertyPhotoEdits.js';
+
+const validPropertyId = value => /^[1-9]\d*$/.test(value) && Number.isSafeInteger(Number(value));
 
 const PROPERTY_STATUSES = ['Disponível', 'Com engenharia', 'Em negociação', 'Indisponível', 'Confirmando disponibilidade'];
 const LAND_CONFIGURATIONS = ['Meio', 'Intermediário', 'Inteiro'];
@@ -551,15 +555,94 @@ export function createPropertyRouter(prisma, requireAuth, { listingRefreshOption
   });
 
   // Miniatura leve da foto do Drive, para grades de escolha (a foto inteira fica em /drive-image).
+  // ?size=large devolve a prévia grande em JPG, que o editor de fotos usa quando a foto é HEIC (o navegador não abre).
   router.get('/drive-thumb/:fileId', async (req, res) => {
     try {
-      const response = await fetchDriveThumbnail(req.params.fileId);
+      const response = await fetchDriveThumbnail(req.params.fileId, req.query.size === 'large' ? { size: LARGE_THUMBNAIL_SIZE } : undefined);
       res.setHeader('Content-Type', response.headers.get('content-type') || 'image/jpeg');
       res.setHeader('Cache-Control', 'private, max-age=86400');
       res.send(Buffer.from(await response.arrayBuffer()));
     } catch (error) {
       console.error('Erro ao carregar miniatura do Drive:', error.message);
       res.status(error.status || 502).json({ error: error.message || 'Não foi possível carregar a miniatura.' });
+    }
+  });
+
+  // Saúde das fotos dos anúncios (fora os indisponíveis): o resumo de cada imóvel já verificado e os que têm pasta
+  // do Drive mas ainda não foram verificados. A verificação acontece no navegador, ao abrir as fotos do imóvel.
+  router.get('/photo-health', async (req, res) => {
+    res.setHeader('Cache-Control', 'private, no-store');
+    try {
+      const properties = await prisma.property.findMany({
+        where: { driveFolderUrl: { not: null }, NOT: [{ driveFolderUrl: '' }, { status: 'Indisponível' }] },
+        select: { id: true, code: true, title: true, neighborhood: true, city: true, photoEdits: { select: { analysis: true } } },
+        orderBy: { id: 'asc' },
+      });
+      const checked = properties.filter(property => property.photoEdits.length).map(photoHealthRow);
+      checked.sort((a, b) => b.redo / b.checked - a.redo / a.checked || b.redo - a.redo || a.id - b.id);
+      const unchecked = properties.filter(property => !property.photoEdits.length).map(({ id, code, title }) => ({ id, code: code || '', title: title || '' }));
+      res.json({ properties: checked, unchecked });
+    } catch (error) {
+      console.error('Erro ao montar a saúde das fotos:', error);
+      res.status(500).json({ error: 'Não foi possível carregar a saúde das fotos dos imóveis.' });
+    }
+  });
+
+  // Análise e ajustes de cada foto do Drive do imóvel (editor de fotos, capa de post e "Baixar realçadas").
+  const photoEditList = async propertyId => (await prisma.propertyPhotoEdit.findMany({ where: { propertyId }, orderBy: { driveFileId: 'asc' } }))
+    .map(photoEditResponse).filter(Boolean);
+
+  router.get('/:id/photo-edits', async (req, res) => {
+    res.setHeader('Cache-Control', 'private, no-store');
+    if (!validPropertyId(req.params.id)) return res.status(400).json({ error: 'ID do imóvel inválido.' });
+    try {
+      res.json({ edits: await photoEditList(Number(req.params.id)) });
+    } catch (error) {
+      console.error('Erro ao buscar os ajustes das fotos:', error);
+      res.status(500).json({ error: 'Não foi possível buscar os ajustes das fotos do imóvel.' });
+    }
+  });
+
+  // edits: [{ driveId, analysis, settings? }]. Sem settings, só a análise muda (os ajustes de alguém ficam).
+  router.put('/:id/photo-edits', async (req, res) => {
+    if (!validPropertyId(req.params.id)) return res.status(400).json({ error: 'ID do imóvel inválido.' });
+    const id = Number(req.params.id);
+    const entries = req.body?.edits;
+    if (!Array.isArray(entries) || !entries.length || entries.length > MAX_PHOTO_EDITS) return res.status(400).json({ error: 'Lista de fotos inválida.' });
+    const rows = entries.map(photoEditRow);
+    if (rows.some(row => !row)) return res.status(400).json({ error: 'Ajuste de foto inválido.' });
+    try {
+      const property = await prisma.property.findUnique({ where: { id }, select: { id: true } });
+      if (!property) return res.status(404).json({ error: 'Imóvel não encontrado.' });
+      const author = { updatedById: Number.isInteger(req.user?.id) ? req.user.id : null, updatedByName: String(req.user?.nome || '').slice(0, 160) || null };
+      // Uma tela aberta antes de uma atualização do sistema ainda analisa com as contas antigas: a análise dela não
+      // passa por cima de uma mais nova (o ajuste, se houver, entra do mesmo jeito).
+      const stored = await prisma.propertyPhotoEdit.findMany({
+        where: { propertyId: id, driveFileId: { in: rows.map(row => row.driveFileId) } }, select: { driveFileId: true, analysis: true },
+      });
+      const storedVersion = new Map(stored.map(record => [record.driveFileId, analysisVersion(record.analysis)]));
+      const older = row => row.analysis.version < (storedVersion.get(row.driveFileId) || 0);
+      const writes = () => rows.map(row => {
+        const where = { propertyId_driveFileId: { propertyId: id, driveFileId: row.driveFileId } };
+        // Só a análise (foto verificada, ou analisada de novo com contas novas): o ajuste e quem ajustou ficam.
+        if (!Object.hasOwn(row, 'settings')) {
+          return older(row) ? null : prisma.propertyPhotoEdit.upsert({ where, create: { propertyId: id, ...row }, update: row });
+        }
+        const data = { ...row, settings: row.settings ?? Prisma.DbNull, ...author };
+        const update = older(row) ? { settings: data.settings, ...author } : data;
+        return prisma.propertyPhotoEdit.upsert({ where, create: { propertyId: id, ...data }, update });
+      }).filter(Boolean);
+      try {
+        await prisma.$transaction(writes());
+      } catch (error) {
+        // Duas telas criando a mesma foto ao mesmo tempo: na segunda vez a linha já existe.
+        if (error?.code !== 'P2002') throw error;
+        await prisma.$transaction(writes());
+      }
+      res.json({ edits: await photoEditList(id) });
+    } catch (error) {
+      console.error('Erro ao guardar os ajustes das fotos:', error);
+      res.status(500).json({ error: 'Não foi possível guardar os ajustes das fotos.' });
     }
   });
 
@@ -598,6 +681,15 @@ export function createPropertyRouter(prisma, requireAuth, { listingRefreshOption
     }
   });
 
+  // Ajustes de fotos que não estão mais na pasta do Drive saem junto (a saúde das fotos conta só as que existem).
+  const forgetRemovedPhotos = async (propertyId, keepIds) => {
+    try {
+      await prisma.propertyPhotoEdit.deleteMany({ where: { propertyId, driveFileId: { notIn: keepIds } } });
+    } catch (error) {
+      console.error('Erro ao limpar ajustes de fotos removidas:', error.code || error.message);
+    }
+  };
+
   router.get('/:id/drive-photos', async (req, res) => {
     const id = Number(req.params.id);
     if (!Number.isInteger(id)) return res.status(400).json({ error: 'ID do imóvel inválido.' });
@@ -607,8 +699,13 @@ export function createPropertyRouter(prisma, requireAuth, { listingRefreshOption
       // folder: ok (tem fotos), missing (sem link), empty (pasta vazia) ou unreachable (o sistema não abre a pasta).
       if (!property.driveFolderUrl) return res.json({ files: [], folder: 'missing' });
       const files = await listDriveFolderImages(property.driveFolderUrl);
-      if (files.length) return res.json({ files, folder: 'ok' });
-      res.json({ files, folder: (await driveFolderReachable(property.driveFolderUrl)) ? 'empty' : 'unreachable' });
+      if (files.length) {
+        await forgetRemovedPhotos(id, files.map(file => file.id));
+        return res.json({ files, folder: 'ok' });
+      }
+      const folder = (await driveFolderReachable(property.driveFolderUrl)) ? 'empty' : 'unreachable';
+      if (folder === 'empty') await forgetRemovedPhotos(id, []);
+      res.json({ files, folder });
     } catch (error) {
       console.error('Erro ao listar fotos do Drive:', error.message);
       res.status(error.status || 502).json({ error: error.message || 'Não foi possível carregar as fotos do Drive.' });

@@ -1,5 +1,7 @@
 import useMobileLayout from '../hooks/useMobileLayout';
 import usePropertyPhotos from '../hooks/usePropertyPhotos';
+import PhotoDownloadMenu from '../components/properties/PhotoDownloadMenu';
+import PropertyPhotoHealth from '../components/properties/PropertyPhotoHealth';
 import usePropertyListingRefresh from '../hooks/usePropertyListingRefresh';
 import FancySelect from '../components/FancySelect';
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
@@ -41,6 +43,7 @@ import {
   Star,
   Trash2,
   UserRound,
+  WandSparkles,
   X,
 } from 'lucide-react';
 import Button from '../components/ui/Button';
@@ -231,7 +234,7 @@ function PropertyDetail({ property, onClose, onEdit, onDelete, onToggleFavorite,
   const closeRef = useRef(onClose);
   useEffect(() => { closeRef.current = onClose; }, [onClose]);
   const displayTitle = cleanPropertyTitle(property.title) || propertyCardTitle(property);
-  const { gallery, driveGallery, isLoadingPhotos, photoFailed, photoDownload, downloadAllPhotos, downloadSinglePhoto, downloadAllHint, photoDownloadLabel } = usePropertyPhotos(property, { title: displayTitle, toastOptions: PHOTO_TOAST });
+  const { gallery, driveGallery, isLoadingPhotos, photoFailed, photoDownload, downloadAllPhotos, downloadSinglePhoto, downloadAllHint, downloadOptions, photoDownloadLabel, photoEditorHref, photoHealth } = usePropertyPhotos(property, { title: displayTitle, toastOptions: PHOTO_TOAST });
   const displayedPhotoIndex = Math.min(activePhoto, Math.max(0, gallery.length - 1));
   const displayedPhoto = gallery[displayedPhotoIndex];
   const copyOwnerWhatsapp = async () => {
@@ -351,11 +354,11 @@ function PropertyDetail({ property, onClose, onEdit, onDelete, onToggleFavorite,
           {displayedPhoto ? <button type="button" onClick={() => setPhotosOpen(true)} aria-label="Ampliar fotos do imóvel" className="block h-full w-full"><img src={displayedPhoto.url} alt={displayedPhoto.name || displayTitle} onError={() => photoFailed(displayedPhoto.id)} className="h-full w-full object-cover" /></button> : <div className="flex h-full items-center justify-center">{isLoadingPhotos ? <Loader2 className="h-7 w-7 animate-spin text-primary" /> : <Home className="h-12 w-12 text-gray-300" />}</div>}
           {/* Ações das fotos juntas, sobre a foto: "Ver fotos" só indica (o clique cai na foto), "Baixar fotos" é botão. */}
           {displayedPhoto && <div className="pointer-events-none absolute right-3 top-3 flex items-center gap-1.5">
-            {driveGallery.length > 0 && <button type="button" onClick={downloadAllPhotos} disabled={Boolean(photoDownload)} aria-label={downloadAllHint} title={downloadAllHint} data-photo-download
-              className="pointer-events-auto inline-flex min-h-8 items-center gap-1.5 rounded-lg bg-slate-950/70 px-2.5 py-1.5 text-xs font-semibold text-white backdrop-blur-sm transition hover:bg-slate-950/85 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 disabled:cursor-progress">
+            {driveGallery.length > 0 && <PhotoDownloadMenu options={downloadOptions} onDownload={downloadAllPhotos} disabled={Boolean(photoDownload)} label={downloadAllHint} title={downloadAllHint} className="pointer-events-auto"
+              buttonClassName="inline-flex min-h-8 items-center gap-1.5 rounded-lg bg-slate-950/70 px-2.5 py-1.5 text-xs font-semibold text-white backdrop-blur-sm transition hover:bg-slate-950/85 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 disabled:cursor-progress">
               {photoDownload ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" /> : <Download className="h-3.5 w-3.5" aria-hidden="true" />}
               <span aria-hidden="true">{photoDownload ? `${photoDownload.done}/${photoDownload.total}` : 'Baixar fotos'}</span>
-            </button>}
+            </PhotoDownloadMenu>}
             <span className="sr-only" aria-live="polite">{photoDownload ? photoDownloadLabel : ''}</span>
             <span aria-hidden="true" className="inline-flex min-h-8 items-center gap-1.5 rounded-lg bg-slate-950/70 px-2.5 py-1.5 text-xs font-semibold text-white backdrop-blur-sm"><Images className="h-3.5 w-3.5" />Ver fotos</span>
           </div>}
@@ -366,6 +369,7 @@ function PropertyDetail({ property, onClose, onEdit, onDelete, onToggleFavorite,
           <StatusBadge status={property.status} />
           <span title={availability.title} className={`inline-flex items-center gap-1.5 text-xs font-semibold ${availability.stale ? 'text-amber-700' : 'text-emerald-700'}`}>{availability.stale ? <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" /> : <CalendarCheck className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />}{availability.label}</span>
         </div>
+        <PropertyPhotoHealth health={photoHealth} editorHref={photoEditorHref?.()} className="mt-3" />
         <div className="mt-3.5 flex gap-2 text-sm leading-5">
           <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-gray-400" aria-hidden="true" />
           <div className="min-w-0 flex-1 break-words">
@@ -400,6 +404,7 @@ function PropertyDetail({ property, onClose, onEdit, onDelete, onToggleFavorite,
           <div className="absolute bottom-[calc(100%+12px)] right-0 z-10 max-h-[min(65dvh,280px)] w-56 overflow-y-auto rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl">
             <Link to={`/tasks?view=social&newProperty=${property.id}`} onClick={() => actionsRef.current?.removeAttribute('open')} aria-label="Criar publicação deste imóvel" className="flex min-h-11 items-center gap-3 rounded-lg px-3 text-sm font-semibold text-gray-700 hover:bg-slate-100"><Megaphone className="h-4 w-4" />Publicar</Link>
             <Link to={`/capa-post?imovel=${property.id}`} onClick={() => actionsRef.current?.removeAttribute('open')} aria-label="Gerar capa de post deste imóvel" className="flex min-h-11 items-center gap-3 rounded-lg px-3 text-sm font-semibold text-gray-700 hover:bg-slate-100"><ImagePlus className="h-4 w-4" />Gerar capa de post</Link>
+            {photoEditorHref && <Link to={photoEditorHref(displayedPhoto?.id)} onClick={() => actionsRef.current?.removeAttribute('open')} aria-label="Editar as fotos deste imóvel" className="flex min-h-11 items-center gap-3 rounded-lg px-3 text-sm font-semibold text-gray-700 hover:bg-slate-100"><WandSparkles className="h-4 w-4" />Editar fotos</Link>}
             <button type="button" onClick={() => runAction(onDelete)} aria-label="Excluir imóvel" className="mt-1 flex min-h-11 w-full items-center gap-3 rounded-lg border-t border-slate-100 px-3 text-left text-sm font-semibold text-red-600 hover:bg-red-50"><Trash2 className="h-4 w-4" />Excluir</button>
           </div>
         </details>
@@ -407,7 +412,7 @@ function PropertyDetail({ property, onClose, onEdit, onDelete, onToggleFavorite,
       </>}
     </aside>
     {photosOpen && <PropertyPhotoViewer photos={gallery} index={displayedPhotoIndex} onIndexChange={setActivePhoto} onPhotoError={photoFailed} onClose={() => setPhotosOpen(false)}
-      onDownloadPhoto={downloadSinglePhoto} onDownloadAll={driveGallery.length ? downloadAllPhotos : undefined} downloadAllCount={driveGallery.length} downloadAllHint={downloadAllHint} downloadProgress={photoDownload} />}
+      onDownloadPhoto={downloadSinglePhoto} onDownloadAll={driveGallery.length ? downloadAllPhotos : undefined} downloadOptions={downloadOptions} downloadAllCount={driveGallery.length} downloadAllHint={downloadAllHint} downloadProgress={photoDownload} photoEditorHref={photoEditorHref} />}
   </>, document.body);
 }
 

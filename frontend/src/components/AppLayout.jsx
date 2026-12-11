@@ -5,7 +5,7 @@ import { Outlet, Link, useLocation } from 'react-router-dom';
 import NoteSyncStatus from './notes/NoteSyncStatus';
 import { NOTES_ENABLED, SIMULATOR_BRADESCO_ENABLED } from '../config/features';
 import { useAuth } from '../context/AuthContext';
-import { LogOut, LayoutDashboard, Users, FileText, FileSignature, Receipt, CalendarDays, Landmark, MapPinned, ListTodo, StickyNote, FileSearch, ImagePlus, Pin, PinOff, Settings as SettingsIcon } from 'lucide-react';
+import { LogOut, LayoutDashboard, Users, FileText, FileSignature, Receipt, CalendarDays, Landmark, MapPinned, ListTodo, StickyNote, FileSearch, ImagePlus, WandSparkles, Pin, PinOff, Settings as SettingsIcon } from 'lucide-react';
 import logoLight from '../assets/logo-light.png';
 import logoSymbol from '../assets/logo-symbol.png';
 import ChangePasswordModal from './ChangePasswordModal';
@@ -72,6 +72,7 @@ const NAV_ITEMS = [
     { to: '/receipt-generator', label: 'Gerador de Recibos', menuLabel: 'Recibos', icon: Receipt, group: 'Ferramentas comerciais' },
     { to: '/contract-generator', label: 'Gerador de Contratos', menuLabel: 'Contratos', icon: FileSignature, group: 'Ferramentas comerciais' },
     { to: '/capa-post', label: 'Capa de Post', menuLabel: 'Capas de post', icon: ImagePlus, group: 'Ferramentas comerciais' },
+    { to: '/editor-fotos', label: 'Editor de Fotos', menuLabel: 'Editor de fotos', icon: WandSparkles, group: 'Ferramentas comerciais' },
     { to: '/pdf-editor', label: 'Editor de PDF', icon: FileText, group: 'Documentos' },
     { to: '/matriculas', label: 'Buscador de Matrículas', menuLabel: 'Matrículas', icon: FileSearch, group: 'Documentos' },
     { to: '/settings', label: 'Configurações', icon: SettingsIcon, group: 'Conta', footer: true },
@@ -90,6 +91,7 @@ const pageDescriptions = {
         : 'Simule financiamentos da CAIXA e gere propostas para seus clientes.',
     '/receipt-generator': 'Calcule valores e gere recibos de pró-labore em PDF.',
     '/contract-generator': 'Preencha, revise e gere contratos de compra e venda em Word.',
+    '/editor-fotos': 'Clareie, corrija a cor e endireite as fotos do imóvel para o anúncio.',
     '/pdf-editor': 'Edite e prepare documentos em PDF para os seus processos.',
     '/matriculas': 'Encontre matrículas por rua, número, bairro, lote e quadra.',
     '/settings': 'Ajuste as preferências e configurações do sistema.',

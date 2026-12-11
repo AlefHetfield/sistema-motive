@@ -1,0 +1,87 @@
+import { useState } from 'react';
+import { ArrowLeftRight, LoaderCircle } from 'lucide-react';
+
+const MODES = [
+  { id: 'compare', label: 'Comparar' },
+  { id: 'result', label: 'Resultado' },
+];
+const tagClass = 'pointer-events-none absolute rounded-md bg-slate-950/65 px-2.5 py-1 text-xs font-bold text-white backdrop-blur-sm';
+
+export function StageModeSwitch({ mode, onModeChange }) {
+  return <div role="group" aria-label="Como ver a foto" className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-0.5">
+    {MODES.map(option => <button key={option.id} type="button" aria-pressed={mode === option.id} onClick={() => onModeChange(option.id)}
+      className={`min-h-9 rounded-[10px] px-3 text-xs font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 ${mode === option.id ? 'bg-white text-primary shadow-sm' : 'text-gray-500 hover:text-gray-800'}`}>
+      {option.label}
+    </button>)}
+  </div>;
+}
+
+/**
+ * A foto grande: em "Comparar", a cortina divide o antes (esquerda) e o depois (direita); em "Resultado", só o
+ * depois, e segurar o clique, o dedo ou a barra de espaço mostra o original. Os canvases são desenhados pela página.
+ */
+export default function BeforeAfterStage({ size, ready, busy, mode, beforeRef, afterRef, photoName }) {
+  const [split, setSplit] = useState(0.5);
+  const [dragging, setDragging] = useState(false);
+  const [holding, setHolding] = useState(false);
+  const ratio = size ? size.width / size.height : 4 / 3;
+  const compare = mode === 'compare';
+
+  const moveSplit = event => {
+    const box = event.currentTarget.getBoundingClientRect();
+    setSplit(Math.min(1, Math.max(0, (event.clientX - box.left) / box.width)));
+  };
+  const handlePointerDown = event => {
+    if (!ready || event.button > 0) return;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    if (compare) { setDragging(true); moveSplit(event); } else setHolding(true);
+  };
+  const handlePointerMove = event => { if (compare && dragging) moveSplit(event); };
+  const endPointer = () => { setDragging(false); setHolding(false); };
+  const handleSliderKey = event => {
+    const steps = { ArrowLeft: -0.05, ArrowRight: 0.05, PageDown: -0.25, PageUp: 0.25 };
+    if (event.key === 'Home' || event.key === 'End') { event.preventDefault(); setSplit(event.key === 'Home' ? 0 : 1); return; }
+    if (!(event.key in steps)) return;
+    event.preventDefault();
+    setSplit(current => Math.min(1, Math.max(0, current + steps[event.key])));
+  };
+  const handleHoldKey = down => event => {
+    if (event.key !== ' ' && event.key !== 'Enter') return;
+    event.preventDefault();
+    setHolding(down);
+  };
+  const showOriginal = !compare && holding;
+
+  return <div className="relative h-full w-full p-3 sm:p-4">
+    <div className="grid h-full w-full place-items-center [container-type:size]">
+      <div style={{ width: `min(100cqw, calc(100cqh * ${ratio}))`, aspectRatio: size ? `${size.width} / ${size.height}` : undefined }}
+        onPointerDown={handlePointerDown} onPointerMove={handlePointerMove} onPointerUp={endPointer} onPointerCancel={endPointer} onLostPointerCapture={endPointer}
+        className={`relative touch-none select-none overflow-hidden rounded-lg shadow-[0_12px_40px_rgba(0,0,0,.45)] transition-opacity ${ready ? 'opacity-100' : 'opacity-0'} ${compare ? 'cursor-ew-resize' : 'cursor-pointer'}`}>
+        <canvas ref={beforeRef} aria-hidden="true" className="block h-full w-full" />
+        <canvas ref={afterRef} role="img" aria-label={`${photoName || 'Foto'} depois da correção`}
+          style={compare ? { clipPath: `inset(0 0 0 ${split * 100}%)` } : { opacity: showOriginal ? 0 : 1 }}
+          className="absolute inset-0 h-full w-full" />
+        {compare ? <>
+          <span className={`${tagClass} left-3 top-3`}>Antes</span>
+          <span className={`${tagClass} right-3 top-3`}>Depois</span>
+          <div role="slider" tabIndex={ready ? 0 : -1} aria-label="Comparar antes e depois" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(split * 100)}
+            aria-valuetext={`${Math.round(split * 100)}% da foto mostrando o antes`} onKeyDown={handleSliderKey}
+            style={{ left: `${split * 100}%` }} className="group absolute inset-y-0 w-0.5 -translate-x-1/2 bg-white outline-none">
+            <span className="absolute left-1/2 top-1/2 flex h-11 w-11 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-white text-slate-700 shadow-lg ring-primary/40 group-focus-visible:ring-4">
+              <ArrowLeftRight className="h-5 w-5" aria-hidden="true" />
+            </span>
+          </div>
+        </> : <>
+          <span className={`${tagClass} left-3 top-3`}>{showOriginal ? 'Original' : 'Depois'}</span>
+          <button type="button" tabIndex={ready ? 0 : -1} onKeyDown={handleHoldKey(true)} onKeyUp={handleHoldKey(false)} onBlur={() => setHolding(false)}
+            className="absolute bottom-3 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-md bg-slate-950/65 px-2.5 py-1 text-xs font-bold text-white backdrop-blur-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80">
+            Segure na foto para ver o original
+          </button>
+        </>}
+      </div>
+    </div>
+    {busy && <span role="status" className="absolute bottom-6 right-6 inline-flex items-center gap-1.5 rounded-md bg-slate-950/70 px-2.5 py-1 text-xs font-semibold text-white">
+      <LoaderCircle className="h-3.5 w-3.5 motion-safe:animate-spin" aria-hidden="true" />Processando…
+    </span>}
+  </div>;
+}

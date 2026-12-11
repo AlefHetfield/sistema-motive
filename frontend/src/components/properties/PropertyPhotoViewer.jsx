@@ -1,12 +1,16 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ChevronLeft, ChevronRight, Download, FolderDown, ImageIcon, Loader2, X } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { ChevronLeft, ChevronRight, Download, FolderDown, ImageIcon, Loader2, WandSparkles, X } from 'lucide-react';
 import Button from '../ui/Button';
+import PhotoDownloadMenu from './PhotoDownloadMenu';
 
 // No celular só o ícone aparece (o nome fica no aria-label); a área de toque continua com 44px.
 const actionClass = 'inline-flex h-11 min-w-11 items-center justify-center gap-2 rounded-xl border border-slate-200 px-3 text-sm font-semibold text-slate-600 transition hover:bg-slate-100 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 disabled:cursor-progress disabled:opacity-70';
 
-export default function PropertyPhotoViewer({ photos = [], index = 0, onIndexChange, onPhotoError, onClose, onDownloadPhoto, onDownloadAll, downloadAllCount = 0, downloadAllHint, downloadProgress }) {
+// photoEditorHref(fotoId): link do editor de fotos já nesta foto (só existe quando o imóvel tem fotos no Drive).
+// photoEditorNewTab: abre o editor em outra aba, para quem está no meio de um formulário (ex.: tarefa) não perder nada.
+export default function PropertyPhotoViewer({ photos = [], index = 0, onIndexChange, onPhotoError, onClose, onDownloadPhoto, onDownloadAll, downloadOptions = null, downloadAllCount = 0, downloadAllHint, downloadProgress, photoEditorHref, photoEditorNewTab = false }) {
   const [savingPhotoId, setSavingPhotoId] = useState(null);
   const titleId = useId();
   const dialogRef = useRef(null);
@@ -42,7 +46,7 @@ export default function PropertyPhotoViewer({ photos = [], index = 0, onIndexCha
       }
       if (event.key !== 'Tab') return;
       event.stopImmediatePropagation();
-      const buttons = [...(dialogRef.current?.querySelectorAll('button:not([disabled])') || [])];
+      const buttons = [...(dialogRef.current?.querySelectorAll('button:not([disabled]), a[href]') || [])];
       const first = buttons[0];
       const last = buttons.at(-1);
       if (!first) return;
@@ -76,7 +80,7 @@ export default function PropertyPhotoViewer({ photos = [], index = 0, onIndexCha
       setSavingPhotoId(null);
     }
   };
-  const allLabel = downloadProgress ? `Baixando ${downloadProgress.done} de ${downloadProgress.total}` : `Baixar todas (${downloadAllCount})`;
+  const allLabel = downloadProgress ? `${downloadProgress.kind === 'enhanced' ? 'Realçando' : 'Baixando'} ${downloadProgress.done} de ${downloadProgress.total}` : `Baixar todas (${downloadAllCount})`;
 
   return createPortal(
     <div className="mobile-safe-overlay fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/75 p-2 backdrop-blur-sm sm:p-5">
@@ -88,12 +92,15 @@ export default function PropertyPhotoViewer({ photos = [], index = 0, onIndexCha
             <p aria-live="polite" aria-atomic="true" className="mt-0.5 text-xs text-slate-500">{photos.length ? `${displayedIndex + 1} de ${photos.length}` : 'Nenhuma foto disponível'}</p>
           </div>
           <div className="flex shrink-0 items-center gap-1.5">
+            {photo?.downloadable && photoEditorHref && <Link to={photoEditorHref(photo.id)} target={photoEditorNewTab ? '_blank' : undefined} rel={photoEditorNewTab ? 'noopener' : undefined} aria-label={`Editar esta foto no editor de fotos${photoEditorNewTab ? ' (abre em outra aba)' : ''}`} title="Clarear, corrigir a cor e endireitar" className={actionClass}>
+              <WandSparkles size={18} aria-hidden="true" /><span className="hidden sm:inline">Editar foto</span>
+            </Link>}
             {photo?.downloadable && onDownloadPhoto && <button type="button" onClick={downloadCurrentPhoto} disabled={Boolean(savingPhotoId)} aria-label="Baixar esta foto" title="Baixar esta foto" className={actionClass}>
               {savingPhotoId ? <Loader2 size={18} className="animate-spin" aria-hidden="true" /> : <Download size={18} aria-hidden="true" />}<span className="hidden sm:inline">Baixar foto</span>
             </button>}
-            {onDownloadAll && <button type="button" onClick={onDownloadAll} disabled={Boolean(downloadProgress)} aria-label={downloadProgress ? allLabel : downloadAllHint || allLabel} title={downloadAllHint || allLabel} className={actionClass}>
+            {onDownloadAll && <PhotoDownloadMenu options={downloadOptions} onDownload={onDownloadAll} disabled={Boolean(downloadProgress)} label={downloadProgress ? allLabel : downloadAllHint || allLabel} title={downloadAllHint || allLabel} buttonClassName={actionClass}>
               {downloadProgress ? <Loader2 size={18} className="animate-spin" aria-hidden="true" /> : <FolderDown size={18} aria-hidden="true" />}<span className="hidden sm:inline">{allLabel}</span>
-            </button>}
+            </PhotoDownloadMenu>}
             <button ref={closeButtonRef} type="button" onClick={onClose} aria-label="Fechar galeria de fotos" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-slate-500 transition hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"><X size={20} aria-hidden="true" /></button>
           </div>
         </header>

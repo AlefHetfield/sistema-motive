@@ -1,9 +1,12 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { AlertTriangle, CalendarCheck, Copy, Download, ExternalLink, FolderOpen, Globe, ImageIcon, Images, LoaderCircle, MapPin, MapPinned, X } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { AlertTriangle, CalendarCheck, Copy, Download, ExternalLink, FolderOpen, Globe, ImageIcon, Images, LoaderCircle, MapPin, MapPinned, WandSparkles, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { fetchPropertyDetails } from '../../services/api';
 import usePropertyPhotos from '../../hooks/usePropertyPhotos';
+import PhotoDownloadMenu from './PhotoDownloadMenu';
+import PropertyPhotoHealth from './PropertyPhotoHealth';
 import StatusBadge from '../ui/StatusBadge';
 import PropertyMetric from './PropertyMetric';
 import PropertyPhotoViewer from './PropertyPhotoViewer';
@@ -82,7 +85,7 @@ export default function PropertyDetailsModal({ propertyId, onClose }) {
   const property = current ? response.property : null;
   const error = current ? response.error : '';
   const loading = !property && !error;
-  const { gallery, driveGallery, isLoadingPhotos, photoFailed, photoDownload, downloadAllPhotos, downloadSinglePhoto, downloadAllHint, photoDownloadLabel } = usePropertyPhotos(property, { toastOptions: TOAST });
+  const { gallery, driveGallery, isLoadingPhotos, photoFailed, photoDownload, downloadAllPhotos, downloadSinglePhoto, downloadAllHint, downloadOptions, photoDownloadLabel, photoEditorHref, photoHealth } = usePropertyPhotos(property, { toastOptions: TOAST });
 
   useEffect(() => { closeRef.current = onClose; }, [onClose]);
   useEffect(() => { photosOpenRef.current = photosOpen; }, [photosOpen]);
@@ -194,6 +197,7 @@ export default function PropertyDetailsModal({ propertyId, onClose }) {
             {isLoadingPhotos ? <><LoaderCircle size={18} aria-hidden="true" className="motion-safe:animate-spin" />Carregando fotos…</> : <><ImageIcon size={20} aria-hidden="true" />Nenhuma foto disponível</>}
           </div>}
         </div>
+        <PropertyPhotoHealth health={photoHealth} editorHref={photoEditorHref?.()} newTab />
 
         {/* Antes de usar o imóvel: indisponível ou com a disponibilidade vencida aparece como aviso. */}
         {property.status === 'Indisponível'
@@ -248,17 +252,23 @@ export default function PropertyDetailsModal({ propertyId, onClose }) {
         </div>
         <footer className="flex shrink-0 items-center justify-between gap-3 border-t border-slate-100 bg-slate-50 px-5 py-4 sm:px-6">
           {/* The Drive photos of the property in one .zip; the site cover is left out (another address, usually in the folder). */}
-          {property?.driveFolderUrl ? <button type="button" onClick={downloadAllPhotos} disabled={isLoadingPhotos || Boolean(photoDownload) || !driveGallery.length} title={driveGallery.length ? downloadAllHint : undefined}
-            className="inline-flex min-h-11 min-w-0 items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-sm font-semibold text-primary transition hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 disabled:cursor-default disabled:text-slate-500 disabled:hover:bg-white">
+          {/* The photo editor opens in another tab: this window can sit above a task being edited, which would be lost. */}
+          {property?.driveFolderUrl ? <div className="flex min-w-0 flex-wrap items-center gap-2"><PhotoDownloadMenu options={downloadOptions} onDownload={downloadAllPhotos} side="top" align="left" className="min-w-0"
+            disabled={isLoadingPhotos || Boolean(photoDownload) || !driveGallery.length} title={driveGallery.length ? downloadAllHint : undefined}
+            buttonClassName="inline-flex min-h-11 min-w-0 max-w-full items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-sm font-semibold text-primary transition hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 disabled:cursor-default disabled:text-slate-500 disabled:hover:bg-white">
             {isLoadingPhotos || photoDownload ? <LoaderCircle size={16} aria-hidden="true" className="shrink-0 motion-safe:animate-spin" /> : <Download size={16} aria-hidden="true" className="shrink-0" />}
             <span className="truncate">{isLoadingPhotos ? 'Buscando fotos…' : photoDownload ? photoDownloadLabel : driveGallery.length ? `Baixar fotos (${driveGallery.length})` : 'Sem fotos no Drive'}</span>
-          </button> : <span />}
+          </PhotoDownloadMenu>
+          {photoEditorHref && <Link to={photoEditorHref()} target="_blank" rel="noopener" title="Clarear, corrigir a cor e endireitar as fotos (abre em outra aba)"
+            className="inline-flex min-h-11 min-w-0 items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-sm font-semibold text-primary transition hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30">
+            <WandSparkles size={16} aria-hidden="true" className="shrink-0" /><span className="truncate">Editar fotos</span><span className="sr-only"> (abre em outra aba)</span>
+          </Link>}</div> : <span />}
           <span className="sr-only" aria-live="polite">{photoDownload ? photoDownloadLabel : ''}</span>
           <button type="button" onClick={onClose} className="rounded-xl bg-primary px-5 py-2.5 text-sm font-semibold text-white hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:ring-offset-2">Fechar</button>
         </footer>
       </section>
       {photosOpen && <PropertyPhotoViewer photos={gallery} index={photoIndex} onIndexChange={setPhotoIndex} onPhotoError={photoFailed} onClose={() => setPhotosOpen(false)}
-        onDownloadPhoto={downloadSinglePhoto} onDownloadAll={driveGallery.length ? downloadAllPhotos : undefined} downloadAllCount={driveGallery.length} downloadAllHint={downloadAllHint} downloadProgress={photoDownload} />}
+        onDownloadPhoto={downloadSinglePhoto} onDownloadAll={driveGallery.length ? downloadAllPhotos : undefined} downloadOptions={downloadOptions} downloadAllCount={driveGallery.length} downloadAllHint={downloadAllHint} downloadProgress={photoDownload} photoEditorHref={photoEditorHref} photoEditorNewTab />}
     </div>,
     document.body,
   );

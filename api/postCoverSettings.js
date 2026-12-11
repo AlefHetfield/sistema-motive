@@ -1,5 +1,6 @@
 // Configuração guardada da capa de post de um imóvel. Vem do navegador, então tudo é conferido e limitado aqui:
-// textos curtos, selos ligados ou não, IDs de fotos do Drive e o enquadramento de cada foto em cada layout.
+// textos curtos, selos ligados ou não, IDs de fotos do Drive, o enquadramento de cada foto em cada layout e se as
+// fotos entram realçadas (capas guardadas antes do realce existir voltam sem realce, como estavam).
 
 const LAYOUT_SLOTS = { sq: 1, vt: 3 };
 const VALUE_KEYS = ['entrada', 'parcelas', 'cidade', 'bairro', 'preco', 'botao'];
@@ -33,6 +34,7 @@ export function sanitizePostCoverSettings(input) {
       return typeof id === 'string' && DRIVE_ID.test(id) ? id : null;
     }),
     frames,
+    enhance: input.enhance === true,
     caption: typeof input.caption === 'string' ? input.caption.slice(0, MAX_CAPTION_LENGTH) : null,
     propertyPrice: input.propertyPrice !== null && Number.isFinite(price) && price > 0 ? price : null,
   };

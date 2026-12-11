@@ -200,6 +200,7 @@ model Property {
   clients Client[]
   engineerings Engineering[]
   postCover PropertyPostCover?
+  photoEdits PropertyPhotoEdit[]
 
   @@index([status])
   @@index([city])
@@ -218,6 +219,27 @@ model PropertyPostCover {
   property      Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
 
   @@map("property_post_covers")
+}
+
+// Análise e ajustes de cada foto do Drive do imóvel, feitos no editor de fotos. A foto em si não muda: quem abre
+// o editor, a capa de post ou baixa as fotos realçadas recebe a mesma correção. settings nulo = correção automática.
+// grade e reasons: a saúde da foto quando foi analisada (ok, fix: o realce resolve, redo: melhor refazer). A lista de
+// anúncios recalcula pela análise, com as regras de agora.
+model PropertyPhotoEdit {
+  propertyId    Int
+  driveFileId   String   @db.VarChar(200)
+  analysis      Json
+  settings      Json?
+  grade         String   @db.VarChar(8)
+  reasons       String[]
+  updatedById   Int?
+  updatedByName String?  @db.VarChar(160)
+  updatedAt     DateTime @updatedAt
+  property      Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+
+  @@id([propertyId, driveFileId])
+  @@index([grade])
+  @@map("property_photo_edits")
 }
 
 enum ProspectStage {

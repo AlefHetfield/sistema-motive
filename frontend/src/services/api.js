@@ -360,8 +360,9 @@ export async function fetchPropertySitePreview(sourceUrl) {
     return response.json();
 }
 
-export function propertyDriveThumbUrl(fileId) {
-    return fileId ? `${API_BASE_URL}/api/properties/drive-thumb/${encodeURIComponent(fileId)}` : '';
+// `large`: prévia grande em JPG (2048 px), para fotos que o navegador não abre, como HEIC.
+export function propertyDriveThumbUrl(fileId, { large = false } = {}) {
+    return fileId ? `${API_BASE_URL}/api/properties/drive-thumb/${encodeURIComponent(fileId)}${large ? '?size=large' : ''}` : '';
 }
 
 export function propertyDriveImageUrl(fileId) {
@@ -395,6 +396,33 @@ export async function savePropertyPostCover(propertyId, settings) {
     });
     if (!response.ok) throw await apiError(response, 'Falha ao guardar a capa do imóvel.');
     return (await response.json()).cover;
+}
+
+// Análise e ajustes de cada foto do Drive do imóvel: [{ driveId, analysis, settings, updatedAt, updatedByName }].
+export async function fetchPropertyPhotoEdits(propertyId, { signal } = {}) {
+    const response = await fetch(`${API_BASE_URL}/api/properties/${encodeURIComponent(propertyId)}/photo-edits`, { credentials: 'include', signal });
+    if (!response.ok) throw await apiError(response, 'Falha ao buscar os ajustes das fotos.');
+    return (await response.json()).edits;
+}
+
+// edits: [{ driveId, analysis, settings? }] (sem settings, só a análise). Devolve a lista inteira atualizada.
+export async function savePropertyPhotoEdits(propertyId, edits, { keepalive = false } = {}) {
+    const response = await fetch(`${API_BASE_URL}/api/properties/${encodeURIComponent(propertyId)}/photo-edits`, {
+        method: 'PUT',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ edits }),
+        keepalive,
+    });
+    if (!response.ok) throw await apiError(response, 'Falha ao guardar os ajustes das fotos.');
+    return (await response.json()).edits;
+}
+
+// Saúde das fotos dos anúncios: { properties: [resumo por imóvel], unchecked: [imóveis ainda não verificados] }.
+export async function fetchPhotoHealth({ signal } = {}) {
+    const response = await fetch(`${API_BASE_URL}/api/properties/photo-health`, { credentials: 'include', signal });
+    if (!response.ok) throw await apiError(response, 'Falha ao carregar a saúde das fotos.');
+    return response.json();
 }
 
 export async function fetchPropertyDrivePhotos(propertyId) {

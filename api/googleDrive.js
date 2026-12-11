@@ -124,6 +124,8 @@ export const driveFolderReachable = async folderUrl => {
 // O Drive gera miniaturas leves (dezenas de KB, contra centenas da foto inteira). O link de cada uma vale algumas
 // horas: guardamos por 1 hora, vindo da listagem da pasta ou, se faltar, de uma consulta à foto.
 const THUMBNAIL_SIZE = 400;
+// Prévia grande, em JPG, para fotos que o navegador não abre (HEIC do iPhone) poderem ser editadas.
+export const LARGE_THUMBNAIL_SIZE = 2048;
 const THUMBNAIL_LINK_TTL = 60 * 60 * 1000;
 const MAX_THUMBNAIL_LINKS = 5000;
 const thumbnailLinks = new Map();
@@ -144,10 +146,10 @@ async function thumbnailLinkFor(fileId) {
   return result.thumbnailLink;
 }
 
-const sizedThumbnailLink = link => (/=s\d+$/.test(link) ? link.replace(/=s\d+$/, `=s${THUMBNAIL_SIZE}`) : `${link}=s${THUMBNAIL_SIZE}`);
+const sizedThumbnailLink = (link, size) => (/=s\d+$/.test(link) ? link.replace(/=s\d+$/, `=s${size}`) : `${link}=s${size}`);
 
 // Miniatura da foto; sem miniatura disponível (foto recém-enviada, formato sem prévia), devolve a foto inteira.
-export const fetchDriveThumbnail = async fileId => {
+export const fetchDriveThumbnail = async (fileId, { size = THUMBNAIL_SIZE } = {}) => {
   if (!/^[\w-]{10,}$/.test(String(fileId || ''))) {
     const error = new Error('Imagem do Google Drive inválida.');
     error.status = 400;
@@ -157,7 +159,7 @@ export const fetchDriveThumbnail = async fileId => {
     const link = await thumbnailLinkFor(fileId);
     if (!link) break;
     const token = await serviceAccountToken();
-    const response = await fetch(sizedThumbnailLink(link), token ? { headers: { Authorization: `Bearer ${token}` } } : undefined);
+    const response = await fetch(sizedThumbnailLink(link, size), token ? { headers: { Authorization: `Bearer ${token}` } } : undefined);
     if (response.ok) return response;
     thumbnailLinks.delete(fileId); // link vencido: busca outro uma vez
   }

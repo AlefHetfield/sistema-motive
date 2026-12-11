@@ -1,14 +1,19 @@
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
-import { fetchPropertyDrivePhotos, propertyDriveImageUrl } from '../services/api';
+import { fetchPropertyDrivePhotos, fetchPropertyPhotoEdits, propertyDriveImageUrl } from '../services/api';
 import { downloadPhoto, downloadPhotosZip, safeFileName, zipEntryNames } from '../utils/photoDownload';
+import { photoHealthSummary } from '../utils/photoEnhance';
+import { photoEditMap } from '../utils/photoEditStore';
+import { photoEditorSupported } from '../utils/photoEnhanceClient';
+import { checkPropertyPhotos, downloadEnhancedPhotosZip, preferredPreset } from '../utils/propertyPhotoTools';
 
 const oneDecimal = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 1 });
 const fileSize = bytes => (bytes >= 1048576 ? `${oneDecimal.format(bytes / 1048576)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`);
 const plural = (count, singular, pluralForm) => `${count} ${Number(count) === 1 ? singular : pluralForm}`;
 
-// Fotos de um imóvel, usadas pelo mapa e pelas tarefas: a capa do site, as fotos da pasta do Drive e o
-// download de uma foto ou de todas em um .zip. `property` pode chegar depois (null enquanto carrega).
+// Fotos de um imóvel, usadas pelo mapa e pelas tarefas: a capa do site, as fotos da pasta do Drive, o download de
+// uma foto ou de todas em um .zip (originais ou realçadas, com os ajustes guardados no imóvel) e a saúde das fotos.
+// As fotos ainda não analisadas são verificadas em segundo plano, pela miniatura. `property` pode chegar depois.
 export default function usePropertyPhotos(property, { title = '', toastOptions } = {}) {
   const propertyId = property?.id;
   const folder = property?.driveFolderUrl || '';
@@ -16,7 +21,9 @@ export default function usePropertyPhotos(property, { title = '', toastOptions }
   const listKey = propertyId ? `${propertyId}|${folder}` : '';
   const [list, setList] = useState({ key: '', files: [] });
   const [failedPhotoIds, setFailedPhotoIds] = useState(() => new Set());
-  const [photoDownload, setPhotoDownload] = useState(null);
+  const [photoDownload, setPhotoDownload] = useState(null); // { kind: 'original' | 'enhanced', done, total }
+  const [edits, setEdits] = useState({ key: '', map: new Map(), checking: false });
+  const [enhancedAvailable] = useState(photoEditorSupported);
   const isLoadingPhotos = Boolean(folder) && list.key !== listKey;
   const drivePhotos = list.key === listKey ? list.files : [];
 
@@ -29,6 +36,33 @@ export default function usePropertyPhotos(property, { title = '', toastOptions }
     return () => { active = false; };
   }, [folder, listKey, propertyId]);
 
+  // Ajustes e análise guardados no imóvel; o que falta analisar é verificado aqui mesmo e fica guardado.
+  useEffect(() => {
+    const files = list.key === listKey ? list.files : [];
+    if (!propertyId || !files.length) return undefined;
+    const controller = new AbortController();
+    let active = true;
+    (async () => {
+      let map;
+      try {
+        map = photoEditMap(await fetchPropertyPhotoEdits(propertyId, { signal: controller.signal }));
+      } catch {
+        return;
+      }
+      if (!active) return;
+      const missing = enhancedAvailable && files.some(file => !map.has(file.id));
+      setEdits({ key: listKey, map, checking: missing });
+      if (!missing) return;
+      const checked = await checkPropertyPhotos({ propertyId, files, known: map, signal: controller.signal });
+      if (active) setEdits({ key: listKey, map: checked, checking: false });
+    })();
+    return () => { active = false; controller.abort(); };
+  }, [list, listKey, propertyId, enhancedAvailable]);
+  const photoEdits = edits.key === listKey ? edits.map : null;
+  const photoHealth = drivePhotos.length && photoEdits
+    ? { ...photoHealthSummary(drivePhotos.map(file => photoEdits.get(file.id)?.analysis || null)), checking: edits.checking }
+    : null;
+
   const siteCover = property?.photoUrl ? [{ id: 'site-cover', name: property.title, url: property.photoUrl }] : [];
   const driveGallery = drivePhotos.map(file => ({ id: file.id, name: file.name, url: propertyDriveImageUrl(file.id), downloadable: true }));
   const gallery = [...siteCover, ...driveGallery].filter(photo => !failedPhotoIds.has(photo.id));
@@ -40,17 +74,28 @@ export default function usePropertyPhotos(property, { title = '', toastOptions }
   const photoFilePrefix = safeFileName([property?.code, title || property?.title].filter(Boolean).join(' - '), 'Imovel');
   const drivePhotosBytes = drivePhotos.reduce((sum, file) => sum + (Number(file.size) || 0), 0);
   const downloadAllHint = `Baixar ${plural(driveGallery.length, 'foto', 'fotos')} do Drive${drivePhotosBytes ? ` (${fileSize(drivePhotosBytes)})` : ''} em um arquivo .zip`;
-  const downloadAllPhotos = async () => {
+  // Originais: do jeito que estão no Drive. Realçadas: clareadas e com a cor acertada, com os ajustes do imóvel.
+  const downloadOptions = enhancedAvailable && driveGallery.length ? {
+    enhanced: `Clareadas, com a cor e as janelas acertadas e os ajustes do editor. JPG ${preferredPreset().id === 'portal' ? 'para portais (1920 px)' : 'em alta qualidade'}.`,
+    original: `Do jeito que estão no Drive${drivePhotosBytes ? ` (${fileSize(drivePhotosBytes)})` : ''}.`,
+  } : null;
+  const downloadAllPhotos = async (kind = 'original') => {
     if (photoDownload || !driveGallery.length) return;
     const total = driveGallery.length;
-    setPhotoDownload({ done: 0, total });
-    try {
-      const { saved, failed } = await downloadPhotosZip({ photos: driveGallery, zipName: `${photoFilePrefix} - fotos.zip`, onProgress: done => setPhotoDownload({ done, total }) });
-      if (!saved) toast.error('Não foi possível baixar as fotos. Tente novamente.', toastOptions);
+    setPhotoDownload({ kind, done: 0, total });
+    const report = ({ saved, failed }, what) => {
+      if (!saved) toast.error(`Não foi possível ${what}. Tente novamente.`, toastOptions);
       else if (failed) toast.warning(`${saved} de ${total} fotos baixadas. ${failed === 1 ? '1 foto não pôde ser baixada.' : `${failed} fotos não puderam ser baixadas.`}`, toastOptions);
-      else toast.success(`${plural(saved, 'foto baixada', 'fotos baixadas')} em um arquivo .zip.`, toastOptions);
+      else toast.success(`${plural(saved, kind === 'enhanced' ? 'foto realçada baixada' : 'foto baixada', kind === 'enhanced' ? 'fotos realçadas baixadas' : 'fotos baixadas')} em um arquivo .zip.`, toastOptions);
+    };
+    try {
+      if (kind === 'enhanced') {
+        report(await downloadEnhancedPhotosZip({ property, files: drivePhotos, edits: photoEdits, onProgress: done => setPhotoDownload({ kind, done, total }) }), 'realçar as fotos');
+      } else {
+        report(await downloadPhotosZip({ photos: driveGallery, zipName: `${photoFilePrefix} - fotos.zip`, onProgress: done => setPhotoDownload({ kind, done, total }) }), 'baixar as fotos');
+      }
     } catch {
-      toast.error('Não foi possível baixar as fotos. Tente novamente.', toastOptions);
+      toast.error(kind === 'enhanced' ? 'Não foi possível realçar as fotos. Tente novamente.' : 'Não foi possível baixar as fotos. Tente novamente.', toastOptions);
     } finally {
       setPhotoDownload(null);
     }
@@ -63,7 +108,15 @@ export default function usePropertyPhotos(property, { title = '', toastOptions }
       toast.error('Não foi possível baixar a foto. Tente novamente.', toastOptions);
     }
   };
-  const photoDownloadLabel = photoDownload ? `Baixando ${photoDownload.done} de ${photoDownload.total}` : 'Baixar fotos';
+  const photoDownloadLabel = photoDownload ? `${photoDownload.kind === 'enhanced' ? 'Realçando' : 'Baixando'} ${Math.min(photoDownload.done + (photoDownload.kind === 'enhanced' ? 1 : 0), photoDownload.total)} de ${photoDownload.total}` : 'Baixar fotos';
+  // Editor de fotos com as fotos do Drive deste imóvel, já aberto na foto pedida (a capa do site não é do Drive).
+  const photoEditorHref = propertyId && driveGallery.length
+    ? (photoId = '') => {
+      const params = new URLSearchParams({ imovel: String(propertyId) });
+      if (driveGallery.some(photo => photo.id === photoId)) params.set('foto', photoId);
+      return `/editor-fotos?${params}`;
+    }
+    : null;
 
-  return { gallery, driveGallery, isLoadingPhotos, photoFailed, photoDownload, downloadAllPhotos, downloadSinglePhoto, downloadAllHint, photoDownloadLabel };
+  return { gallery, driveGallery, isLoadingPhotos, photoFailed, photoDownload, downloadAllPhotos, downloadSinglePhoto, downloadAllHint, downloadOptions, photoDownloadLabel, photoEditorHref, photoHealth };
 }

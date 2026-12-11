@@ -32,6 +32,9 @@ test('configuração da capa é conferida e limitada', () => {
   assert.equal(settings.propertyPrice, 430000);
   assert.equal(sanitizePostCoverSettings({ propertyPrice: null }).propertyPrice, null);
   assert.equal(sanitizePostCoverSettings({}).caption, null, 'sem legenda editada, a legenda é a automática');
+  assert.equal(sanitizePostCoverSettings({ enhance: true }).enhance, true);
+  assert.equal(sanitizePostCoverSettings({ enhance: 'sim' }).enhance, false);
+  assert.equal(sanitizePostCoverSettings({}).enhance, false, 'capa guardada antes do realce volta sem realce');
 });
 
 test('capa do imóvel é guardada e lida pela API', async () => {

@@ -18,6 +18,7 @@
     "test:prospects": "node scripts/verify-prospects-ui.mjs",
     "test:properties-workspace": "node scripts/verify-properties-workspace.mjs",
     "test:photo-download": "node --test scripts/verify-photo-download.mjs",
+    "test:photo-editor": "node --test scripts/verify-photo-enhance.mjs scripts/verify-photo-edit-store.mjs",
     "test:post-cover": "node --test scripts/verify-post-cover.mjs",
     "test:property-listing-refresh": "node scripts/verify-property-listing-refresh-ui.mjs",
     "test:releases": "node scripts/verify-release-announcements.mjs",
