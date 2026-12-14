@@ -49,7 +49,7 @@ async function withWorker(task) {
 
 async function fetchBlob(url, signal) {
   const response = await fetch(url, { credentials: 'include', signal });
-  if (!response.ok) throw new Error('Não foi possível baixar a foto do Drive.');
+  if (!response.ok) throw new Error('Não foi possível baixar a foto do imóvel.');
   return response.blob();
 }
 

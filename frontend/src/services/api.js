@@ -376,7 +376,7 @@ export async function fetchPropertyDrivePreview(driveFolderUrl) {
         credentials: 'include',
         body: JSON.stringify({ driveFolderUrl }),
     });
-    if (!response.ok) throw await apiError(response, 'Falha ao buscar as fotos do Google Drive.');
+    if (!response.ok) throw await apiError(response, 'Falha ao buscar as fotos do imóvel.');
     return response.json();
 }
 
@@ -398,7 +398,7 @@ export async function savePropertyPostCover(propertyId, settings) {
     return (await response.json()).cover;
 }
 
-// Análise e ajustes de cada foto do Drive do imóvel: [{ driveId, analysis, settings, updatedAt, updatedByName }].
+// Análise e ajustes de cada foto do imóvel (Drive ou Google Fotos): [{ driveId, analysis, settings, updatedAt, updatedByName }].
 export async function fetchPropertyPhotoEdits(propertyId, { signal } = {}) {
     const response = await fetch(`${API_BASE_URL}/api/properties/${encodeURIComponent(propertyId)}/photo-edits`, { credentials: 'include', signal });
     if (!response.ok) throw await apiError(response, 'Falha ao buscar os ajustes das fotos.');
@@ -420,7 +420,7 @@ export async function savePropertyPhotoEdits(propertyId, edits, { keepalive = fa
 
 export async function fetchPropertyDrivePhotos(propertyId) {
     const response = await fetch(`${API_BASE_URL}/api/properties/${propertyId}/drive-photos`, { credentials: 'include' });
-    if (!response.ok) throw await apiError(response, 'Falha ao buscar as fotos do Google Drive.');
+    if (!response.ok) throw await apiError(response, 'Falha ao buscar as fotos do imóvel.');
     return response.json();
 }
 
@@ -431,7 +431,7 @@ export async function refreshPropertyDrivePhotos(cursor = 0, limit = 10) {
         credentials: 'include',
         body: JSON.stringify({ cursor, limit }),
     });
-    if (!response.ok) throw await apiError(response, 'Falha ao atualizar as fotos do Google Drive.');
+    if (!response.ok) throw await apiError(response, 'Falha ao atualizar as fotos do imóvel.');
     return response.json();
 }
 

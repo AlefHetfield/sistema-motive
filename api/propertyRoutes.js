@@ -1,7 +1,7 @@
 import express from 'express';
 import { Prisma } from '@prisma/client';
 import { parsePropertyImport } from './propertyImporter.js';
-import { LARGE_THUMBNAIL_SIZE, driveFolderReachable, fetchDriveImage, fetchDriveThumbnail, listDriveFolderImages, normalizeDriveFolderUrl } from './googleDrive.js';
+import { INVALID_PHOTO_SOURCE, fetchPropertyPhoto, isGooglePhotosAlbumUrl, listPropertyPhotos, normalizePhotoSourceUrl, readPropertyPhotos } from './propertyPhotoSource.js';
 import { createPropertyListingRefresh } from './propertyListingRefresh.js';
 import { LAND_CONFIGURATION_TYPES, landConfigurationFromArea, withLandConfiguration } from './landConfiguration.js';
 import { postCoverResponse, sanitizePostCoverSettings } from './postCoverSettings.js';
@@ -287,7 +287,7 @@ const normalizeProperty = (payload, user, { partial = false } = {}) => {
     parkingSpaces: integerValue(source.parkingSpaces),
     photoUrl: urlValue(source.photoUrl),
     sourceUrl: urlValue(source.sourceUrl),
-    driveFolderUrl: normalizeDriveFolderUrl(source.driveFolderUrl),
+    driveFolderUrl: normalizePhotoSourceUrl(source.driveFolderUrl),
     driveCoverFileId: nullableText(source.driveCoverFileId, 300),
     captador: nullableText(source.captador, 160),
     ownerName: nullableText(source.ownerName, 160),
@@ -540,30 +540,50 @@ export function createPropertyRouter(prisma, requireAuth, { listingRefreshOption
     }
   });
 
+  // Foto de um álbum do Google Fotos que o servidor ainda não conhece (acabou de reiniciar, ou o endereço da foto
+  // venceu): procura nos álbuns dos imóveis, primeiro nos que já usam essa foto (capa, ajustes do editor).
+  const locateGooglePhoto = async (photoId, { fresh = false } = {}) => {
+    const select = { driveFolderUrl: true };
+    const [using, others] = await Promise.all([
+      prisma.property.findMany({ where: { OR: [{ driveCoverFileId: photoId }, { photoEdits: { some: { driveFileId: photoId } } }] }, select, take: 10 }),
+      prisma.property.findMany({ where: { OR: [{ driveFolderUrl: { startsWith: 'https://photos.app.goo.gl/' } }, { driveFolderUrl: { startsWith: 'https://photos.google.com/' } }] }, select, orderBy: { updatedAt: 'desc' }, take: 300 }),
+    ]);
+    const albums = [...new Set([...using, ...others].map(property => property.driveFolderUrl).filter(isGooglePhotosAlbumUrl))];
+    for (const album of albums) {
+      try {
+        if ((await listPropertyPhotos(album, { fresh })).some(file => file.id === photoId)) return true;
+      } catch {
+        // álbum fora do ar: segue para o próximo
+      }
+    }
+    return false;
+  };
+
+  // Foto inteira do imóvel (do Drive ou do álbum do Google Fotos).
   router.get('/drive-image/:fileId', async (req, res) => {
     try {
-      const response = await fetchDriveImage(req.params.fileId);
+      const response = await fetchPropertyPhoto(req.params.fileId, { locate: locateGooglePhoto });
       res.setHeader('Content-Type', response.headers.get('content-type') || 'image/jpeg');
       res.setHeader('Cache-Control', 'private, max-age=3600');
       const contentLength = response.headers.get('content-length');
       if (contentLength) res.setHeader('Content-Length', contentLength);
       res.send(Buffer.from(await response.arrayBuffer()));
     } catch (error) {
-      console.error('Erro ao carregar foto do Drive:', error.message);
+      console.error('Erro ao carregar foto do imóvel:', error.message);
       res.status(error.status || 502).json({ error: error.message || 'Não foi possível carregar a foto.' });
     }
   });
 
-  // Miniatura leve da foto do Drive, para grades de escolha (a foto inteira fica em /drive-image).
+  // Miniatura leve da foto, para grades de escolha (a foto inteira fica em /drive-image).
   // ?size=large devolve a prévia grande em JPG, que o editor de fotos usa quando a foto é HEIC (o navegador não abre).
   router.get('/drive-thumb/:fileId', async (req, res) => {
     try {
-      const response = await fetchDriveThumbnail(req.params.fileId, req.query.size === 'large' ? { size: LARGE_THUMBNAIL_SIZE } : undefined);
+      const response = await fetchPropertyPhoto(req.params.fileId, { size: req.query.size === 'large' ? 'large' : 'small', locate: locateGooglePhoto });
       res.setHeader('Content-Type', response.headers.get('content-type') || 'image/jpeg');
       res.setHeader('Cache-Control', 'private, max-age=86400');
       res.send(Buffer.from(await response.arrayBuffer()));
     } catch (error) {
-      console.error('Erro ao carregar miniatura do Drive:', error.message);
+      console.error('Erro ao carregar miniatura da foto do imóvel:', error.message);
       res.status(error.status || 502).json({ error: error.message || 'Não foi possível carregar a miniatura.' });
     }
   });
@@ -676,19 +696,17 @@ export function createPropertyRouter(prisma, requireAuth, { listingRefreshOption
     try {
       const property = await prisma.property.findUnique({ where: { id }, select: { driveFolderUrl: true } });
       if (!property) return res.status(404).json({ error: 'Imóvel não encontrado.' });
-      // folder: ok (tem fotos), missing (sem link), empty (pasta vazia) ou unreachable (o sistema não abre a pasta).
-      if (!property.driveFolderUrl) return res.json({ files: [], folder: 'missing' });
-      const files = await listDriveFolderImages(property.driveFolderUrl);
-      if (files.length) {
-        await forgetRemovedPhotos(id, files.map(file => file.id));
-        return res.json({ files, folder: 'ok' });
-      }
-      const folder = (await driveFolderReachable(property.driveFolderUrl)) ? 'empty' : 'unreachable';
+      // folder: ok (tem fotos), missing (sem link), empty (pasta ou álbum vazio) ou unreachable (o sistema não abre).
+      // source: drive ou album (Google Fotos).
+      if (!property.driveFolderUrl) return res.json({ files: [], folder: 'missing', source: 'drive' });
+      const source = isGooglePhotosAlbumUrl(property.driveFolderUrl) ? 'album' : 'drive';
+      const { files, folder } = await readPropertyPhotos(property.driveFolderUrl);
+      if (folder === 'ok') await forgetRemovedPhotos(id, files.map(file => file.id));
       if (folder === 'empty') await forgetRemovedPhotos(id, []);
-      res.json({ files, folder });
+      res.json({ files, folder, source });
     } catch (error) {
-      console.error('Erro ao listar fotos do Drive:', error.message);
-      res.status(error.status || 502).json({ error: error.message || 'Não foi possível carregar as fotos do Drive.' });
+      console.error('Erro ao listar fotos do imóvel:', error.message);
+      res.status(error.status || 502).json({ error: error.message || 'Não foi possível carregar as fotos do imóvel.' });
     }
   });
 
@@ -710,13 +728,13 @@ export function createPropertyRouter(prisma, requireAuth, { listingRefreshOption
 
   router.post('/drive-preview', async (req, res) => {
     try {
-      const driveFolderUrl = normalizeDriveFolderUrl(req.body?.driveFolderUrl);
-      if (!driveFolderUrl) return res.status(400).json({ error: 'Informe um link válido de pasta do Google Drive.' });
-      const files = await listDriveFolderImages(driveFolderUrl);
-      res.json({ driveFolderUrl, files });
+      const driveFolderUrl = normalizePhotoSourceUrl(req.body?.driveFolderUrl);
+      if (!driveFolderUrl) return res.status(400).json({ error: INVALID_PHOTO_SOURCE });
+      const files = await listPropertyPhotos(driveFolderUrl, { fresh: true });
+      res.json({ driveFolderUrl, files, source: isGooglePhotosAlbumUrl(driveFolderUrl) ? 'album' : 'drive' });
     } catch (error) {
-      console.error('Erro ao consultar pasta do Drive:', error.message);
-      res.status(error.status || 502).json({ error: error.message || 'Não foi possível consultar a pasta do Drive.' });
+      console.error('Erro ao consultar as fotos do imóvel:', error.message);
+      res.status(error.status || 502).json({ error: error.message || 'Não foi possível consultar as fotos.' });
     }
   });
 
@@ -734,7 +752,7 @@ export function createPropertyRouter(prisma, requireAuth, { listingRefreshOption
       const failed = [];
       for (const property of batch) {
         try {
-          const files = await listDriveFolderImages(property.driveFolderUrl);
+          const files = await listPropertyPhotos(property.driveFolderUrl, { fresh: true });
           const saved = await prisma.property.update({
             where: { id: property.id },
             data: { driveCoverFileId: files[0]?.id || null },
@@ -753,7 +771,7 @@ export function createPropertyRouter(prisma, requireAuth, { listingRefreshOption
       });
     } catch (error) {
       console.error('Erro ao atualizar fotos do Drive:', error.message);
-      res.status(500).json({ error: 'Não foi possível atualizar as fotos do Google Drive.' });
+      res.status(500).json({ error: 'Não foi possível atualizar as fotos dos imóveis.' });
     }
   });
 
@@ -891,10 +909,10 @@ export function createPropertyRouter(prisma, requireAuth, { listingRefreshOption
       }
       if (data.driveFolderUrl) {
         try {
-          const files = await listDriveFolderImages(data.driveFolderUrl);
+          const files = await listPropertyPhotos(data.driveFolderUrl);
           data.driveCoverFileId = files[0]?.id || null;
         } catch (error) {
-          console.warn('Cadastro seguirá sem capa do Drive:', error.message);
+          console.warn('Cadastro seguirá sem capa das fotos:', error.message);
         }
       }
       const property = await prisma.property.create({ data });
@@ -929,10 +947,10 @@ export function createPropertyRouter(prisma, requireAuth, { listingRefreshOption
       if (errors.length) return res.status(400).json({ error: errors[0], details: errors });
       if (data.driveFolderUrl && !data.driveCoverFileId) {
         try {
-          const files = await listDriveFolderImages(data.driveFolderUrl);
+          const files = await listPropertyPhotos(data.driveFolderUrl);
           data.driveCoverFileId = files[0]?.id || null;
         } catch (error) {
-          console.warn('Atualização seguirá sem capa do Drive:', error.message);
+          console.warn('Atualização seguirá sem capa das fotos:', error.message);
         }
       }
       const property = await prisma.property.update({ where: { id }, data });

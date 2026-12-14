@@ -4,6 +4,7 @@ import { Copy, Crosshair, Download, FolderOpen, Home, ImagePlus, Images, LoaderC
 import Button from '../components/ui/Button';
 import TaskPropertyPicker from '../components/TaskPropertyPicker';
 import DrivePhotoPicker from '../components/post-cover/DrivePhotoPicker';
+import { photoSourceNames, photoSourceNotice } from '../utils/photoSource';
 import { formLabelClass, surfaceClass, textAreaClass } from '../components/ui/styles';
 import useMobileLayout from '../hooks/useMobileLayout';
 import { useToast } from '../hooks/useToast';
@@ -88,14 +89,8 @@ async function photoFromBlob(blob, name, driveId = null, edit = null) {
   }
 }
 
-// Fotos da pasta do Drive do imóvel e, quando não há nenhuma, o motivo (para a pessoa saber o que fazer).
+// Fotos do imóvel (pasta do Drive ou álbum do Google Fotos) e, quando não há nenhuma, o motivo (ver photoSourceNotice).
 const NO_DRIVE = { status: '', files: [], message: '' };
-const DRIVE_NOTICES = {
-  missing: 'Este imóvel não tem pasta do Drive cadastrada. Cadastre o link da pasta no imóvel para escolher as fotos aqui.',
-  unreachable: 'O sistema não consegue abrir a pasta do Drive deste imóvel. Confira o link da pasta no cadastro ou compartilhe a pasta com a conta do sistema.',
-  empty: 'A pasta do Drive deste imóvel está vazia. Coloque as fotos nela ou use fotos do computador.',
-  error: 'Não foi possível buscar as fotos do Drive agora.',
-};
 
 async function loadDrivePhotos(details) {
   if (!details.driveFolderUrl) return { ...NO_DRIVE, status: 'missing' };
@@ -111,7 +106,7 @@ async function loadDrivePhotos(details) {
 
 async function drivePhoto(file) {
   const response = await fetch(propertyDriveImageUrl(file.id), { credentials: 'include' });
-  if (!response.ok) throw new Error('Não foi possível baixar a foto do Drive.');
+  if (!response.ok) throw new Error('Não foi possível baixar a foto do imóvel.');
   return photoFromBlob(await response.blob(), file.name, file.id);
 }
 
@@ -831,7 +826,7 @@ export default function PostCoverGenerator() {
           </div>
           <button type="button" onClick={() => setPriceNotice(null)} aria-label="Fechar aviso" className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-amber-700 hover:bg-amber-100"><X className="h-4 w-4" /></button>
         </div>}
-        {!propertyId && <p className="text-xs text-gray-500">Escolha um imóvel para preencher cidade, bairro e valor, usar as fotos do Drive e guardar a capa nele. Também dá para montar a capa sem imóvel, com fotos do computador.</p>}
+        {!propertyId && <p className="text-xs text-gray-500">Escolha um imóvel para preencher cidade, bairro e valor, usar as fotos dele (pasta do Drive ou álbum do Google Fotos) e guardar a capa nele. Também dá para montar a capa sem imóvel, com fotos do computador.</p>}
       </Section>
 
       <Section title="Layout">
@@ -864,7 +859,7 @@ export default function PostCoverGenerator() {
           })}
         </div>
         {driveFiles.length > 0 && <Button variant="primarySoft" className="w-full" onClick={() => setPickerOpen(true)}>
-          <Images className="h-4 w-4" aria-hidden="true" />Escolher fotos do Drive ({driveFiles.length})
+          <Images className="h-4 w-4" aria-hidden="true" />Escolher fotos {photoSourceNames(property?.driveFolderUrl).from} ({driveFiles.length})
         </Button>}
         <div className="flex flex-wrap gap-2">
           <Button variant="secondary" size="sm" onClick={() => pickFile(slot)} className="flex-1"><ImagePlus className="h-4 w-4" aria-hidden="true" />{slotCount === 1 ? 'Foto do computador' : `Foto ${slot + 1} do computador`}</Button>
@@ -893,11 +888,11 @@ export default function PostCoverGenerator() {
           </Link>}
         </div>}
         <input ref={fileInputRef} type="file" accept="image/*" className="hidden" onChange={event => applyLocalFile(event.target.files?.[0], pendingSlotRef.current)} />
-        {localPhotoInUse && <p className="text-xs text-gray-500">Fotos do computador não ficam guardadas no imóvel: {property.driveFolderUrl ? 'ao reabrir a capa, entram as fotos do Drive.' : 'ao reabrir a capa, escolha-as de novo.'}</p>}
-        {property && DRIVE_NOTICES[drive.status] && <div role="status" className="flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs leading-5 text-amber-900">
+        {localPhotoInUse && <p className="text-xs text-gray-500">Fotos do computador não ficam guardadas no imóvel: {property.driveFolderUrl ? `ao reabrir a capa, entram as fotos ${photoSourceNames(property.driveFolderUrl).from}.` : 'ao reabrir a capa, escolha-as de novo.'}</p>}
+        {property && photoSourceNotice(drive.status, property.driveFolderUrl) && <div role="status" className="flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs leading-5 text-amber-900">
           <FolderOpen className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
           <p>
-            {DRIVE_NOTICES[drive.status]}{drive.status === 'error' && drive.message ? ` ${drive.message}` : ''}
+            {photoSourceNotice(drive.status, property.driveFolderUrl, 'use fotos do computador')}{drive.status === 'error' && drive.message ? ` ${drive.message}` : ''}
             {(drive.status === 'missing' || drive.status === 'unreachable') && <> <Link to={`/properties-map?property=${property.id}`} className="font-bold underline">Abrir o imóvel</Link></>}
           </p>
         </div>}

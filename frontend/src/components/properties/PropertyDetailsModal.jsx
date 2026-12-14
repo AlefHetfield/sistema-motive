@@ -11,6 +11,7 @@ import StatusBadge from '../ui/StatusBadge';
 import PropertyMetric from './PropertyMetric';
 import PropertyPhotoViewer from './PropertyPhotoViewer';
 import { LAND_CONFIGURATION_RANGES, propertyLandConfiguration } from '../../utils/landConfiguration';
+import { photoSourceNames } from '../../utils/photoSource';
 import { cleanPropertyTitle, informed, propertyAddressLines, propertyAvailability, propertyCardTitle, propertyMapsUrl, propertyMetrics, propertySubtitle } from '../../utils/propertyDisplay';
 
 // Avisos embaixo, no centro, como no mapa: em cima cobririam o fechar da janela.
@@ -221,7 +222,7 @@ export default function PropertyDetailsModal({ propertyId, onClose }) {
 
         {(siteUrl || driveUrl || mapsUrl) && <nav aria-label="Links do imóvel" className="flex flex-wrap gap-2">
           {siteUrl && <LinkButton href={siteUrl} icon={Globe}>Anúncio no site</LinkButton>}
-          {driveUrl && <LinkButton href={driveUrl} icon={FolderOpen}>Pasta de fotos no Drive</LinkButton>}
+          {driveUrl && <LinkButton href={driveUrl} icon={FolderOpen}>{photoSourceNames(driveUrl).link}</LinkButton>}
           {mapsUrl && <LinkButton href={mapsUrl} icon={MapPinned}>Google Maps</LinkButton>}
         </nav>}
 
@@ -257,7 +258,7 @@ export default function PropertyDetailsModal({ propertyId, onClose }) {
             disabled={isLoadingPhotos || Boolean(photoDownload) || !driveGallery.length} title={driveGallery.length ? downloadAllHint : undefined}
             buttonClassName="inline-flex min-h-11 min-w-0 max-w-full items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-sm font-semibold text-primary transition hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 disabled:cursor-default disabled:text-slate-500 disabled:hover:bg-white">
             {isLoadingPhotos || photoDownload ? <LoaderCircle size={16} aria-hidden="true" className="shrink-0 motion-safe:animate-spin" /> : <Download size={16} aria-hidden="true" className="shrink-0" />}
-            <span className="truncate">{isLoadingPhotos ? 'Buscando fotos…' : photoDownload ? photoDownloadLabel : driveGallery.length ? `Baixar fotos (${driveGallery.length})` : 'Sem fotos no Drive'}</span>
+            <span className="truncate">{isLoadingPhotos ? 'Buscando fotos…' : photoDownload ? photoDownloadLabel : driveGallery.length ? `Baixar fotos (${driveGallery.length})` : `Sem fotos ${photoSourceNames(property.driveFolderUrl).inPlace}`}</span>
           </PhotoDownloadMenu>
           {photoEditorHref && <Link to={photoEditorHref()} target="_blank" rel="noopener" title="Clarear, corrigir a cor e endireitar as fotos (abre em outra aba)"
             className="inline-flex min-h-11 min-w-0 items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-sm font-semibold text-primary transition hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30">

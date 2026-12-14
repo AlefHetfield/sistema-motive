@@ -15,6 +15,7 @@
     "test:property-availability": "node --test scripts/verify-property-availability.mjs",
     "test:post-cover": "node --test scripts/verify-post-cover-settings.mjs",
     "test:photo-edits": "node --test scripts/verify-property-photo-edits.mjs",
+    "test:google-photos": "node --test scripts/verify-google-photos.mjs",
     "test:property-listing-refresh": "node --test scripts/verify-property-listing-refresh.mjs",
     "test:property-listing-refresh:db": "node --test scripts/verify-property-listing-refresh-db.mjs",
     "test:land-configuration": "node --test scripts/verify-land-configuration.mjs",

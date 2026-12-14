@@ -3,11 +3,12 @@ import { Check, ExternalLink, Images, X } from 'lucide-react';
 import Button from '../ui/Button';
 import useDialog from '../ui/useDialog';
 import { propertyDriveImageUrl, propertyDriveThumbUrl } from '../../services/api';
+import { photoSourceNames } from '../../utils/photoSource';
 
 const POSITIONS = 3;
 const POSITION_LABELS = ['Foto 1 · principal', 'Foto 2', 'Foto 3'];
 
-// Miniatura leve gerada pelo Drive; se ela falhar, usa a foto inteira.
+// Miniatura leve (do Drive ou do Google Fotos); se ela falhar, usa a foto inteira.
 function DriveThumb({ id, className }) {
   const [fallback, setFallback] = useState(false);
   return <img src={fallback ? propertyDriveImageUrl(id) : propertyDriveThumbUrl(id)} alt="" loading="lazy" decoding="async"
@@ -23,11 +24,12 @@ const initialSelection = (photos, files) => Array.from({ length: POSITIONS }, (_
 });
 
 /**
- * Janela para escolher as fotos da capa entre as da pasta do Drive do imóvel. As fotos entram na ordem dos cliques
+ * Janela para escolher as fotos da capa entre as do imóvel (pasta do Drive ou álbum do Google Fotos). As fotos entram na ordem dos cliques
  * (a 1ª é a principal); clicar numa foto marcada tira ela da capa.
  * onApply recebe as 3 posições: { kind: 'drive', file } | { kind: 'local' } | null.
  */
 export default function DrivePhotoPicker({ files, photos, slotCount, folderUrl, propertyTitle, onClose, onApply }) {
+  const names = photoSourceNames(folderUrl);
   const dialogRef = useRef(null);
   const [selection, setSelection] = useState(() => initialSelection(photos, files));
   const [notice, setNotice] = useState('');
@@ -59,13 +61,13 @@ export default function DrivePhotoPicker({ files, photos, slotCount, folderUrl, 
         <div className="flex min-w-0 gap-3">
           <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary"><Images className="h-5 w-5" aria-hidden="true" /></span>
           <div className="min-w-0">
-            <h2 id="drive-picker-title" className="text-lg font-bold text-gray-900">Fotos do Drive</h2>
+            <h2 id="drive-picker-title" className="text-lg font-bold text-gray-900">Fotos {names.from}</h2>
             <p className="truncate text-sm text-gray-500">{files.length} {files.length === 1 ? 'foto' : 'fotos'}{propertyTitle ? ` · ${propertyTitle}` : ''}</p>
           </div>
         </div>
         <div className="flex shrink-0 items-center gap-1">
           {folderUrl && <a href={folderUrl} target="_blank" rel="noopener noreferrer" className="hidden items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-bold text-primary hover:bg-primary/5 sm:inline-flex">
-            <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />Abrir a pasta
+            <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />{names.open}
           </a>}
           <button type="button" onClick={onClose} className="rounded-lg p-2 text-gray-400 transition hover:bg-gray-100 hover:text-gray-700" aria-label="Fechar"><X className="h-5 w-5" /></button>
         </div>
@@ -76,7 +78,7 @@ export default function DrivePhotoPicker({ files, photos, slotCount, folderUrl, 
       </p>
 
       <div className="thin-scrollbar min-h-0 flex-1 overflow-y-auto p-3 sm:p-4">
-        <ul className="grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-5" aria-label="Fotos da pasta do Drive">
+        <ul className="grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-5" aria-label={`Fotos ${names.inPlace}`}>
           {files.map(file => {
             const index = positionOf(file.id);
             const selected = index >= 0;

@@ -7,6 +7,7 @@ import { photoEditMap } from '../utils/photoEditStore';
 import { photoEditorSupported } from '../utils/photoEnhanceClient';
 import { checkPropertyPhotos, downloadEnhancedPhotosZip, preferredPreset } from '../utils/propertyPhotoTools';
 import { watermarkJob } from '../utils/watermark';
+import { photoSourceNames } from '../utils/photoSource';
 import useWatermarkSettings, { WATERMARK_LOGO_URL } from './useWatermarkSettings';
 import usePhotoOutput from './usePhotoOutput';
 
@@ -91,14 +92,15 @@ export default function usePropertyPhotos(property, { title = '', toastOptions }
   // Download das fotos do Drive (a capa do site fica de fora: é de outro endereço e já costuma estar na pasta).
   const photoFilePrefix = safeFileName([property?.code, title || property?.title].filter(Boolean).join(' - '), 'Imovel');
   const drivePhotosBytes = drivePhotos.reduce((sum, file) => sum + (Number(file.size) || 0), 0);
-  const downloadAllHint = `Baixar ${plural(driveGallery.length, 'foto', 'fotos')} do Drive${drivePhotosBytes ? ` (${fileSize(drivePhotosBytes)})` : ''} em um arquivo .zip`;
+  const sourceNames = photoSourceNames(folder);
+  const downloadAllHint = `Baixar ${plural(driveGallery.length, 'foto', 'fotos')} ${sourceNames.from}${drivePhotosBytes ? ` (${fileSize(drivePhotosBytes)})` : ''} em um arquivo .zip`;
   // Originais: do jeito que estão no Drive. Realçadas: clareadas e com a cor acertada, com os ajustes do imóvel.
   // Com marca d'água: o logo no jeito escolhido no editor (mesmo com a marca desligada lá), sobre as realçadas ou,
   // se a pessoa escolheu as originais no editor, sobre as fotos sem edição.
   const downloadOptions = enhancedAvailable && driveGallery.length ? {
     enhanced: `Clareadas, com a cor e as janelas acertadas e os ajustes do editor. JPG ${preferredPreset().id === 'portal' ? 'para portais (1920 px)' : 'em alta qualidade'}.`,
     watermark: `${output === 'original' ? 'Originais, sem edição' : 'Realçadas'}, com o logo da Motive do jeito que você deixou no editor de fotos.`,
-    original: `Do jeito que estão no Drive${drivePhotosBytes ? ` (${fileSize(drivePhotosBytes)})` : ''}.`,
+    original: `Do jeito que estão ${sourceNames.inPlace}${drivePhotosBytes ? ` (${fileSize(drivePhotosBytes)})` : ''}.`,
   } : null;
   const downloadAllPhotos = async (kind = 'original') => {
     if (photoDownload || !driveGallery.length) return;

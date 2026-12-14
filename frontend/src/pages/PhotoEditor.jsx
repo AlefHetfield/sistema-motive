@@ -21,8 +21,9 @@ import { announcePhotoEdits, driveLongSide, handPhotoToCover, needsAnalysis, pho
 import { createPhotoWorker, photoEditorSupported } from '../utils/photoEnhanceClient';
 import { PRESET_KEY, isHeicFile, preferredPresetId } from '../utils/propertyPhotoTools';
 import { watermarkJob } from '../utils/watermark';
+import { photoSourceNames, photoSourceNotice } from '../utils/photoSource';
 
-// Editor de fotos de imóveis: abre as fotos da pasta do Drive do imóvel (ou do computador/celular), corrige
+// Editor de fotos de imóveis: abre as fotos do imóvel (pasta do Drive ou álbum do Google Fotos) ou do computador/celular, corrige
 // sozinho a luz, as janelas, a cor e a inclinação, e baixa em JPG ou num .zip (com a marca d'água, se a pessoa quiser).
 // Quem só quer a marca d'água escolhe "Originais": as fotos saem sem nenhuma edição.
 // Tudo acontece no navegador, em dois workers (um para a foto aberta, outro para analisar e exportar as demais).
@@ -33,12 +34,6 @@ const ANALYZE_AT_ONCE = 3;
 const SAVE_DELAY = 400;
 const KEEP_BLOBS = 4;
 const NO_DRIVE = { status: '', files: [], message: '' };
-const DRIVE_NOTICES = {
-  missing: 'Este imóvel não tem pasta do Drive cadastrada. Cadastre o link da pasta no imóvel, ou envie as fotos do computador.',
-  unreachable: 'O sistema não consegue abrir a pasta do Drive deste imóvel. Confira o link no cadastro ou compartilhe a pasta com a conta do sistema.',
-  empty: 'A pasta do Drive deste imóvel está vazia. Coloque as fotos nela ou envie do computador.',
-  error: 'Não foi possível buscar as fotos do Drive agora.',
-};
 
 // Foto do Drive já analisada antes (por qualquer pessoa) abre pronta, com o ajuste guardado no imóvel. Com a
 // análise de uma versão anterior das contas, é analisada de novo e continua com o ajuste que alguém fez.
@@ -57,7 +52,7 @@ const canShareFiles = () => typeof navigator !== 'undefined' && typeof navigator
 
 async function fetchBlob(url) {
   const response = await fetch(url, { credentials: 'include' });
-  if (!response.ok) throw new Error('Não foi possível baixar a foto do Drive.');
+  if (!response.ok) throw new Error('Não foi possível baixar a foto do imóvel.');
   return response.blob();
 }
 
@@ -679,7 +674,7 @@ export default function PhotoEditor() {
     : <div className="max-w-md px-6 text-center">
       <span className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-white/10 text-[#E2B867]"><WandSparkles className="h-7 w-7" aria-hidden="true" /></span>
       <p className="text-xl font-bold text-white [text-wrap:balance]">Fotos do anúncio prontas em segundos</p>
-      <p className="mt-2 text-sm leading-6 text-slate-300">Escolha um imóvel para abrir as fotos da pasta do Drive, ou envie fotos do celular ou do computador. O editor clareia, recupera as janelas, corrige a cor e endireita. As fotos originais não mudam.</p>
+      <p className="mt-2 text-sm leading-6 text-slate-300">Escolha um imóvel para abrir as fotos dele (da pasta do Drive ou do álbum do Google Fotos), ou envie fotos do celular ou do computador. O editor clareia, recupera as janelas, corrige a cor e endireita. As fotos originais não mudam.</p>
       <Button ref={startButtonRef} className="mt-5" onClick={() => fileInputRef.current?.click()}><ImagePlus className="h-4 w-4" aria-hidden="true" />Enviar fotos</Button>
       {!mobile && <p className="mt-3 text-xs text-slate-400">ou arraste as fotos para cá</p>}
     </div>;
@@ -731,15 +726,15 @@ export default function PhotoEditor() {
               : property ? <>
                 <p className="break-words font-bold text-gray-900">{property.title}</p>
                 <p className="text-xs text-gray-500">{[property.code, property.neighborhood, property.city].filter(Boolean).join(' · ')}</p>
-                {drive.status === 'ok' && <p className="mt-1 text-xs text-gray-500">{drive.files.length} {drive.files.length === 1 ? 'foto' : 'fotos'} na pasta do Drive</p>}
+                {drive.status === 'ok' && <p className="mt-1 text-xs text-gray-500">{drive.files.length} {drive.files.length === 1 ? 'foto' : 'fotos'} {photoSourceNames(property.driveFolderUrl).inPlace}</p>}
               </> : <p className="text-red-600">{propertyError || 'Imóvel não encontrado.'}</p>}
           </div>
           <button type="button" onClick={() => selectProperty(null)} aria-label="Desvincular imóvel" title="Desvincular imóvel" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-gray-400 hover:bg-slate-200 hover:text-gray-700"><X className="h-4 w-4" /></button>
         </div>}
-        {property && DRIVE_NOTICES[drive.status] && <div role="status" className="flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs leading-5 text-amber-900">
+        {property && photoSourceNotice(drive.status, property.driveFolderUrl) && <div role="status" className="flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs leading-5 text-amber-900">
           <FolderOpen className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
           <p>
-            {DRIVE_NOTICES[drive.status]}{drive.status === 'error' && drive.message ? ` ${drive.message}` : ''}
+            {photoSourceNotice(drive.status, property.driveFolderUrl, 'envie as fotos do computador')}{drive.status === 'error' && drive.message ? ` ${drive.message}` : ''}
             {(drive.status === 'missing' || drive.status === 'unreachable') && <> <Link to={`/properties-map?property=${property.id}`} className="font-bold underline">Abrir o imóvel</Link></>}
           </p>
         </div>}
@@ -782,7 +777,7 @@ export default function PhotoEditor() {
     </div>
     <ConfirmModal isOpen={confirmClear} onClose={() => setConfirmClear(false)} onConfirm={clearAll} confirmColor="red"
       title="Começar uma nova edição?" confirmText="Limpar tudo" cancelText="Continuar editando"
-      message={`${localCount === 1 ? 'A foto enviada do computador vai sair da edição, e os ajustes dela se perdem' : `As ${localCount} fotos enviadas do computador vão sair da edição, e os ajustes delas se perdem`}. Baixe antes o que quiser guardar.${property ? ' As fotos do Drive continuam com os ajustes salvos no imóvel.' : ''}`} />
+      message={`${localCount === 1 ? 'A foto enviada do computador vai sair da edição, e os ajustes dela se perdem' : `As ${localCount} fotos enviadas do computador vão sair da edição, e os ajustes delas se perdem`}. Baixe antes o que quiser guardar.${property ? ' As fotos do imóvel continuam com os ajustes salvos nele.' : ''}`} />
     {mobile && <div className="mobile-safe-bottom fixed inset-x-0 bottom-0 z-[60] border-t border-slate-200 bg-white/95 px-4 pt-3 shadow-[0_-8px_24px_rgba(15,23,42,.08)] backdrop-blur">{exportButtons}</div>}
   </div>;
 }

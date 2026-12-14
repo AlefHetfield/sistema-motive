@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { FolderOpen, ImageIcon, Loader2, MapPin, RefreshCw, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { fetchNextPropertyReference, fetchPropertyDrivePreview, fetchPropertySitePreview, geocodePropertyPlace, propertyDriveImageUrl, reverseGeocodePropertyCoordinates } from '../../services/api';
+import { photoSourceNames } from '../../utils/photoSource';
 import { PROPERTY_STATUSES } from './propertyConstants';
 import PropertyAddressSearch from './PropertyAddressSearch';
 import FancySelect from '../FancySelect';
@@ -221,7 +222,7 @@ export default function PropertyFormModal({ property, initialLocation, propertie
   };
 
   const refreshDrivePhotos = async () => {
-    if (!form.driveFolderUrl?.trim()) return toast.error('Informe o link da pasta de fotos do Google Drive.');
+    if (!form.driveFolderUrl?.trim()) return toast.error('Informe o link da pasta do Google Drive ou do álbum do Google Fotos.');
     setIsLoadingDrive(true);
     setDrivePreviewError('');
     try {
@@ -233,7 +234,8 @@ export default function PropertyFormModal({ property, initialLocation, propertie
         driveFolderUrl: result.driveFolderUrl || current.driveFolderUrl,
         driveCoverFileId: files[0]?.id || '',
       }));
-      toast.success(files.length ? `${files.length} foto(s) encontrada(s) no Drive.` : 'A pasta não possui imagens.');
+      const names = photoSourceNames(result.driveFolderUrl || form.driveFolderUrl);
+      toast.success(files.length ? `${files.length} foto(s) encontrada(s) ${names.inPlace}.` : `Não há fotos ${names.inPlace}.`);
     } catch (error) {
       setDrivePreview([]);
       setDrivePreviewError(error.message);
@@ -345,13 +347,13 @@ export default function PropertyFormModal({ property, initialLocation, propertie
               </div>
               <div className="sm:col-span-2">
                 <div className="flex items-end gap-2">
-                  <Field className="min-w-0 flex-1" label="Pasta de fotos no Google Drive" type="url" value={form.driveFolderUrl || ''} onChange={event => { update('driveFolderUrl', event.target.value); setDrivePreviewError(''); }} placeholder="https://drive.google.com/drive/folders/..." />
+                  <Field className="min-w-0 flex-1" label="Fotos: pasta do Google Drive ou álbum do Google Fotos" type="url" value={form.driveFolderUrl || ''} onChange={event => { update('driveFolderUrl', event.target.value); setDrivePreviewError(''); }} placeholder="https://drive.google.com/drive/folders/... ou https://photos.app.goo.gl/..." />
                   <button type="button" onClick={refreshDrivePhotos} disabled={isLoadingDrive || !form.driveFolderUrl} className="inline-flex h-[42px] shrink-0 items-center gap-2 rounded-xl border border-gray-200 bg-white px-3.5 text-sm font-bold text-gray-600 hover:border-primary/30 hover:bg-primary/5 hover:text-primary disabled:cursor-not-allowed disabled:opacity-50">
                     {isLoadingDrive ? <Loader2 className="h-4 w-4 animate-spin" /> : <FolderOpen className="h-4 w-4" />}
                     <span className="hidden sm:inline">Carregar fotos</span>
                   </button>
                 </div>
-                <p className={`mt-1.5 text-xs ${drivePreviewError ? 'text-amber-600' : 'text-gray-400'}`}>{drivePreviewError || (drivePreview.length ? `${drivePreview.length} foto(s) vinculada(s). O Drive será usado na galeria e como alternativa à foto do site.` : 'Cole o link da pasta para usar as imagens na galeria e como alternativa à foto do site.')}</p>
+                <p className={`mt-1.5 text-xs ${drivePreviewError ? 'text-amber-600' : 'text-gray-400'}`}>{drivePreviewError || (drivePreview.length ? `${drivePreview.length} foto(s) vinculada(s). Elas serão usadas na galeria e como alternativa à foto do site.` : 'Cole o link da pasta do Drive ou do álbum compartilhado do Google Fotos para usar as fotos na galeria e como alternativa à foto do site.')}</p>
                 {drivePreview.length > 0 && <div className="mt-2 flex gap-2 overflow-x-auto pb-1">{drivePreview.slice(0, 8).map((file, index) => <img key={file.id} src={propertyDriveImageUrl(file.id)} alt={file.name || `Foto ${index + 1}`} className={`h-16 w-24 shrink-0 rounded-lg object-cover ring-2 ${index === 0 ? 'ring-primary' : 'ring-transparent'}`} />)}</div>}
               </div>
               <div className="overflow-hidden rounded-xl border border-gray-200 bg-gray-50 sm:col-span-2">
