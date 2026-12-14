@@ -636,4 +636,5 @@ export function enhancedPhotoName({ index, name, code = '' }) {
   return `${[code ? safeFileName(code) : '', number, safeFileName(withoutExtension(name), 'foto')].filter(Boolean).join(' - ')}.jpg`;
 }
 
-export const enhancedZipName = (property, { watermark = false } = {}) => `${safeFileName([property?.code, property?.title].filter(Boolean).join(' - '), 'Fotos')} - ${watermark ? "fotos com marca d'água" : 'fotos editadas'}.zip`;
+// O .zip diz como as fotos saíram: com marca d'água, originais (sem edição) ou editadas.
+export const enhancedZipName = (property, { watermark = false, original = false } = {}) => `${safeFileName([property?.code, property?.title].filter(Boolean).join(' - '), 'Fotos')} - ${watermark ? "fotos com marca d'água" : original ? 'fotos originais' : 'fotos editadas'}.zip`;

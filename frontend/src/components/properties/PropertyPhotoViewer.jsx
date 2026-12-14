@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom';
 import { ChevronLeft, ChevronRight, Download, FolderDown, ImageIcon, Loader2, WandSparkles, X } from 'lucide-react';
 import Button from '../ui/Button';
 import PhotoDownloadMenu from './PhotoDownloadMenu';
+import { downloadProgressLabel } from '../../hooks/usePropertyPhotos';
 
 // No celular só o ícone aparece (o nome fica no aria-label); a área de toque continua com 44px.
 const actionClass = 'inline-flex h-11 min-w-11 items-center justify-center gap-2 rounded-xl border border-slate-200 px-3 text-sm font-semibold text-slate-600 transition hover:bg-slate-100 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 disabled:cursor-progress disabled:opacity-70';
@@ -80,7 +81,7 @@ export default function PropertyPhotoViewer({ photos = [], index = 0, onIndexCha
       setSavingPhotoId(null);
     }
   };
-  const allLabel = downloadProgress ? `${downloadProgress.kind === 'original' ? 'Baixando' : 'Realçando'} ${downloadProgress.done} de ${downloadProgress.total}` : `Baixar todas (${downloadAllCount})`;
+  const allLabel = downloadProgress ? downloadProgressLabel(downloadProgress) : `Baixar todas (${downloadAllCount})`;
 
   return createPortal(
     <div className="mobile-safe-overlay fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/75 p-2 backdrop-blur-sm sm:p-5">

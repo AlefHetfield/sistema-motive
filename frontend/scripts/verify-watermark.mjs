@@ -1,10 +1,12 @@
 // Marca d'água: o logo cai no lugar escolhido, no tamanho certo para foto deitada e em pé, nunca passa da foto,
 // e o jeito de cada pessoa fica guardado separado. O padrão é o modelo da Motive: no centro, médio e suave.
+// Também a escolha de como as fotos saem do editor (realçadas ou originais), guardada do mesmo jeito.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { enhancedZipName } from '../src/utils/photoEnhance.js';
+import { PHOTO_OUTPUT_STORAGE, readUserSetting, sanitizePhotoOutput, saveUserSetting, userSettingKey } from '../src/utils/userSettings.js';
 import {
-  WATERMARK_DEFAULTS, WATERMARK_POSITIONS, isDefaultWatermarkStyle, readWatermark, sanitizeWatermark, saveWatermark, watermarkJob, watermarkRect, watermarkStorageKey,
+  WATERMARK_DEFAULTS, WATERMARK_POSITIONS, WATERMARK_STORAGE, isDefaultWatermarkStyle, sanitizeWatermark, watermarkJob, watermarkRect,
 } from '../src/utils/watermark.js';
 
 const LOGO = { width: 2000, height: 1375 };
@@ -67,14 +69,25 @@ test('valores estranhos voltam para os limites ou o padrão', () => {
 
 test('cada pessoa tem o seu jeito guardado, e o guardado com defeito volta ao padrão', () => {
   const storage = memoryStorage();
-  assert.ok(saveWatermark(7, { enabled: true, position: 'bottom-right', size: 0.3, opacity: 0.5 }, storage));
-  assert.deepEqual(readWatermark(7, storage), { enabled: true, position: 'bottom-right', size: 0.3, opacity: 0.5 });
-  assert.deepEqual(readWatermark(8, storage), sanitizeWatermark(null), 'Outra pessoa continua no padrão');
-  assert.notEqual(watermarkStorageKey(7), watermarkStorageKey(8));
-  storage.setItem(watermarkStorageKey(9), '{quebrado');
-  assert.deepEqual(readWatermark(9, storage), sanitizeWatermark(null));
+  const key = userId => userSettingKey(WATERMARK_STORAGE, userId);
+  assert.equal(key(7), 'motive:marca-dagua:v1:7', 'A mesma chave de antes: quem já escolheu não perde');
+  assert.ok(saveUserSetting(key(7), { enabled: true, position: 'bottom-right', size: 0.3, opacity: 0.5 }, storage));
+  assert.deepEqual(readUserSetting(key(7), sanitizeWatermark, storage), { enabled: true, position: 'bottom-right', size: 0.3, opacity: 0.5 });
+  assert.deepEqual(readUserSetting(key(8), sanitizeWatermark, storage), sanitizeWatermark(null), 'Outra pessoa continua no padrão');
+  storage.setItem(key(9), '{quebrado');
+  assert.deepEqual(readUserSetting(key(9), sanitizeWatermark, storage), sanitizeWatermark(null));
   const full = { getItem: () => null, setItem: () => { throw new Error('QuotaExceededError'); } };
-  assert.equal(saveWatermark(7, WATERMARK_DEFAULTS, full), false, 'Sem espaço: não quebra');
+  assert.equal(saveUserSetting(key(7), WATERMARK_DEFAULTS, full), false, 'Sem espaço: não quebra');
+});
+
+test('as fotos saem realçadas, a não ser que a pessoa escolha as originais', () => {
+  const storage = memoryStorage();
+  const key = userSettingKey(PHOTO_OUTPUT_STORAGE, 3);
+  assert.equal(readUserSetting(key, sanitizePhotoOutput, storage), 'enhanced');
+  saveUserSetting(key, 'original', storage);
+  assert.equal(readUserSetting(key, sanitizePhotoOutput, storage), 'original');
+  assert.equal(readUserSetting(userSettingKey(PHOTO_OUTPUT_STORAGE, 4), sanitizePhotoOutput, storage), 'enhanced', 'Outra pessoa continua com as realçadas');
+  for (const strange of ['ORIGINAL', 1, null, { value: 'original' }]) assert.equal(sanitizePhotoOutput(strange), 'enhanced');
 });
 
 test('o pedido para o worker só sai com a marca ligada e o logo à mão', () => {
@@ -88,4 +101,6 @@ test('o .zip com marca d\'água tem nome próprio', () => {
   assert.equal(enhancedZipName(property), 'CA0123 - Casa no Centro - fotos editadas.zip');
   assert.equal(enhancedZipName(property, { watermark: true }), "CA0123 - Casa no Centro - fotos com marca d'água.zip");
   assert.equal(enhancedZipName(null, { watermark: true }), "Fotos - fotos com marca d'água.zip");
+  assert.equal(enhancedZipName(property, { original: true }), 'CA0123 - Casa no Centro - fotos originais.zip');
+  assert.equal(enhancedZipName(property, { original: true, watermark: true }), "CA0123 - Casa no Centro - fotos com marca d'água.zip");
 });

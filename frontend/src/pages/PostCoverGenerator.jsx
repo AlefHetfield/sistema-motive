@@ -481,7 +481,7 @@ export default function PostCoverGenerator() {
       });
       // Foto mandada pelo editor de fotos ("Criar capa com esta foto"): entra como principal e as outras seguem a capa guardada.
       const lead = handoff?.lead || null;
-      if (lead) setEnhance(true); // a foto vem com os ajustes feitos no editor
+      if (lead) setEnhance(handoff.enhance !== false); // a foto vem com os ajustes do editor (ou sem edição, se lá saem as originais)
       if (lead?.kind === 'local') {
         photoFromBlob(lead.blob, lead.name, null, lead.edit).then(photo => { if (active) placePhoto(0, photo); }).catch(() => {});
         setActiveSlot(0);
@@ -514,9 +514,10 @@ export default function PostCoverGenerator() {
   // Sem imóvel, a foto do computador mandada pelo editor de fotos entra como principal.
   useEffect(() => {
     if (propertyId) return;
-    const lead = takeCoverHandoff('')?.lead;
+    const handoff = takeCoverHandoff('');
+    const lead = handoff?.lead;
     if (lead?.kind !== 'local') return;
-    setEnhance(true);
+    setEnhance(handoff.enhance !== false);
     photoFromBlob(lead.blob, lead.name, null, lead.edit).then(photo => placePhoto(0, photo)).catch(() => {});
     // A foto do editor só vale ao abrir a página.
     // eslint-disable-next-line react-hooks/exhaustive-deps

@@ -39,24 +39,8 @@ export function sanitizeWatermark(value) {
 export const isDefaultWatermarkStyle = settings => settings.position === WATERMARK_DEFAULTS.position
   && settings.size === WATERMARK_DEFAULTS.size && settings.opacity === WATERMARK_DEFAULTS.opacity;
 
-export const watermarkStorageKey = userId => `motive:marca-dagua:v1:${userId ?? 'sem-usuario'}`;
-
-export function readWatermark(userId, storage = globalThis.localStorage) {
-  try {
-    return sanitizeWatermark(JSON.parse(storage?.getItem(watermarkStorageKey(userId)) || 'null'));
-  } catch {
-    return sanitizeWatermark(null);
-  }
-}
-
-export function saveWatermark(userId, settings, storage = globalThis.localStorage) {
-  try {
-    storage?.setItem(watermarkStorageKey(userId), JSON.stringify(sanitizeWatermark(settings)));
-    return true;
-  } catch {
-    return false; // navegador sem espaço ou em modo privado: vale só até fechar a página
-  }
-}
+// Onde fica guardado o jeito de cada pessoa (com o id do usuário no fim; ver utils/userSettings.js).
+export const WATERMARK_STORAGE = 'motive:marca-dagua:v1';
 
 // Onde o logo fica numa foto photoWidth × photoHeight, em pixels: { x, y, width, height }. Nunca passa da foto.
 export function watermarkRect(photoWidth, photoHeight, logoWidth, logoHeight, settings) {

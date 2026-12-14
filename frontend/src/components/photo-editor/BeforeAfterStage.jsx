@@ -31,8 +31,9 @@ function WatermarkOverlay({ watermark, size, style }) {
 
 /**
  * A foto grande: em "Comparar", a cortina divide o antes (esquerda) e o depois (direita); em "Resultado", só o
- * depois, e segurar o clique, o dedo ou a barra de espaço mostra o original. Os canvases são desenhados pela página.
- * watermark: { url, position, size, opacity } para mostrar a marca d'água no depois.
+ * depois, e segurar o clique, o dedo ou a barra de espaço mostra o original. Em "original" (fotos que saem sem
+ * edição), só a foto como foi tirada. Os canvases são desenhados pela página.
+ * watermark: { url, position, size, opacity } para mostrar a marca d'água no depois (ou na original).
  */
 export default function BeforeAfterStage({ size, ready, busy, mode, beforeRef, afterRef, photoName, watermark = null }) {
   const [split, setSplit] = useState(0.5);
@@ -40,13 +41,14 @@ export default function BeforeAfterStage({ size, ready, busy, mode, beforeRef, a
   const [holding, setHolding] = useState(false);
   const ratio = size ? size.width / size.height : 4 / 3;
   const compare = mode === 'compare';
+  const original = mode === 'original';
 
   const moveSplit = event => {
     const box = event.currentTarget.getBoundingClientRect();
     setSplit(Math.min(1, Math.max(0, (event.clientX - box.left) / box.width)));
   };
   const handlePointerDown = event => {
-    if (!ready || event.button > 0) return;
+    if (!ready || original || event.button > 0) return;
     event.currentTarget.setPointerCapture(event.pointerId);
     if (compare) { setDragging(true); moveSplit(event); } else setHolding(true);
   };
@@ -65,18 +67,19 @@ export default function BeforeAfterStage({ size, ready, busy, mode, beforeRef, a
     setHolding(down);
   };
   const showOriginal = !compare && holding;
-  const afterStyle = compare ? { clipPath: `inset(0 0 0 ${split * 100}%)` } : { opacity: showOriginal ? 0 : 1 };
+  const afterStyle = original ? { opacity: 0 } : compare ? { clipPath: `inset(0 0 0 ${split * 100}%)` } : { opacity: showOriginal ? 0 : 1 };
 
   return <div className="relative h-full w-full p-3 sm:p-4">
     <div className="grid h-full w-full place-items-center [container-type:size]">
       <div style={{ width: `min(100cqw, calc(100cqh * ${ratio}))`, aspectRatio: size ? `${size.width} / ${size.height}` : undefined }}
         onPointerDown={handlePointerDown} onPointerMove={handlePointerMove} onPointerUp={endPointer} onPointerCancel={endPointer} onLostPointerCapture={endPointer}
-        className={`relative touch-none select-none overflow-hidden rounded-lg shadow-[0_12px_40px_rgba(0,0,0,.45)] transition-opacity ${ready ? 'opacity-100' : 'opacity-0'} ${compare ? 'cursor-ew-resize' : 'cursor-pointer'}`}>
-        <canvas ref={beforeRef} aria-hidden="true" className="block h-full w-full" />
-        <canvas ref={afterRef} role="img" aria-label={`${photoName || 'Foto'} depois da correção${watermark ? `, com a marca d'água` : ''}`}
-          style={afterStyle} className="absolute inset-0 h-full w-full" />
-        {watermark && <WatermarkOverlay watermark={watermark} size={size} style={afterStyle} />}
-        {compare ? <>
+        className={`relative touch-none select-none overflow-hidden rounded-lg shadow-[0_12px_40px_rgba(0,0,0,.45)] transition-opacity ${ready ? 'opacity-100' : 'opacity-0'} ${original ? '' : compare ? 'cursor-ew-resize' : 'cursor-pointer'}`}>
+        <canvas ref={beforeRef} className="block h-full w-full"
+          {...(original ? { role: 'img', 'aria-label': `${photoName || 'Foto'} sem edição${watermark ? `, com a marca d'água` : ''}` } : { 'aria-hidden': 'true' })} />
+        <canvas ref={afterRef} style={afterStyle} className="absolute inset-0 h-full w-full"
+          {...(original ? { 'aria-hidden': 'true' } : { role: 'img', 'aria-label': `${photoName || 'Foto'} depois da correção${watermark ? `, com a marca d'água` : ''}` })} />
+        {watermark && <WatermarkOverlay watermark={watermark} size={size} style={original ? undefined : afterStyle} />}
+        {original ? <span className={`${tagClass} left-3 top-3`}>Original</span> : compare ? <>
           <span className={`${tagClass} left-3 top-3`}>Antes</span>
           <span className={`${tagClass} right-3 top-3`}>Depois</span>
           <div role="slider" tabIndex={ready ? 0 : -1} aria-label="Comparar antes e depois" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(split * 100)}

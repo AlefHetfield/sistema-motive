@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { ChevronLeft, ChevronRight, CloudAlert, CloudCheck, Download, FolderDown, FolderOpen, Home, ImagePlus, LoaderCircle, Share2, Stamp, WandSparkles, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, CloudAlert, CloudCheck, Download, FolderDown, FolderOpen, Home, ImagePlus, Images, LoaderCircle, Share2, Stamp, WandSparkles, X } from 'lucide-react';
 import Button from '../components/ui/Button';
 import TaskPropertyPicker from '../components/TaskPropertyPicker';
 import BeforeAfterStage, { StageModeSwitch } from '../components/photo-editor/BeforeAfterStage';
@@ -13,6 +13,7 @@ import useMobileLayout from '../hooks/useMobileLayout';
 import { useDelayedFlag } from '../hooks/useDelayedFlag';
 import { useToast } from '../hooks/useToast';
 import useWatermarkSettings, { WATERMARK_LOGO_URL } from '../hooks/useWatermarkSettings';
+import usePhotoOutput from '../hooks/usePhotoOutput';
 import { fetchPropertyDetails, fetchPropertyDrivePhotos, fetchPropertyPhotoEdits, propertyDriveImageUrl, propertyDriveThumbUrl, savePropertyPhotoEdits } from '../services/api';
 import { createZip, saveBlob } from '../utils/photoDownload';
 import { EXPORT_PRESETS, copySettings, defaultSettings, enhancedPhotoName, enhancedZipName, isDefaultSettings } from '../utils/photoEnhance';
@@ -22,9 +23,11 @@ import { PRESET_KEY, isHeicFile, preferredPresetId } from '../utils/propertyPhot
 import { watermarkJob } from '../utils/watermark';
 
 // Editor de fotos de imóveis: abre as fotos da pasta do Drive do imóvel (ou do computador/celular), corrige
-// sozinho a luz, as janelas, a cor e a inclinação, e baixa em JPG ou num .zip (com a marca d'água, se a pessoa quiser). Tudo acontece no navegador, em dois
-// workers (um para a foto aberta, outro para analisar e exportar as demais). As fotos originais não mudam: a análise
-// e os ajustes de cada foto do Drive ficam guardados no imóvel, para toda a equipe.
+// sozinho a luz, as janelas, a cor e a inclinação, e baixa em JPG ou num .zip (com a marca d'água, se a pessoa quiser).
+// Quem só quer a marca d'água escolhe "Originais": as fotos saem sem nenhuma edição.
+// Tudo acontece no navegador, em dois workers (um para a foto aberta, outro para analisar e exportar as demais).
+// As fotos originais não mudam: a análise e os ajustes de cada foto do Drive ficam guardados no imóvel, para toda a
+// equipe.
 
 const ANALYZE_AT_ONCE = 3;
 const SAVE_DELAY = 400;
@@ -86,6 +89,11 @@ const drawBitmap = (canvas, bitmap) => {
   bitmap.close();
 };
 
+const OUTPUTS = [
+  { id: 'enhanced', label: 'Realçadas', detail: 'Clareia e acerta a cor', icon: WandSparkles },
+  { id: 'original', label: 'Originais', detail: 'Sem nenhuma edição', icon: Images },
+];
+
 const savedAt = new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 
 // Onde ficam os ajustes da foto aberta: no imóvel (para toda a equipe) ou em lugar nenhum (foto do computador).
@@ -134,6 +142,8 @@ export default function PhotoEditor() {
   const [dropOver, setDropOver] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
   const [watermark, setWatermark] = useWatermarkSettings();
+  const [output, setOutput] = usePhotoOutput();
+  const original = output === 'original'; // fotos saem sem edição (escolha da pessoa, não da foto)
   const startButtonRef = useRef(null);
   const focusStart = useRef(false);
   const beforeRef = useRef(null);
@@ -427,8 +437,8 @@ export default function PhotoEditor() {
   const analysis = current?.analysis;
   const settings = current?.settings;
   useEffect(() => {
-    if (stage.key === currentKey && stage.status === 'ready' && analysis && settings) requestRender({ key: currentKey, analysis, settings });
-  }, [stage, currentKey, analysis, settings, requestRender]);
+    if (!original && stage.key === currentKey && stage.status === 'ready' && analysis && settings) requestRender({ key: currentKey, analysis, settings });
+  }, [original, stage, currentKey, analysis, settings, requestRender]);
 
   const selectProperty = item => {
     const next = new URLSearchParams(searchParams);
@@ -512,6 +522,7 @@ export default function PhotoEditor() {
       // O estado atual das fotos do Drive vai junto: a capa não espera a gravação terminar.
       edits: photosRef.current.filter(photo => photo.source === 'drive' && photo.analysis && photo.settings)
         .map(photo => ({ driveId: photo.driveId, analysis: photo.analysis, settings: savedSettings(photo) })),
+      enhance: !original, // com "Originais", a capa também começa sem realce
       lead: current.source === 'drive' ? { kind: 'drive', driveId: current.driveId }
         : { kind: 'local', blob: current.file, name: current.name, edit: { analysis: current.analysis, settings: current.settings } },
     });
@@ -560,8 +571,12 @@ export default function PhotoEditor() {
     return () => window.removeEventListener('keydown', handleKey);
   }, [goTo]);
 
-  // JPG final de uma foto, no tamanho escolhido, com os ajustes dela e a marca d'água, se ligada.
+  // JPG final de uma foto, no tamanho escolhido, com os ajustes dela (ou sem edição) e a marca d'água, se ligada.
   const exportBlob = async photo => {
+    if (original) {
+      const { blob } = await withSource(photo, source => workers().batch.call('export', { blob: source, original: true, maxSide: preset.maxSide, quality: preset.quality, watermark: stamp }));
+      return blob;
+    }
     const photoAnalysis = await ensureAnalysis(photo);
     const latest = photosRef.current.find(item => item.key === photo.key) || photo;
     const { blob } = await withSource(latest, source => workers().batch.call('export', {
@@ -622,7 +637,7 @@ export default function PhotoEditor() {
       notify.error('Não foi possível gerar as fotos. Tente novamente.');
       return;
     }
-    const zipName = enhancedZipName(property, { watermark: Boolean(stamp) });
+    const zipName = enhancedZipName(property, { watermark: Boolean(stamp), original });
     saveBlob(createZip(entries), zipName);
     if (failed) notify.warning(`${entries.length} de ${list.length} fotos no .zip.`, { description: `${failed === 1 ? '1 foto não pôde ser gerada' : `${failed} fotos não puderam ser geradas`}.` });
     else notify.success(`${entries.length} ${entries.length === 1 ? 'foto baixada' : 'fotos baixadas'} em ${zipName}.`);
@@ -686,12 +701,12 @@ export default function PhotoEditor() {
                 {icon}
               </button>)}
           </div>}
-          <StageModeSwitch mode={mode} onModeChange={setMode} />
+          {!original && <StageModeSwitch mode={mode} onModeChange={setMode} />}
         </div>
       </header>}
       <div className={`relative grid place-items-center bg-[#1f2328] ${mobile ? 'h-[52dvh] min-h-[280px]' : 'h-[min(64dvh,720px)] min-h-[360px]'}`}>
         {current ? <>
-          <BeforeAfterStage size={stage.key === currentKey ? stage.size : null} ready={stageReady} busy={stageReady && slowRender} mode={mode}
+          <BeforeAfterStage size={stage.key === currentKey ? stage.size : null} ready={stageReady} busy={stageReady && slowRender} mode={original ? 'original' : mode}
             beforeRef={beforeRef} afterRef={afterRef} photoName={current.name} watermark={stamp} />
           {!stageReady && !stageFailed && <p className="absolute flex items-center gap-2 text-sm text-slate-300"><LoaderCircle className="h-5 w-5 motion-safe:animate-spin" aria-hidden="true" />Abrindo a foto…</p>}
           {stageFailed && <div role="alert" className="absolute max-w-sm px-6 text-center text-sm text-slate-200">
@@ -731,16 +746,30 @@ export default function PhotoEditor() {
         {!photos.length && <Button variant="secondary" size="sm" className="w-full" onClick={() => fileInputRef.current?.click()}><ImagePlus className="h-4 w-4" aria-hidden="true" />Enviar fotos do computador ou celular</Button>}
       </Section>
 
-      <div className="border-t border-slate-100 pt-5">
-        <AdjustPanel photo={current?.status === 'error' ? null : current} onChange={updateSettings} othersCount={othersReady} onApplyToOthers={applyToOthers} busy={busy}
-          status={<SaveStatus photo={current} saveState={saveState} saved={savedEdits} onRetry={retrySave} />} />
-      </div>
+      <Section title="Como as fotos saem">
+        <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Como as fotos saem">
+          {OUTPUTS.map(({ id, label, detail, icon }) => { const Icon = icon; return <button key={id} type="button" role="radio" aria-checked={output === id} disabled={busy} onClick={() => setOutput(id)}
+            className={`min-h-14 rounded-xl border-2 px-3 py-2 text-left transition focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/20 disabled:opacity-60 ${output === id ? 'border-[#C08C35] bg-amber-50' : 'border-slate-200 bg-white hover:border-slate-300'}`}>
+            <span className="flex items-center gap-1.5 text-sm font-bold text-gray-900"><Icon className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />{label}</span>
+            <span className="block text-xs text-gray-500">{detail}</span>
+          </button>; })}
+        </div>
+        {original
+          ? <p className="text-xs leading-5 text-gray-500">As fotos saem do jeito que foram tiradas: sem clarear, sem acertar a cor e sem endireitar.{property ? ' Os ajustes salvos no imóvel continuam guardados para quando voltar às realçadas.' : ''}</p>
+          : <div className="pt-2">
+            <AdjustPanel photo={current?.status === 'error' ? null : current} onChange={updateSettings} othersCount={othersReady} onApplyToOthers={applyToOthers} busy={busy}
+              status={<SaveStatus photo={current} saveState={saveState} saved={savedEdits} onRetry={retrySave} />} />
+          </div>}
+      </Section>
 
       <WatermarkPanel settings={watermark} onChange={setWatermark} disabled={busy} />
 
       <Section title="Baixar">
         {presetPicker}
-        {stamp && <p className="flex items-center gap-1.5 text-xs font-semibold text-[#315B78]"><Stamp className="h-3.5 w-3.5" aria-hidden="true" />Com marca d'água</p>}
+        {(stamp || original) && <p className="flex items-center gap-1.5 text-xs font-semibold text-[#315B78]">
+          {stamp ? <Stamp className="h-3.5 w-3.5" aria-hidden="true" /> : <Images className="h-3.5 w-3.5" aria-hidden="true" />}
+          {original ? (stamp ? "Originais, com marca d'água" : 'Originais, sem edição') : "Com marca d'água"}
+        </p>}
         {!mobile && exportButtons}
         {property?.code && <p className="text-xs leading-5 text-gray-500">Os arquivos saem com o código {property.code}, na ordem da pasta.</p>}
       </Section>

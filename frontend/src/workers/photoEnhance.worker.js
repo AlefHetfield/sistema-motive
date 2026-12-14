@@ -120,17 +120,18 @@ const handlers = {
   },
 
   // Sem `analysis`, a foto é analisada aqui; sem `settings`, vai a correção automática (é o caso da capa de post).
-  // watermark: { url, position, size, opacity } para sair com a marca d'água.
-  async export({ blob, analysis, settings, maxSide, quality, watermark = null }) {
+  // original: sai sem nenhuma edição, só no tamanho pedido. watermark: { url, position, size, opacity } para sair
+  // com a marca d'água.
+  async export({ blob, analysis, settings, maxSide, quality, watermark = null, original = false }) {
     const bitmap = await decode(blob);
-    let used = analysis;
-    if (!used) {
+    let used = original ? null : analysis;
+    if (!used && !original) {
       const small = scaledCanvas(bitmap, ANALYSIS_SIZE);
       used = analyzePixels(context2d(small).getImageData(0, 0, small.width, small.height));
     }
     const source = scaledCanvas(bitmap, maxSide);
     bitmap.close();
-    const output = renderCanvas(source, used, settings || defaultSettings(used));
+    const output = original ? source : renderCanvas(source, used, settings || defaultSettings(used));
     if (watermark) await stampWatermark(output, watermark);
     const jpeg = await output.convertToBlob({ type: 'image/jpeg', quality });
     return { result: { blob: jpeg, width: output.width, height: output.height, analysis: used } };

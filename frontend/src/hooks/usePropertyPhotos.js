@@ -8,6 +8,7 @@ import { photoEditorSupported } from '../utils/photoEnhanceClient';
 import { checkPropertyPhotos, downloadEnhancedPhotosZip, preferredPreset } from '../utils/propertyPhotoTools';
 import { watermarkJob } from '../utils/watermark';
 import useWatermarkSettings, { WATERMARK_LOGO_URL } from './useWatermarkSettings';
+import usePhotoOutput from './usePhotoOutput';
 
 const oneDecimal = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 1 });
 const fileSize = bytes => (bytes >= 1048576 ? `${oneDecimal.format(bytes / 1048576)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`);
@@ -17,6 +18,13 @@ const DOWNLOADED = {
   enhanced: ['foto realçada baixada', 'fotos realçadas baixadas'],
   watermark: ["foto com marca d'água baixada", "fotos com marca d'água baixadas"],
 };
+// O que o download faz, para o aviso de erro ("Não foi possível …") e o andamento no botão.
+const DOING = {
+  original: { failed: 'baixar as fotos', progress: 'Baixando' },
+  enhanced: { failed: 'realçar as fotos', progress: 'Realçando' },
+  watermark: { failed: "pôr a marca d'água nas fotos", progress: 'Preparando' },
+};
+export const downloadProgressLabel = ({ kind, done, total }) => `${DOING[kind]?.progress || 'Baixando'} ${done} de ${total}`;
 
 // Fotos de um imóvel, usadas pelo mapa e pelas tarefas: a capa do site, as fotos da pasta do Drive, o download de
 // uma foto ou de todas em um .zip (originais ou realçadas, com os ajustes guardados no imóvel, e com ou sem a marca
@@ -31,6 +39,7 @@ export default function usePropertyPhotos(property, { title = '', toastOptions }
   const [failedPhotoIds, setFailedPhotoIds] = useState(() => new Set());
   const [photoDownload, setPhotoDownload] = useState(null); // { kind: 'original' | 'enhanced' | 'watermark', done, total }
   const [watermark] = useWatermarkSettings();
+  const [output] = usePhotoOutput();
   const [edits, setEdits] = useState({ key: '', map: new Map(), checking: false });
   const [enhancedAvailable] = useState(photoEditorSupported);
   const isLoadingPhotos = Boolean(folder) && list.key !== listKey;
@@ -84,10 +93,11 @@ export default function usePropertyPhotos(property, { title = '', toastOptions }
   const drivePhotosBytes = drivePhotos.reduce((sum, file) => sum + (Number(file.size) || 0), 0);
   const downloadAllHint = `Baixar ${plural(driveGallery.length, 'foto', 'fotos')} do Drive${drivePhotosBytes ? ` (${fileSize(drivePhotosBytes)})` : ''} em um arquivo .zip`;
   // Originais: do jeito que estão no Drive. Realçadas: clareadas e com a cor acertada, com os ajustes do imóvel.
-  // Com marca d'água: as realçadas com o logo, no jeito escolhido no editor (mesmo com a marca desligada lá).
+  // Com marca d'água: o logo no jeito escolhido no editor (mesmo com a marca desligada lá), sobre as realçadas ou,
+  // se a pessoa escolheu as originais no editor, sobre as fotos sem edição.
   const downloadOptions = enhancedAvailable && driveGallery.length ? {
     enhanced: `Clareadas, com a cor e as janelas acertadas e os ajustes do editor. JPG ${preferredPreset().id === 'portal' ? 'para portais (1920 px)' : 'em alta qualidade'}.`,
-    watermark: 'Realçadas, com o logo da Motive do jeito que você deixou no editor de fotos.',
+    watermark: `${output === 'original' ? 'Originais, sem edição' : 'Realçadas'}, com o logo da Motive do jeito que você deixou no editor de fotos.`,
     original: `Do jeito que estão no Drive${drivePhotosBytes ? ` (${fileSize(drivePhotosBytes)})` : ''}.`,
   } : null;
   const downloadAllPhotos = async (kind = 'original') => {
@@ -102,12 +112,13 @@ export default function usePropertyPhotos(property, { title = '', toastOptions }
     try {
       if (kind === 'enhanced' || kind === 'watermark') {
         const stamp = kind === 'watermark' ? watermarkJob({ ...watermark, enabled: true }, WATERMARK_LOGO_URL) : null;
-        report(await downloadEnhancedPhotosZip({ property, files: drivePhotos, edits: photoEdits, watermark: stamp, onProgress: done => setPhotoDownload({ kind, done, total }) }), 'realçar as fotos');
+        const original = kind === 'watermark' && output === 'original';
+        report(await downloadEnhancedPhotosZip({ property, files: drivePhotos, edits: photoEdits, original, watermark: stamp, onProgress: done => setPhotoDownload({ kind, done, total }) }), DOING[kind].failed);
       } else {
-        report(await downloadPhotosZip({ photos: driveGallery, zipName: `${photoFilePrefix} - fotos.zip`, onProgress: done => setPhotoDownload({ kind, done, total }) }), 'baixar as fotos');
+        report(await downloadPhotosZip({ photos: driveGallery, zipName: `${photoFilePrefix} - fotos.zip`, onProgress: done => setPhotoDownload({ kind, done, total }) }), DOING.original.failed);
       }
     } catch {
-      toast.error(kind === 'original' ? 'Não foi possível baixar as fotos. Tente novamente.' : 'Não foi possível realçar as fotos. Tente novamente.', toastOptions);
+      toast.error(`Não foi possível ${DOING[kind].failed}. Tente novamente.`, toastOptions);
     } finally {
       setPhotoDownload(null);
     }
@@ -120,8 +131,10 @@ export default function usePropertyPhotos(property, { title = '', toastOptions }
       toast.error('Não foi possível baixar a foto. Tente novamente.', toastOptions);
     }
   };
-  const treating = photoDownload && photoDownload.kind !== 'original';
-  const photoDownloadLabel = photoDownload ? `${treating ? 'Realçando' : 'Baixando'} ${Math.min(photoDownload.done + (treating ? 1 : 0), photoDownload.total)} de ${photoDownload.total}` : 'Baixar fotos';
+  // As tratadas contam a foto em andamento (a 1ª aparece logo); as originais, as já baixadas.
+  const photoDownloadLabel = photoDownload
+    ? downloadProgressLabel({ ...photoDownload, done: Math.min(photoDownload.done + (photoDownload.kind === 'original' ? 0 : 1), photoDownload.total) })
+    : 'Baixar fotos';
   // Editor de fotos com as fotos do Drive deste imóvel, já aberto na foto pedida (a capa do site não é do Drive).
   const photoEditorHref = propertyId && driveGallery.length
     ? (photoId = '') => {
