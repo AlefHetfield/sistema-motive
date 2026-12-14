@@ -80,7 +80,7 @@ export default function PropertyPhotoViewer({ photos = [], index = 0, onIndexCha
       setSavingPhotoId(null);
     }
   };
-  const allLabel = downloadProgress ? `${downloadProgress.kind === 'enhanced' ? 'Realçando' : 'Baixando'} ${downloadProgress.done} de ${downloadProgress.total}` : `Baixar todas (${downloadAllCount})`;
+  const allLabel = downloadProgress ? `${downloadProgress.kind === 'original' ? 'Baixando' : 'Realçando'} ${downloadProgress.done} de ${downloadProgress.total}` : `Baixar todas (${downloadAllCount})`;
 
   return createPortal(
     <div className="mobile-safe-overlay fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/75 p-2 backdrop-blur-sm sm:p-5">

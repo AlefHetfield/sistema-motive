@@ -1,12 +1,14 @@
 // Trabalho pesado do editor de fotos, fora da tela principal: abrir as fotos, analisar, gerar a prévia do
-// resultado e exportar em JPG. As contas sobre os pixels ficam em utils/photoEnhance.js.
+// resultado e exportar em JPG (com a marca d'água, se pedida). As contas sobre os pixels ficam em utils/photoEnhance.js.
 // Mensagens: { id, type, payload } → { id, ok, result } ou { id, ok: false, error, code }.
 import { ANALYSIS_SIZE, SKY_MASK_SIZE, analyzePixels, defaultSettings, downscalePixels, enhancePixels, fitSize, rotationFill, skyMaskPixels } from '../utils/photoEnhance.js';
+import { watermarkRect } from '../utils/watermark.js';
 
 const PREVIEW_SIZE = 1600;
 const THUMB_SIZE = 320;
 const KEEP_PREVIEWS = 3; // prévias abertas guardadas (cada uma tem uns 8 MB)
 const previews = new Map();
+const logos = new Map(); // logo da marca d'água, aberto uma vez por endereço
 
 const failure = (message, code) => Object.assign(new Error(message), { code });
 const context2d = canvas => canvas.getContext('2d', { willReadFrequently: true });
@@ -56,6 +58,35 @@ function renderCanvas(source, analysis, settings) {
   return canvas;
 }
 
+function openLogo(url) {
+  if (!logos.has(url)) {
+    const request = fetch(url)
+      .then(response => {
+        if (!response.ok) throw new Error();
+        return response.blob();
+      })
+      .then(blob => createImageBitmap(blob))
+      .catch(() => {
+        logos.delete(url);
+        throw failure("Não foi possível carregar o logo da marca d'água. Tente novamente.", 'watermark');
+      });
+    logos.set(url, request);
+  }
+  return logos.get(url);
+}
+
+// O logo vai por cima da foto já tratada, com a opacidade escolhida.
+async function stampWatermark(canvas, watermark) {
+  const logo = await openLogo(watermark.url);
+  const { x, y, width, height } = watermarkRect(canvas.width, canvas.height, logo.width, logo.height, watermark);
+  const context = canvas.getContext('2d');
+  context.save();
+  context.globalAlpha = watermark.opacity;
+  context.imageSmoothingQuality = 'high';
+  context.drawImage(logo, x, y, width, height);
+  context.restore();
+}
+
 const handlers = {
   async analyze({ blob, thumbnail }) {
     const bitmap = await decode(blob);
@@ -89,7 +120,8 @@ const handlers = {
   },
 
   // Sem `analysis`, a foto é analisada aqui; sem `settings`, vai a correção automática (é o caso da capa de post).
-  async export({ blob, analysis, settings, maxSide, quality }) {
+  // watermark: { url, position, size, opacity } para sair com a marca d'água.
+  async export({ blob, analysis, settings, maxSide, quality, watermark = null }) {
     const bitmap = await decode(blob);
     let used = analysis;
     if (!used) {
@@ -99,6 +131,7 @@ const handlers = {
     const source = scaledCanvas(bitmap, maxSide);
     bitmap.close();
     const output = renderCanvas(source, used, settings || defaultSettings(used));
+    if (watermark) await stampWatermark(output, watermark);
     const jpeg = await output.convertToBlob({ type: 'image/jpeg', quality });
     return { result: { blob: jpeg, width: output.width, height: output.height, analysis: used } };
   },

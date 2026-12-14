@@ -1,6 +1,6 @@
 // Ferramentas de fotos usadas fora do editor (ficha e mapa do imóvel, lista de saúde das fotos):
 // - verificar as fotos de um imóvel: analisa pela miniatura do Drive as que ainda não têm análise guardada;
-// - baixar as fotos realçadas num .zip, com os ajustes guardados no imóvel.
+// - baixar as fotos realçadas num .zip, com os ajustes guardados no imóvel (e a marca d'água, se pedida).
 // O trabalho pesado roda num worker só, que fecha sozinho depois de um tempo sem uso.
 import { propertyDriveImageUrl, propertyDriveThumbUrl, savePropertyPhotoEdits } from '../services/api';
 import { createZip, saveBlob } from './photoDownload';
@@ -86,15 +86,16 @@ export async function checkPropertyPhotos({ propertyId, files, known, signal, at
 }
 
 // Fotos do Drive realçadas num .zip, na ordem da pasta. edits: Map de photoEditMap (foto sem análise guardada é
-// analisada na hora). onProgress(feitas, total). Devolve { saved, failed, zipName }.
-export async function downloadEnhancedPhotosZip({ property, files, edits, preset = preferredPreset(), onProgress, signal }) {
+// analisada na hora). watermark: o pedido de watermarkJob, para sair com a marca d'água. onProgress(feitas, total).
+// Devolve { saved, failed, zipName }.
+export async function downloadEnhancedPhotosZip({ property, files, edits, preset = preferredPreset(), watermark = null, onProgress, signal }) {
   const source = file => fetchBlob(isHeicFile(file) ? propertyDriveThumbUrl(file.id, { large: true }) : propertyDriveImageUrl(file.id), signal);
   const entries = [];
   let failed = 0;
   await withWorker(async worker => {
     const render = async (file, blob) => {
       const edit = editFor(edits?.get(file.id));
-      const payload = { analysis: edit?.analysis || null, settings: edit?.settings || null, maxSide: preset.maxSide, quality: preset.quality };
+      const payload = { analysis: edit?.analysis || null, settings: edit?.settings || null, maxSide: preset.maxSide, quality: preset.quality, watermark };
       try {
         return (await worker.call('export', { ...payload, blob })).blob;
       } catch (error) {
@@ -122,7 +123,7 @@ export async function downloadEnhancedPhotosZip({ property, files, edits, preset
     }
   });
   onProgress?.(files.length, files.length);
-  const zipName = enhancedZipName(property);
+  const zipName = enhancedZipName(property, { watermark: Boolean(watermark) });
   if (entries.length && !signal?.aborted) saveBlob(createZip(entries), zipName);
   return { saved: signal?.aborted ? 0 : entries.length, failed, zipName };
 }

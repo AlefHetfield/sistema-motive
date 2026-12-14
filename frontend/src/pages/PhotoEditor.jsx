@@ -1,25 +1,28 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { ChevronLeft, ChevronRight, CloudAlert, CloudCheck, Download, FolderDown, FolderOpen, Home, ImagePlus, LoaderCircle, Share2, WandSparkles, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, CloudAlert, CloudCheck, Download, FolderDown, FolderOpen, Home, ImagePlus, LoaderCircle, Share2, Stamp, WandSparkles, X } from 'lucide-react';
 import Button from '../components/ui/Button';
 import TaskPropertyPicker from '../components/TaskPropertyPicker';
 import BeforeAfterStage, { StageModeSwitch } from '../components/photo-editor/BeforeAfterStage';
 import PhotoStrip from '../components/photo-editor/PhotoStrip';
 import AdjustPanel from '../components/photo-editor/AdjustPanel';
+import WatermarkPanel from '../components/photo-editor/WatermarkPanel';
 import ConfirmModal from '../components/ConfirmModal';
 import { surfaceClass } from '../components/ui/styles';
 import useMobileLayout from '../hooks/useMobileLayout';
 import { useDelayedFlag } from '../hooks/useDelayedFlag';
 import { useToast } from '../hooks/useToast';
+import useWatermarkSettings, { WATERMARK_LOGO_URL } from '../hooks/useWatermarkSettings';
 import { fetchPropertyDetails, fetchPropertyDrivePhotos, fetchPropertyPhotoEdits, propertyDriveImageUrl, propertyDriveThumbUrl, savePropertyPhotoEdits } from '../services/api';
 import { createZip, saveBlob } from '../utils/photoDownload';
 import { EXPORT_PRESETS, copySettings, defaultSettings, enhancedPhotoName, enhancedZipName, isDefaultSettings } from '../utils/photoEnhance';
 import { announcePhotoEdits, driveLongSide, handPhotoToCover, needsAnalysis, photoEditMap } from '../utils/photoEditStore';
 import { createPhotoWorker, photoEditorSupported } from '../utils/photoEnhanceClient';
 import { PRESET_KEY, isHeicFile, preferredPresetId } from '../utils/propertyPhotoTools';
+import { watermarkJob } from '../utils/watermark';
 
 // Editor de fotos de imóveis: abre as fotos da pasta do Drive do imóvel (ou do computador/celular), corrige
-// sozinho a luz, as janelas, a cor e a inclinação, e baixa em JPG ou num .zip. Tudo acontece no navegador, em dois
+// sozinho a luz, as janelas, a cor e a inclinação, e baixa em JPG ou num .zip (com a marca d'água, se a pessoa quiser). Tudo acontece no navegador, em dois
 // workers (um para a foto aberta, outro para analisar e exportar as demais). As fotos originais não mudam: a análise
 // e os ajustes de cada foto do Drive ficam guardados no imóvel, para toda a equipe.
 
@@ -130,6 +133,7 @@ export default function PhotoEditor() {
   const [exportState, setExportState] = useState(null); // { kind, key, done, total, doneKeys }
   const [dropOver, setDropOver] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
+  const [watermark, setWatermark] = useWatermarkSettings();
   const startButtonRef = useRef(null);
   const focusStart = useRef(false);
   const beforeRef = useRef(null);
@@ -156,6 +160,7 @@ export default function PhotoEditor() {
   const slowRender = useDelayedFlag(rendering, 250);
   const exportable = photos.filter(photo => photo.status !== 'error');
   const canShare = mobile && canShareFiles();
+  const stamp = watermarkJob(watermark, WATERMARK_LOGO_URL); // marca d'água das fotos baixadas (null: sem)
 
   useEffect(() => { photosRef.current = photos; }, [photos]);
   // Depois da "Nova edição", o foco vai para "Enviar fotos" (o botão que tinha o foco sumiu).
@@ -555,12 +560,12 @@ export default function PhotoEditor() {
     return () => window.removeEventListener('keydown', handleKey);
   }, [goTo]);
 
-  // JPG final de uma foto, no tamanho escolhido, com os ajustes dela.
+  // JPG final de uma foto, no tamanho escolhido, com os ajustes dela e a marca d'água, se ligada.
   const exportBlob = async photo => {
     const photoAnalysis = await ensureAnalysis(photo);
     const latest = photosRef.current.find(item => item.key === photo.key) || photo;
     const { blob } = await withSource(latest, source => workers().batch.call('export', {
-      blob: source, analysis: photoAnalysis, settings: latest.settings || defaultSettings(photoAnalysis), maxSide: preset.maxSide, quality: preset.quality,
+      blob: source, analysis: photoAnalysis, settings: latest.settings || defaultSettings(photoAnalysis), maxSide: preset.maxSide, quality: preset.quality, watermark: stamp,
     }));
     return blob;
   };
@@ -617,7 +622,7 @@ export default function PhotoEditor() {
       notify.error('Não foi possível gerar as fotos. Tente novamente.');
       return;
     }
-    const zipName = enhancedZipName(property);
+    const zipName = enhancedZipName(property, { watermark: Boolean(stamp) });
     saveBlob(createZip(entries), zipName);
     if (failed) notify.warning(`${entries.length} de ${list.length} fotos no .zip.`, { description: `${failed === 1 ? '1 foto não pôde ser gerada' : `${failed} fotos não puderam ser geradas`}.` });
     else notify.success(`${entries.length} ${entries.length === 1 ? 'foto baixada' : 'fotos baixadas'} em ${zipName}.`);
@@ -687,7 +692,7 @@ export default function PhotoEditor() {
       <div className={`relative grid place-items-center bg-[#1f2328] ${mobile ? 'h-[52dvh] min-h-[280px]' : 'h-[min(64dvh,720px)] min-h-[360px]'}`}>
         {current ? <>
           <BeforeAfterStage size={stage.key === currentKey ? stage.size : null} ready={stageReady} busy={stageReady && slowRender} mode={mode}
-            beforeRef={beforeRef} afterRef={afterRef} photoName={current.name} />
+            beforeRef={beforeRef} afterRef={afterRef} photoName={current.name} watermark={stamp} />
           {!stageReady && !stageFailed && <p className="absolute flex items-center gap-2 text-sm text-slate-300"><LoaderCircle className="h-5 w-5 motion-safe:animate-spin" aria-hidden="true" />Abrindo a foto…</p>}
           {stageFailed && <div role="alert" className="absolute max-w-sm px-6 text-center text-sm text-slate-200">
             <p>{current.error || stage.error}</p>
@@ -731,8 +736,11 @@ export default function PhotoEditor() {
           status={<SaveStatus photo={current} saveState={saveState} saved={savedEdits} onRetry={retrySave} />} />
       </div>
 
+      <WatermarkPanel settings={watermark} onChange={setWatermark} disabled={busy} />
+
       <Section title="Baixar">
         {presetPicker}
+        {stamp && <p className="flex items-center gap-1.5 text-xs font-semibold text-[#315B78]"><Stamp className="h-3.5 w-3.5" aria-hidden="true" />Com marca d'água</p>}
         {!mobile && exportButtons}
         {property?.code && <p className="text-xs leading-5 text-gray-500">Os arquivos saem com o código {property.code}, na ordem da pasta.</p>}
       </Section>

@@ -1,8 +1,9 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { Images, WandSparkles } from 'lucide-react';
+import { Images, Stamp, WandSparkles } from 'lucide-react';
 
-// "Baixar fotos" com a escolha entre as realçadas e as originais. Sem a opção realçada (navegador sem suporte),
-// o botão baixa as originais direto. options: { enhanced, original } com a explicação de cada uma.
+// "Baixar fotos" com a escolha entre as realçadas, as realçadas com marca d'água e as originais. Sem a opção realçada
+// (navegador sem suporte), o botão baixa as originais direto. options: { enhanced, watermark, original } com a
+// explicação de cada uma (sem watermark, a opção não aparece).
 // Escape fecha só o menu (a galeria ou a janela por baixo continuam abertas); setas andam entre as opções.
 export default function PhotoDownloadMenu({ options, onDownload, disabled = false, side = 'bottom', align = 'right', className = '', buttonClassName = '', label, title, children }) {
   const [open, setOpen] = useState(false);
@@ -52,8 +53,9 @@ export default function PhotoDownloadMenu({ options, onDownload, disabled = fals
 
   const items = [
     { kind: 'enhanced', icon: WandSparkles, title: 'Realçadas', text: options?.enhanced, accent: true },
+    options?.watermark && { kind: 'watermark', icon: Stamp, title: "Com marca d'água", text: options.watermark },
     { kind: 'original', icon: Images, title: 'Originais', text: options?.original },
-  ];
+  ].filter(Boolean);
 
   return <div ref={wrapperRef} className={`relative ${className}`} onKeyDown={open ? handleKey : undefined}>
     <button ref={buttonRef} type="button" disabled={disabled} aria-label={label} title={title}

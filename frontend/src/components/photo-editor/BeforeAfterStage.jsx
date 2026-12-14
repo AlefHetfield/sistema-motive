@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { ArrowLeftRight, LoaderCircle } from 'lucide-react';
+import { watermarkRect } from '../../utils/watermark';
 
 const MODES = [
   { id: 'compare', label: 'Comparar' },
@@ -16,11 +17,24 @@ export function StageModeSwitch({ mode, onModeChange }) {
   </div>;
 }
 
+// O logo da marca d'água por cima da foto, no lugar e na opacidade em que sai no arquivo.
+function WatermarkOverlay({ watermark, size, style }) {
+  const [logo, setLogo] = useState(null);
+  const rect = logo && size ? watermarkRect(size.width, size.height, logo.width, logo.height, watermark) : null;
+  const share = (value, total) => `${(value / total) * 100}%`;
+  return <div aria-hidden="true" data-watermark-preview="" style={style} className="pointer-events-none absolute inset-0">
+    <img src={watermark.url} alt="" draggable={false} onLoad={event => setLogo({ width: event.currentTarget.naturalWidth, height: event.currentTarget.naturalHeight })}
+      style={rect ? { left: share(rect.x, size.width), top: share(rect.y, size.height), width: share(rect.width, size.width), height: share(rect.height, size.height), opacity: watermark.opacity } : { opacity: 0 }}
+      className="absolute max-w-none select-none" />
+  </div>;
+}
+
 /**
  * A foto grande: em "Comparar", a cortina divide o antes (esquerda) e o depois (direita); em "Resultado", só o
  * depois, e segurar o clique, o dedo ou a barra de espaço mostra o original. Os canvases são desenhados pela página.
+ * watermark: { url, position, size, opacity } para mostrar a marca d'água no depois.
  */
-export default function BeforeAfterStage({ size, ready, busy, mode, beforeRef, afterRef, photoName }) {
+export default function BeforeAfterStage({ size, ready, busy, mode, beforeRef, afterRef, photoName, watermark = null }) {
   const [split, setSplit] = useState(0.5);
   const [dragging, setDragging] = useState(false);
   const [holding, setHolding] = useState(false);
@@ -51,6 +65,7 @@ export default function BeforeAfterStage({ size, ready, busy, mode, beforeRef, a
     setHolding(down);
   };
   const showOriginal = !compare && holding;
+  const afterStyle = compare ? { clipPath: `inset(0 0 0 ${split * 100}%)` } : { opacity: showOriginal ? 0 : 1 };
 
   return <div className="relative h-full w-full p-3 sm:p-4">
     <div className="grid h-full w-full place-items-center [container-type:size]">
@@ -58,9 +73,9 @@ export default function BeforeAfterStage({ size, ready, busy, mode, beforeRef, a
         onPointerDown={handlePointerDown} onPointerMove={handlePointerMove} onPointerUp={endPointer} onPointerCancel={endPointer} onLostPointerCapture={endPointer}
         className={`relative touch-none select-none overflow-hidden rounded-lg shadow-[0_12px_40px_rgba(0,0,0,.45)] transition-opacity ${ready ? 'opacity-100' : 'opacity-0'} ${compare ? 'cursor-ew-resize' : 'cursor-pointer'}`}>
         <canvas ref={beforeRef} aria-hidden="true" className="block h-full w-full" />
-        <canvas ref={afterRef} role="img" aria-label={`${photoName || 'Foto'} depois da correção`}
-          style={compare ? { clipPath: `inset(0 0 0 ${split * 100}%)` } : { opacity: showOriginal ? 0 : 1 }}
-          className="absolute inset-0 h-full w-full" />
+        <canvas ref={afterRef} role="img" aria-label={`${photoName || 'Foto'} depois da correção${watermark ? `, com a marca d'água` : ''}`}
+          style={afterStyle} className="absolute inset-0 h-full w-full" />
+        {watermark && <WatermarkOverlay watermark={watermark} size={size} style={afterStyle} />}
         {compare ? <>
           <span className={`${tagClass} left-3 top-3`}>Antes</span>
           <span className={`${tagClass} right-3 top-3`}>Depois</span>

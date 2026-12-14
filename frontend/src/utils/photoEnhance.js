@@ -636,4 +636,4 @@ export function enhancedPhotoName({ index, name, code = '' }) {
   return `${[code ? safeFileName(code) : '', number, safeFileName(withoutExtension(name), 'foto')].filter(Boolean).join(' - ')}.jpg`;
 }
 
-export const enhancedZipName = property => `${safeFileName([property?.code, property?.title].filter(Boolean).join(' - '), 'Fotos')} - fotos editadas.zip`;
+export const enhancedZipName = (property, { watermark = false } = {}) => `${safeFileName([property?.code, property?.title].filter(Boolean).join(' - '), 'Fotos')} - ${watermark ? "fotos com marca d'água" : 'fotos editadas'}.zip`;
