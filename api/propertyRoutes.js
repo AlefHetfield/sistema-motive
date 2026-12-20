@@ -499,6 +499,8 @@ export function createPropertyRouter(prisma, requireAuth, { listingRefreshOption
           } } : {}),
           ...(bedrooms !== null ? { bedrooms: { gte: bedrooms } } : {}),
         },
+        // ?view=summary: só o que o Dashboard usa (alerta de disponibilidade), sem descrições e links.
+        ...(req.query.view === 'summary' ? { select: { id: true, code: true, title: true, status: true, lastAvailabilityCheck: true } } : {}),
         orderBy: [{ status: 'asc' }, { updatedAt: 'desc' }],
         take: 2000,
       });

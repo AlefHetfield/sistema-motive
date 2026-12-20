@@ -4,7 +4,7 @@ import PhotoDownloadMenu from '../components/properties/PhotoDownloadMenu';
 import PropertyPhotoHealth from '../components/properties/PropertyPhotoHealth';
 import usePropertyListingRefresh from '../hooks/usePropertyListingRefresh';
 import FancySelect from '../components/FancySelect';
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
@@ -105,14 +105,15 @@ const distanceInMeters = (first, second) => {
   return earthRadius * 2 * Math.atan2(Math.sqrt(value), Math.sqrt(1 - value));
 };
 
-function PropertyListCard({ property, selected, highlighted, onClick, onHover, onToggleFavorite, isFavoriteUpdating }) {
+// memo: passar o mouse num cartão redesenha só os cartões que mudaram de destaque, não a lista inteira.
+const PropertyListCard = memo(function PropertyListCard({ property, selected, highlighted, onSelect, onHover, onToggleFavorite, isFavoriteUpdating }) {
   const displayTitle = propertyCardTitle(property);
   const coverUrl = propertyCoverUrl(property);
   const driveCoverUrl = property.driveCoverFileId ? propertyDriveImageUrl(property.driveCoverFileId) : '';
   const [imageFailed, setImageFailed] = useState(false);
   return (
     <div data-property-id={property.id} onMouseEnter={() => onHover(property.id)} onMouseLeave={() => onHover(null)} className={`relative w-full overflow-hidden rounded-xl border bg-white text-left transition [content-visibility:auto] [contain-intrinsic-size:76px] ${selected ? 'border-primary shadow-[0_6px_18px_rgba(49,91,120,0.14)] ring-2 ring-primary/10' : highlighted ? 'border-primary/50 shadow-sm ring-2 ring-primary/5' : 'border-slate-200/80 hover:border-primary/25 hover:shadow-sm'}`}>
-      <button type="button" onClick={onClick} className="block w-full text-left">
+      <button type="button" onClick={() => onSelect(property)} className="block w-full text-left">
         <div className="flex gap-2.5 p-2.5">
         <div className="flex h-[52px] w-16 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-gray-100">
           {coverUrl && !imageFailed ? <img src={coverUrl} alt="" loading="lazy" decoding="async" onError={event => { if (driveCoverUrl && !event.currentTarget.dataset.driveFallback && event.currentTarget.src !== driveCoverUrl) { event.currentTarget.dataset.driveFallback = 'true'; event.currentTarget.src = driveCoverUrl; return; } setImageFailed(true); }} className="h-full w-full object-cover" /> : <div className="flex h-full w-full flex-col items-center justify-center bg-gradient-to-br from-slate-50 to-slate-100 text-gray-300"><ImageIcon className="h-5 w-5" /><span className="mt-0.5 text-[9px] font-semibold uppercase tracking-wide">Sem foto</span></div>}
@@ -129,7 +130,7 @@ function PropertyListCard({ property, selected, highlighted, onClick, onHover, o
       </button>
     </div>
   );
-}
+});
 
 const hasCoordinates = property => [property.latitude, property.longitude].every(value => informed(value) && Number.isFinite(Number(value)));
 
@@ -740,6 +741,10 @@ export default function PropertiesMap({ active = true, onOpenEngineering, onCrea
       });
     }
   };
+  // Mesma função para os cartões da lista em todo render, para o memo deles valer.
+  const toggleFavoriteRef = useRef(toggleFavorite);
+  useLayoutEffect(() => { toggleFavoriteRef.current = toggleFavorite; });
+  const toggleFavoriteStable = useCallback(property => toggleFavoriteRef.current(property), []);
 
   const mapActions = <div className="hidden items-center gap-2 lg:flex">
     <Button variant="secondary" onClick={openListingRefresh} disabled={!listingRefreshTotal && !listingRefresh.job}><RefreshCw className="h-4 w-4" />{listingRefreshLabel}</Button>
@@ -798,7 +803,7 @@ export default function PropertiesMap({ active = true, onOpenEngineering, onCrea
 
       <div style={{ '--property-sidebar-width': isSidebarCollapsed ? '0px' : `${sidebarWidth}px` }} className="grid min-h-0 flex-1 border-slate-200 transition-[grid-template-columns] duration-200 lg:mx-3 lg:mb-3 lg:overflow-hidden lg:rounded-b-2xl lg:border-x lg:border-b lg:grid-cols-[var(--property-sidebar-width)_minmax(0,1fr)]">
         <aside ref={propertyListRef} className={`${mobile && mobileView !== 'list' ? 'hidden' : ''} order-2 overflow-y-auto border-r border-slate-200 bg-slate-50/95 p-3 dark:border-[#314454] dark:bg-[#14212d] lg:order-1 ${isSidebarCollapsed ? 'lg:overflow-hidden lg:border-r-0 lg:p-0' : ''}`}>
-          {isLoading ? <LoadingState label="Carregando imóveis..." description="Organizando a lista por cidade e disponibilidade." /> : filtered.length ? <div className="space-y-3">{cityGroups.map(group => { const collapsed = collapsedCities.has(group.city); return <section key={group.city}><button type="button" onClick={() => toggleCity(group.city)} aria-expanded={!collapsed} className={`sticky -top-3 z-10 -mx-1 flex w-[calc(100%+8px)] items-center justify-between border-b border-gray-200 bg-gray-50/95 px-2 py-2.5 text-left backdrop-blur transition hover:bg-gray-100 dark:border-[#314454] dark:bg-[#182b38]/95 dark:hover:bg-[#213849] ${collapsed ? 'mb-0' : 'mb-2'}`}><span className="flex min-w-0 items-center gap-2 text-xs font-extrabold uppercase tracking-[0.08em] text-gray-700 dark:text-slate-200"><ChevronDown className={`h-4 w-4 shrink-0 text-gray-400 transition-transform ${collapsed ? '-rotate-90' : ''}`} /><span className="h-3 w-3 shrink-0 rounded-full ring-4 ring-white dark:ring-[#182b38]" style={{ backgroundColor: group.color }} />{group.city}</span><span className="flex items-center gap-1.5"><span className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-600"><Star className="h-3 w-3" fill="currentColor" />{group.items.filter(item => item.isFavorite).length}</span><span className="rounded-full bg-white px-2 py-0.5 text-[10px] font-bold text-gray-500 ring-1 ring-gray-200">{group.items.length}</span></span></button>{!collapsed && <div className="space-y-2">{group.items.map(property => <PropertyListCard key={property.id} property={property} selected={selectedProperty?.id === property.id} highlighted={hoveredPropertyId === property.id} onClick={() => setSelectedProperty(property)} onHover={setHoveredPropertyId} onToggleFavorite={toggleFavorite} isFavoriteUpdating={favoritePending.has(property.id)} />)}</div>}</section>; })}</div> : <EmptyState icon={Building2} title="Nenhum imóvel encontrado" description="Ajuste os filtros ou cadastre um novo imóvel para começar." />}
+          {isLoading ? <LoadingState label="Carregando imóveis..." description="Organizando a lista por cidade e disponibilidade." /> : filtered.length ? <div className="space-y-3">{cityGroups.map(group => { const collapsed = collapsedCities.has(group.city); return <section key={group.city}><button type="button" onClick={() => toggleCity(group.city)} aria-expanded={!collapsed} className={`sticky -top-3 z-10 -mx-1 flex w-[calc(100%+8px)] items-center justify-between border-b border-gray-200 bg-gray-50/95 px-2 py-2.5 text-left backdrop-blur transition hover:bg-gray-100 dark:border-[#314454] dark:bg-[#182b38]/95 dark:hover:bg-[#213849] ${collapsed ? 'mb-0' : 'mb-2'}`}><span className="flex min-w-0 items-center gap-2 text-xs font-extrabold uppercase tracking-[0.08em] text-gray-700 dark:text-slate-200"><ChevronDown className={`h-4 w-4 shrink-0 text-gray-400 transition-transform ${collapsed ? '-rotate-90' : ''}`} /><span className="h-3 w-3 shrink-0 rounded-full ring-4 ring-white dark:ring-[#182b38]" style={{ backgroundColor: group.color }} />{group.city}</span><span className="flex items-center gap-1.5"><span className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-600"><Star className="h-3 w-3" fill="currentColor" />{group.items.filter(item => item.isFavorite).length}</span><span className="rounded-full bg-white px-2 py-0.5 text-[10px] font-bold text-gray-500 ring-1 ring-gray-200">{group.items.length}</span></span></button>{!collapsed && <div className="space-y-2">{group.items.map(property => <PropertyListCard key={property.id} property={property} selected={selectedProperty?.id === property.id} highlighted={hoveredPropertyId === property.id} onSelect={selectProperty} onHover={setHoveredPropertyId} onToggleFavorite={toggleFavoriteStable} isFavoriteUpdating={favoritePending.has(property.id)} />)}</div>}</section>; })}</div> : <EmptyState icon={Building2} title="Nenhum imóvel encontrado" description="Ajuste os filtros ou cadastre um novo imóvel para começar." />}
         </aside>
         <main className={`${mobile && mobileView !== 'map' && !mapExpanded ? 'hidden' : ''} ${mapExpanded ? 'fixed inset-0 z-[82]' : 'relative order-1 lg:order-2'} min-h-0 overflow-hidden bg-slate-100`}>
           {!isSidebarCollapsed && !mapExpanded && <div role="separator" aria-label="Ajustar largura da lista" aria-orientation="vertical" onPointerDown={startSidebarResize} onPointerMove={resizeSidebar} onPointerUp={finishSidebarResize} onPointerCancel={finishSidebarResize} className="absolute inset-y-0 -left-1 z-30 hidden w-2 touch-none cursor-col-resize lg:block"><span className="absolute inset-y-0 left-1/2 w-px bg-transparent transition hover:bg-primary/40" /></div>}

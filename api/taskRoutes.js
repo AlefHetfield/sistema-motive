@@ -94,9 +94,11 @@ export function createTaskRouter(prisma, requireAuth) {
     const viewScope = view === 'new' ? { readAt: null, NOT: { kind: 'ASSIGNED', task: { status: 'DONE' } } } : view === 'history' ? { readAt: { not: null } } : {};
     const before = req.query.before ? id(req.query.before) : null;
     // Reconcile legacy assignment alerts too; completion already acknowledges them
-    // in the task transaction for all recipients.
-    await prisma.taskNotification.updateMany({ where: { recipientId: req.taskUser.id, kind: 'ASSIGNED', readAt: null, task: { status: 'DONE' } }, data: { readAt: new Date() } });
-    const [items, unreadCount, unreadAssignedCount] = await prisma.$transaction([
+    // in the task transaction for all recipients. The "new" view (polled every 30s)
+    // already leaves those alerts out of its items and counts, so it skips this write.
+    if (view !== 'new') await prisma.taskNotification.updateMany({ where: { recipientId: req.taskUser.id, kind: 'ASSIGNED', readAt: null, task: { status: 'DONE' } }, data: { readAt: new Date() } });
+    // Independent reads: in parallel, not one after another inside a transaction.
+    const [items, unreadCount, unreadAssignedCount] = await Promise.all([
       prisma.taskNotification.findMany({ where: { ...scope, ...viewScope, ...(before ? { id: { lt: before } } : {}) }, orderBy: { id: 'desc' }, take: 31,
         include: { task: { select: { id: true, title: true, status: true, dueDate: true, client: { select: { id: true, nome: true } } } } } }),
       prisma.taskNotification.count({ where: { ...scope, readAt: null, NOT: { kind: 'ASSIGNED', task: { status: 'DONE' } } } }),
@@ -214,14 +216,14 @@ export function createTaskRouter(prisma, requireAuth) {
       prisma.task.count({ where: { ...pending, category: 'SOCIAL' } }),
     ];
     if (managesTasks(user)) queries.push(prisma.task.count({ where: { ...pending, delegatedById: user.id, assigneeId: { not: user.id } } }));
-    const [all, myDay, important, overdue, planned, waiting, done, social, delegated = 0] = await prisma.$transaction(queries);
+    const [all, myDay, important, overdue, planned, waiting, done, social, delegated = 0] = await Promise.all(queries);
     res.json({ all, myDay, important, overdue, planned, waiting, done, social, delegated });
   });
   router.get('/dashboard', async (req, res) => {
     const user = req.taskUser;
     const today = day(new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()));
     const pending = { assigneeId: user.id, deletedAt: null, status: { not: 'DONE' } };
-    const [tasks, total, overdue, dueToday, waiting, unread] = await prisma.$transaction([
+    const [tasks, total, overdue, dueToday, waiting, unread] = await Promise.all([
       prisma.task.findMany({ where: pending, include: { ...include, delegatedBy: { select: { id: true, nome: true } } }, orderBy: [{ dueDate: { sort: 'asc', nulls: 'last' } }, { important: 'desc' }, { id: 'desc' }], take: 5 }),
       prisma.task.count({ where: pending }),
       prisma.task.count({ where: { ...pending, dueDate: { lt: today } } }),

@@ -121,7 +121,7 @@ const Dashboard = () => {
         try {
             const [clientData, propertyData, activityResponse, taskData] = await Promise.all([
                 fetchClients(),
-                fetchProperties(),
+                fetchProperties({ view: 'summary' }),
                 fetch(`${API_BASE_URL}/api/activities/recent?limit=6`, { credentials: 'include' }),
                 taskApi('/dashboard').catch(() => null),
             ]);

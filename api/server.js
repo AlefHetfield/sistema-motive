@@ -24,11 +24,12 @@ import { encodeSession, decodeSession } from './session.js';
 import { withClientStatusSince } from './clientStatusAge.js';
 import { clientWriteData, presentClient, currentClientUser, createCommissionReportHandler, canAccessClients, requireClientAccess } from './clientCommission.js';
 import { withSignedStage } from './clientSignedStage.js';
+import { userLookupCache } from './userLookupCache.js';
 
 // Configurar Prisma com pool de conexões para Vercel
 const prisma = new PrismaClient({
   log: process.env.NODE_ENV === 'development' ? ['query', 'error', 'warn'] : ['error'],
-});
+}).$extends(userLookupCache());
 
 const app = express();
 

@@ -31,6 +31,9 @@ export default function TaskNotifications({ userId, suppressPrompts = false }) {
     let controller;
     const load = async () => {
       if (document.hidden || fetching) return;
+      // Ao abrir o sistema o aviso começa suprimido (checagem de novidades da versão) e é liberado logo depois,
+      // o que refaz este efeito: a primeira carga espera a liberação para não buscar duas vezes seguidas.
+      if (latest.current === null && promptsSuppressed.current) return;
       fetching = true;
       controller = new AbortController();
       try {

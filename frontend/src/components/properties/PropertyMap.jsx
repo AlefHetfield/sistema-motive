@@ -370,9 +370,14 @@ export default function PropertyMap({ properties, selectedPropertyId, hoveredPro
   // Também roda depois de recriar os pins (properties), para aplicar destaque e zoom atuais.
   useEffect(() => {
     if (!mapReady) return;
-    markersRef.current.forEach(({ marker, favoriteMarker, property }) => {
+    markersRef.current.forEach(entry => {
+      const { marker, favoriteMarker, property } = entry;
       const selected = property.id === selectedPropertyId;
       const hovered = property.id === hoveredPropertyId;
+      // Passar o mouse muda no máximo dois pins: os outros ficam como estão, sem redesenhar.
+      const appliedKey = `${selected}|${hovered}|${zoomTier}`;
+      if (entry.appliedKey === appliedKey) return;
+      entry.appliedKey = appliedKey;
       marker.setIcon(markerIconFor(property, { selected, hovered, tier: zoomTier }));
       marker.setZIndex(selected ? 2000 : hovered ? 1500 : property.isFavorite ? 500 : undefined);
       if (!favoriteMarker) return;
