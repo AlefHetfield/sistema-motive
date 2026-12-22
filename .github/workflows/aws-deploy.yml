@@ -91,12 +91,16 @@ jobs:
         env:
           VERSION: ${{ steps.deploy.outputs.version }}
         run: |
-          for i in $(seq 80); do
+          # A versão nova falhou quando sai da fila (próxima = None) sem ter entrado no ar.
+          for i in $(seq 40); do
             read -r current next <<< "$(aws lightsail get-container-services --service-name "$SERVICE" \
               --query 'containerServices[0].[currentDeployment.version, nextDeployment.state]' --output text)"
             echo "no ar: versão $current | próxima: $next"
             if [ "$current" = "$VERSION" ]; then echo "Versão $VERSION no ar."; exit 0; fi
-            if [ "$next" = "FAILED" ]; then echo "A versão $VERSION falhou; a anterior continua no ar."; exit 1; fi
+            if [ "$next" = "FAILED" ] || [ "$next" = "None" ]; then
+              echo "A versão $VERSION não entrou no ar; a versão $current continua. Veja o registro do contêiner no Lightsail e rode o workflow de novo."
+              exit 1
+            fi
             sleep 15
           done
           echo "Tempo esgotado esperando a versão $VERSION."

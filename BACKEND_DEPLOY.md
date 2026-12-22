@@ -31,7 +31,7 @@ Mudanças na estrutura são feitas nesses arquivos e aplicadas com um conjunto d
 3. cria uma versão nova com essa imagem, reaproveitando as variáveis de ambiente da versão no ar;
 4. espera a versão nova entrar no ar.
 
-Se a versão nova não passar na checagem de saúde, a anterior continua no ar e o workflow falha.
+Se a versão nova não entrar no ar, a anterior continua e o workflow falha. O Lightsail desiste de uma versão que demora demais para ficar saudável ("Took too long" no registro). Isso já aconteceu quando a AWS levou 4 minutos para ligar o servidor. Leia o registro do contêiner e, se o código estiver certo, rode o workflow de novo.
 
 **Manual:** no GitHub, abra **Actions**, escolha **Publicar API na AWS** e clique em **Run workflow**.
 
@@ -39,7 +39,7 @@ O acesso do GitHub à AWS não usa senha. O workflow assume um papel via OIDC, e
 
 Ao iniciar, o contêiner roda `npm run db:migrate:deploy` e depois `node api/server.js`.
 
-**Checagem de saúde:** o Lightsail chama `/api/ping`, que só confirma que o servidor responde. Não troque por `/api/health`: essa rota consulta o banco, e chamá-la a cada 15 s manteria o Neon acordado a noite toda.
+**Checagem de saúde:** o Lightsail chama `/api/ping`, que só confirma que o servidor responde. Não troque por `/api/health`: essa rota consulta o banco, e chamá-la a cada 10 s manteria o Neon acordado a noite toda. A checagem roda a cada 10 s, com 2 sucessos para aprovar e 10 falhas para reprovar, porque a API leva de 30 s a 90 s para subir com as migrações.
 
 ## Variáveis de ambiente
 
