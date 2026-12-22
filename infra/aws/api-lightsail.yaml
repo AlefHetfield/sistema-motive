@@ -24,10 +24,6 @@ Parameters:
     Type: String
     Default: AlefHetfield/sistema-motive
     Description: Repositorio (dono/nome, com a mesma caixa do GitHub) autorizado a publicar.
-  ExtraBranch:
-    Type: String
-    Default: aws-migracao
-    Description: Ramo extra autorizado a publicar, alem da main (teste da migracao). Depois, use main.
 
 Resources:
   GitHubOidcProvider:
@@ -48,7 +44,8 @@ Resources:
       com.aws.cloudformation.Context:
         why: unico acesso do GitHub Actions a AWS, limitado a publicar neste servico
         must:
-          - sub sempre preso ao repositorio e a ramos exatos; nunca usar curinga (repo:*), senao qualquer repositorio ou pull request poderia assumir o papel
+          - sub sempre preso ao repositorio e ao ramo main; nunca usar curinga (repo:*), senao qualquer repositorio ou pull request poderia assumir o papel
+          - o ramo aws-migracao foi aceito so durante o teste da migracao (dez/2026) e removido na troca
           - GetContainerServices devolve as variaveis da versao no ar (senhas); o workflow nao pode imprimi-las, porque os registros do repositorio sao publicos
     Properties:
       Description: Publica a API do sistema Motive no Lightsail a partir do GitHub Actions
@@ -63,9 +60,7 @@ Resources:
             Condition:
               StringEquals:
                 "token.actions.githubusercontent.com:aud": sts.amazonaws.com
-                "token.actions.githubusercontent.com:sub":
-                  - !Sub "repo:${GitHubRepository}:ref:refs/heads/main"
-                  - !Sub "repo:${GitHubRepository}:ref:refs/heads/${ExtraBranch}"
+                "token.actions.githubusercontent.com:sub": !Sub "repo:${GitHubRepository}:ref:refs/heads/main"
       Policies:
         - PolicyName: lightsail-deploy
           PolicyDocument:
