@@ -9,8 +9,7 @@ name: Publicar API na AWS
 
 on:
   push:
-    # aws-migracao: só durante o teste da migração; tirar antes de juntar na main.
-    branches: [main, aws-migracao]
+    branches: [main]
     paths:
       - Dockerfile
       - .dockerignore
