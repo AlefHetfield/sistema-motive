@@ -1,0 +1,56 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  Alerta de gasto mensal da conta AWS do sistema Motive. Manda e-mail quando o gasto real do mes
+  passa de 80% do limite ou quando a previsao do mes passa do limite. O Budgets e global e tem base
+  em us-east-1, por isso este stack fica em us-east-1, separado do stack da API (sa-east-1).
+
+Metadata:
+  AWSToolsMetrics:
+    AWSAgentToolkit: aws-cloudformation@3
+
+Parameters:
+  AlertEmail:
+    Type: String
+    NoEcho: true
+    AllowedPattern: "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$"
+    Description: E-mail que recebe os alertas. Informado so na implantacao; nunca gravar no repositorio, que e publico.
+  MonthlyLimitUsd:
+    Type: Number
+    Default: 15
+    MinValue: 1
+    Description: Limite mensal em dolares (o servico Micro do Lightsail custa US$ 10 por mes, sem impostos).
+
+Resources:
+  MonthlyCostBudget:
+    Type: AWS::Budgets::Budget
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: conta pequena com gasto previsivel (Lightsail Micro); o alerta avisa cedo se algo novo comecar a cobrar
+        must:
+          - o e-mail vem do parametro AlertEmail; nunca escrever o endereco neste arquivo
+          - um limiar por item de NotificationsWithSubscribers
+    Properties:
+      Budget:
+        BudgetName: !Sub "${AWS::StackName}-mensal"
+        BudgetType: COST
+        TimeUnit: MONTHLY
+        BudgetLimit:
+          Amount: !Ref MonthlyLimitUsd
+          Unit: USD
+      NotificationsWithSubscribers:
+        - Notification:
+            NotificationType: ACTUAL
+            ComparisonOperator: GREATER_THAN
+            Threshold: 80
+            ThresholdType: PERCENTAGE
+          Subscribers:
+            - SubscriptionType: EMAIL
+              Address: !Ref AlertEmail
+        - Notification:
+            NotificationType: FORECASTED
+            ComparisonOperator: GREATER_THAN
+            Threshold: 100
+            ThresholdType: PERCENTAGE
+          Subscribers:
+            - SubscriptionType: EMAIL
+              Address: !Ref AlertEmail

@@ -1,99 +1,109 @@
-# Deploy do Backend - Sistema Motive
+# Publicação do backend (API)
 
-## 🚀 Deploy no Render (Recomendado - Gratuito)
+A API roda na AWS, em São Paulo, ao lado do banco. Cada consulta ao banco leva cerca de 1 ms. Até 22/12/2026 a API ficava no Render, no Oregon, e cada consulta levava uns 200 ms.
 
-### Passo 1: Criar conta no Render
-1. Acesse: https://render.com/
-2. Faça login com sua conta GitHub
+## Onde cada parte roda
 
-### Passo 2: Criar novo Web Service
-1. No dashboard, clique em **"New +"** → **"Web Service"**
-2. Conecte seu repositório: `AlefHetfield/sistema-motive`
-3. Configure:
-   - **Name:** `sistema-motive-api`
-   - **Region:** São Paulo (ou mais próxima)
-   - **Branch:** `migracao-react`
-   - **Root Directory:** (deixe vazio)
-   - **Runtime:** `Node`
-   - **Build Command:** `npm run build:api`
-   - **Start Command:** `npm start`
-   - **Instance Type:** Free
+| Parte | Onde | Observação |
+|---|---|---|
+| Frontend | Vercel (`sistema-motive.vercel.app`) | Publicado a cada push na `main` |
+| API | AWS Lightsail Containers, São Paulo (`sa-east-1`) | Serviço `sistema-motive-api`, tamanho Micro (0,25 vCPU, 1 GB), 1 nó |
+| Banco | Neon, São Paulo (`aws-sa-east-1`) | PostgreSQL, acessado pelo Prisma |
 
-### Passo 3: Adicionar variáveis de ambiente
-No Render, vá em **Environment** e adicione:
+O frontend em produção chama a própria origem (`window.location.origin`). O [frontend/vercel.json](frontend/vercel.json) repassa `/api/*` para o endereço do Lightsail. Para trocar o servidor da API, só esse arquivo muda.
 
-```
-NODE_ENV=production
-PORT=3000
-DATABASE_URL=sua_url_do_neon_aqui
-CORS_ORIGIN=https://sistema-motive.vercel.app
-SESSION_SECRET=gere_com_openssl_rand_hex_32
+A estrutura na AWS está descrita em CloudFormation:
 
-# Timezone para os crons (mensal/semanais)
-TZ=America/Sao_Paulo
+- [infra/aws/api-lightsail.yaml](infra/aws/api-lightsail.yaml), stack `sistema-motive-api` em `sa-east-1`:
+  - o serviço de contêiner;
+  - o provedor OIDC do GitHub;
+  - o papel que o GitHub Actions assume para publicar. Ele aceita só a branch `main` deste repositório.
+- [infra/aws/cost-alert.yaml](infra/aws/cost-alert.yaml), stack `motive-alerta-gasto` em `us-east-1`: o alerta de gasto mensal (veja abaixo).
 
-# === ENVIO DE E-MAIL (escolha uma das opções) ===
+Mudanças na estrutura são feitas nesses arquivos e aplicadas com um conjunto de mudanças (change set) do CloudFormation, não à mão no console.
 
-# OPÇÃO 1: Resend (RECOMENDADO para Render - portas SMTP bloqueadas no Free tier)
-# Crie conta grátis em https://resend.com (3000 emails/mês)
-# Adicione e verifique seu domínio ou use onboarding@resend.dev para testes
-RESEND_API_KEY=re_sua_chave_aqui
-REPORT_TO=destinatario@exemplo.com
-REPORT_FROM=onboarding@resend.dev
+## Como publicar
 
-# OPÇÃO 2: SMTP direto (pode não funcionar no Render Free - portas bloqueadas)
-# SMTP_HOST=smtp.gmail.com
-# SMTP_PORT=587
-# SMTP_USER=seu_email@gmail.com
-# SMTP_PASS=sua_senha_de_app
-# REPORT_TO=destinatario@exemplo.com
-# REPORT_FROM=seu_email@gmail.com
-```
+**Automático:** todo push na `main` que mexe na imagem da API roda o workflow [aws-deploy.yml](.github/workflows/aws-deploy.yml). Contam como mudanças na imagem: `api/`, `prisma/`, `scripts/`, `assets/`, `frontend/src/utils/`, `Dockerfile`, `.dockerignore`, `package.json`, `package-lock.json` e o próprio workflow. O workflow:
 
-### Migrações e bloqueios do banco
+1. monta a imagem Docker a partir do [Dockerfile](Dockerfile);
+2. envia a imagem ao Lightsail;
+3. cria uma versão nova com essa imagem, reaproveitando as variáveis de ambiente da versão no ar;
+4. espera a versão nova entrar no ar.
+
+Se a versão nova não passar na checagem de saúde, a anterior continua no ar e o workflow falha.
+
+**Manual:** no GitHub, abra **Actions**, escolha **Publicar API na AWS** e clique em **Run workflow**.
+
+O acesso do GitHub à AWS não usa senha. O workflow assume um papel via OIDC, e o endereço desse papel fica na variável `AWS_DEPLOY_ROLE_ARN`, em **Settings → Secrets and variables → Actions → Variables**.
+
+Ao iniciar, o contêiner roda `npm run db:migrate:deploy` e depois `node api/server.js`.
+
+**Checagem de saúde:** o Lightsail chama `/api/ping`, que só confirma que o servidor responde. Não troque por `/api/health`: essa rota consulta o banco, e chamá-la a cada 15 s manteria o Neon acordado a noite toda.
+
+## Variáveis de ambiente
+
+Ficam **só no Lightsail**: nem no GitHub, nem no repositório. O repositório é público, e os registros do GitHub Actions também são. Nada no workflow pode exibir essas variáveis.
+
+| Variável | Para quê |
+|---|---|
+| `DATABASE_URL` | Conexão do Neon com pool (host com `-pooler`) |
+| `SESSION_SECRET` | Assina o cookie de sessão. Trocar desloga todo mundo |
+| `CORS_ORIGIN` | `https://sistema-motive.vercel.app` |
+| `NODE_ENV` | `production` |
+| `GOOGLE_DRIVE_CLIENT_EMAIL`, `GOOGLE_DRIVE_PRIVATE_KEY` | Conta de serviço do Google (Drive e Agenda). A chave fica numa linha só, com `\n` literais |
+| `GOOGLE_CALENDAR_ID` | Agenda usada pelo sistema |
+| `RESEND_API_KEY`, `REPORT_FROM`, `REPORT_TO` | Envio dos relatórios por e-mail (Resend) |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` | SMTP do Gmail, usado como alternativa |
+
+**Opcionais (hoje não definidas):**
+
+- `DISABLE_REPORT_CRONS=true` desliga os relatórios automáticos. Serve para manter dois servidores no ar durante uma migração.
+- `TZ`: os relatórios já usam o horário de Brasília sem ela. Defini-la muda as contas de data do servidor.
+- `DIRECT_URL` (ou `DATABASE_URL_UNPOOLED`): conexão sem pool para as migrações. Sem ela, o script remove o `-pooler` da `DATABASE_URL`.
+
+**Para mudar uma variável:** no console do Lightsail (região São Paulo), abra o serviço `sistema-motive-api`, vá na aba de implantações, modifique a implantação atual, altere a variável e salve. Isso cria uma versão nova, e as próximas publicações do GitHub reaproveitam o valor novo.
+
+## Relatórios automáticos
+
+Rodam dentro da API (node-cron), no horário de Brasília:
+
+- mensal: dia 1 às 09:00;
+- semanal: segunda às 09:05.
+
+O serviço precisa ficar com **1 nó**. Com mais nós, cada relatório sairia em dobro.
+
+## Registros, métricas e custo
+
+- **Registros e métricas:** no console do Lightsail, no serviço, nas abas de registros e métricas. A AWS guarda os registros por poucos dias.
+- **Registros pelo terminal:** `aws lightsail get-container-log --service-name sistema-motive-api --container-name api --region sa-east-1`
+- **Dados pessoais:** não grave fichas inteiras de clientes nos registros. Grave só o `id`.
+- **Custo:** o Micro custa US$ 10 por mês, sem impostos. A AWS cobra em reais, com nota fiscal.
+- **Alerta de gasto:** o orçamento `motive-alerta-gasto-mensal` manda e-mail se o gasto real do mês passar de 80% de US$ 15, ou se a previsão do mês passar de US$ 15.
+
+**Mudar o tamanho:** altere o parâmetro `Power` do stack `sistema-motive-api` com um change set. Por exemplo, de `micro` para `small`: 0,5 vCPU, US$ 15 por mês. O Small deixa a prévia de contrato (LibreOffice) mais rápida.
+
+## Voltar atrás
+
+**Versão nova com defeito:** faça `git revert` do commit na `main` e envie. O workflow publica a versão corrigida em uns 6 minutos. O console do Lightsail também guarda as versões anteriores do serviço.
+
+**Problema na AWS como um todo:** volte o rewrite `/api/*` do [frontend/vercel.json](frontend/vercel.json) para o servidor antigo e envie. O serviço do Render ficou suspenso, não apagado, até a migração se firmar.
+
+## Migrações e bloqueios do banco
 
 O Prisma CLI carrega `prisma.config.ts` e usa `DIRECT_URL`, depois `DATABASE_URL_UNPOOLED`, quando configuradas. Sem essas variáveis, o host direto é derivado apenas para URLs Neon (`-pooler` é removido do nome do endpoint). A API continua usando a `DATABASE_URL` original, com pool. Credenciais, banco e SSL são preservados.
 
-O build executa até quatro tentativas quando o Prisma retorna especificamente `P1002` ao adquirir o advisory lock. Outros erros continuam interrompendo o deploy. O bloqueio permanece habilitado. Se outro deploy estiver migrando, aguarde sua conclusão. Se o erro persistir, inspecione as sessões e os bloqueios no Neon antes de qualquer intervenção.
+As migrações fazem até quatro tentativas quando o Prisma retorna especificamente `P1002` ao adquirir o advisory lock. Outros erros interrompem a inicialização. Se outra publicação estiver migrando, aguarde a conclusão. Se o erro persistir, inspecione as sessões e os bloqueios no Neon antes de qualquer intervenção.
 
-**Serviços Render já criados manualmente:** confira em Settings → Build & Deploy se o Build Command é `npm run build:api`. Alterar `render.yaml` no Git não garante a atualização de um serviço não gerenciado por Blueprint. O comando antigo também carrega a conexão direta via `prisma.config.ts`, mas não inclui as novas tentativas automáticas.
+**Import novo de `frontend/src/utils` na API:** a imagem copia esses arquivos um a um. Cada import novo precisa de uma linha `COPY` no [Dockerfile](Dockerfile), senão a API não inicia; `npm run test:docker-api-files` confere.
 
-**⚠️ Importante:** O Render bloqueia portas SMTP (587, 465, 25) no plano Free. Use **Resend** (opção 1) para garantir o envio de relatórios.
+## Verificação
 
-### Passo 4: Deploy
-1. Clique em **"Create Web Service"**
-2. Aguarde o deploy (3-5 minutos)
-3. Copie a URL gerada (ex: `https://sistema-motive-api.onrender.com`)
-
-### Passo 5: Configurar Frontend
-1. Vá no Vercel: https://vercel.com/alefhetfield/sistema-motive/settings/environment-variables
-2. Adicione a variável:
-   - **Name:** `VITE_API_URL`
-   - **Value:** `https://sistema-motive-api.onrender.com` (URL do Render)
-   - **Environment:** Production, Preview, Development
-3. Faça um redeploy do frontend
-
----
-
-## 🎯 Alternativas
-
-### Railway
-- Mais rápido para configurar
-- Free tier: 500 horas/mês
-- URL: https://railway.app/
-
-### Fly.io
-- Bom desempenho global
-- Free tier: 3 shared-cpu VMs
-- URL: https://fly.io/
-
----
-
-## ✅ Verificação
-
-Após o deploy, teste a API:
 ```bash
-curl https://sua-url-api.onrender.com/api/health
+curl https://sistema-motive.vercel.app/api/ping     # {"status":"ok"}, sem consultar o banco
+curl https://sistema-motive.vercel.app/api/health   # consulta o banco uma vez
 ```
 
-Se retornar status 200, está funcionando! ✨
+## Documentos antigos
+
+`TROUBLESHOOT_RENDER.md`, `TEST_API_RENDER.md`, `HIBERNATION_FIX.md` e outros guias da raiz são da época do Render e da Vercel, e ficaram só como histórico.

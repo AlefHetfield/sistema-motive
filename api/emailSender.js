@@ -25,7 +25,7 @@ export async function dispatchReport({ workbook, fileName, metrics, type = 'mont
 
   const buffer = XLSX.write(workbook, { type: 'buffer', bookType: 'xlsx' });
 
-  // Prioriza Resend (funciona no Render), fallback para SMTP
+  // Prioriza Resend; SMTP fica como alternativa
   const canSendResend = RESEND_API_KEY && REPORT_TO && REPORT_FROM;
   const canSendSMTP = SMTP_HOST && SMTP_PORT && SMTP_USER && SMTP_PASS && REPORT_TO;
 
@@ -268,7 +268,7 @@ export async function dispatchReport({ workbook, fileName, metrics, type = 'mont
 
   try {
     // Em desenvolvimento local: prioriza SMTP
-    // Em produção (Render/Vercel): usa Resend
+    // Em produção: usa Resend
     const isProduction = process.env.NODE_ENV === 'production';
     
     if (isProduction && canSendResend) {

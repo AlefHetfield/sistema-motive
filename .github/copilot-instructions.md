@@ -4,9 +4,9 @@
 
 Este é um CRM imobiliário full-stack com:
 - **Frontend**: React 19 + Vite + TailwindCSS + HeroUI (porta 5173)
-- **Backend**: Express.js serverless na Vercel (porta 3000)
+- **Backend**: Express.js em contêiner Docker no AWS Lightsail, São Paulo (porta 3000)
 - **Banco**: PostgreSQL via Prisma ORM
-- **Deploy**: Frontend e API na Vercel
+- **Deploy**: frontend na Vercel; API no AWS Lightsail (São Paulo), publicada pelo GitHub Actions a cada push na `main`. Detalhes em [BACKEND_DEPLOY.md](BACKEND_DEPLOY.md)
 
 ### Principais Modelos de Dados
 - `Client`: Clientes com corretor, responsável, status, processo/venda/remuneração flags
@@ -46,7 +46,7 @@ function readSession(req) {
 
 **Etapa pós-assinatura (aba Assinados):** fica em `etapaPosAssinatura` (`Em Registro`, `Exigência`, `Garantia Enviada`, `Garantia Inconforme`, `Garantia Conforme`; `null` = só "Assinado"), sem mudar o `status`, para relatórios e painel continuarem contando os assinados. A lista fica em [signedStage.js](frontend/src/utils/signedStage.js); o servidor valida e data a mudança em [clientSignedStage.js](api/clientSignedStage.js) e grava `stage_changed` no histórico (`etapaAntes`/`etapaDepois`). Voltar o cliente para os ativos limpa a etapa; arquivar mantém.
 
-**API importando de `frontend/src/utils`:** a imagem Docker do Render copia esses arquivos um a um. Todo import novo de lá precisa de uma linha `COPY` no [Dockerfile](Dockerfile), senão a API não inicia em produção; `npm run test:docker-api-files` confere.
+**API importando de `frontend/src/utils`:** a imagem Docker da API copia esses arquivos um a um. Todo import novo de lá precisa de uma linha `COPY` no [Dockerfile](Dockerfile), senão a API não inicia em produção; `npm run test:docker-api-files` confere.
 
 ## Relatórios Automáticos (Cron Jobs)
 
@@ -152,12 +152,8 @@ await prisma.activityLog.create({
 
 ## Problemas Conhecidos
 
-1. **Vercel Cold Start**: Primeira requisição leva 15-20s. Mitigado com:
-   - Cache localStorage no frontend
-   - Keep-alive a cada 10 min
-   - Validação em background sem bloquear UI
-
-2. **Hibernação Render.com**: Se usar Render no backend, adicionar pings HTTP externos.
+1. **Um nó só no Lightsail**: os relatórios automáticos (node-cron) rodam dentro da API. Com mais de um nó, cada e-mail sairia em dobro.
+2. **Neon dorme sem uso**: a checagem de saúde do Lightsail usa `/api/ping`, que não consulta o banco. Não troque por `/api/health`, que manteria o banco acordado a noite toda.
 
 ## Referências Rápidas
 

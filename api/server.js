@@ -953,7 +953,7 @@ app.post('/api/clients', async (req, res) => {
     });
     
     // Log para confirmar a criação no terminal
-    console.log('Novo cliente criado com sucesso:', newClient);
+    console.log('Novo cliente criado com sucesso:', newClient.id);
     res.status(201).json(presentClient((await withClientStatusSince(prisma, [newClient]))[0], req.user));
   } catch (error) {
     // Log detalhado do erro no servidor (Vercel Logs ou terminal local)
@@ -1031,7 +1031,7 @@ app.put('/api/clients/:id', async (req, res) => {
       return updated;
     });
     
-    console.log('Cliente atualizado com sucesso:', updatedClient);
+    console.log('Cliente atualizado com sucesso:', updatedClient.id);
     res.json(presentClient((await withClientStatusSince(prisma, [updatedClient]))[0], req.user));
   } catch (error) {
     console.error("Erro ao atualizar cliente:", error);
@@ -1313,7 +1313,7 @@ app.delete('/api/users/:id', requireRole('ADM'), async (req, res) => {
 // Exporta o app para a Vercel
 export default app;
 
-// Inicia o servidor para desenvolvimento local e produção (Render/Railway)
+// Inicia o servidor para desenvolvimento local e produção (AWS Lightsail)
 const PORT = process.env.PORT || 3000;
 app.listen(PORT, () => {
   console.log(`🚀 Servidor rodando em http://localhost:${PORT}`);
