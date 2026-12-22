@@ -1,0 +1,116 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  API do sistema Motive na AWS em Sao Paulo (sa-east-1), na mesma regiao do banco Neon
+  (aws-sa-east-1). Cria o servico de conteiner do Lightsail e o papel que o GitHub Actions do
+  repositorio assume via OIDC para publicar. As versoes (imagem e variaveis de ambiente) sao
+  criadas pelo workflow .github/workflows/aws-deploy.yml, nao por este modelo.
+
+Metadata:
+  AWSToolsMetrics:
+    AWSAgentToolkit: aws-cloudformation@3
+
+Parameters:
+  ServiceName:
+    Type: String
+    Default: sistema-motive-api
+    AllowedPattern: "^[a-z0-9][a-z0-9-]+[a-z0-9]$"
+    Description: Nome do servico de conteiner. O workflow de publicacao usa este nome.
+  Power:
+    Type: String
+    Default: micro
+    AllowedValues: [nano, micro, small, medium, large, xlarge]
+    Description: Tamanho de cada no (micro = 0,25 vCPU e 1 GB; small = 0,5 vCPU e 1 GB).
+  GitHubRepository:
+    Type: String
+    Default: AlefHetfield/sistema-motive
+    Description: Repositorio (dono/nome, com a mesma caixa do GitHub) autorizado a publicar.
+  ExtraBranch:
+    Type: String
+    Default: aws-migracao
+    Description: Ramo extra autorizado a publicar, alem da main (teste da migracao). Depois, use main.
+
+Resources:
+  GitHubOidcProvider:
+    Type: AWS::IAM::OIDCProvider
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: GitHub Actions troca o token do workflow por credenciais temporarias; nenhuma chave de acesso fica no repositorio, que e publico
+        must:
+          - so pode existir um provedor por URL na conta; outro stack que precise do GitHub deve reutilizar este
+    Properties:
+      Url: https://token.actions.githubusercontent.com
+      ClientIdList:
+        - sts.amazonaws.com
+
+  DeployRole:
+    Type: AWS::IAM::Role
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: unico acesso do GitHub Actions a AWS, limitado a publicar neste servico
+        must:
+          - sub sempre preso ao repositorio e a ramos exatos; nunca usar curinga (repo:*), senao qualquer repositorio ou pull request poderia assumir o papel
+          - GetContainerServices devolve as variaveis da versao no ar (senhas); o workflow nao pode imprimi-las, porque os registros do repositorio sao publicos
+    Properties:
+      Description: Publica a API do sistema Motive no Lightsail a partir do GitHub Actions
+      MaxSessionDuration: 3600
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Federated: !GetAtt GitHubOidcProvider.Arn
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringEquals:
+                "token.actions.githubusercontent.com:aud": sts.amazonaws.com
+                "token.actions.githubusercontent.com:sub":
+                  - !Sub "repo:${GitHubRepository}:ref:refs/heads/main"
+                  - !Sub "repo:${GitHubRepository}:ref:refs/heads/${ExtraBranch}"
+      Policies:
+        - PolicyName: lightsail-deploy
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: PushAndDeployToThisService
+                Effect: Allow
+                Action:
+                  - lightsail:RegisterContainerImage
+                  - lightsail:CreateContainerServiceDeployment
+                Resource: !GetAtt ContainerService.ContainerArn
+              - Sid: ReadServicesAndRegistryLogin
+                Effect: Allow
+                Action:
+                  - lightsail:GetContainerServices
+                  - lightsail:CreateContainerServiceRegistryLogin
+                Resource: "*"
+
+  ContainerService:
+    Type: AWS::Lightsail::Container
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: API ao lado do banco em Sao Paulo (~1 ms por consulta, contra ~200 ms do Render no Oregon); servico gerenciado, sem servidor para manter
+        must:
+          - Scale = 1; os relatorios automaticos (node-cron) rodam dentro da API e sairiam em dobro com mais nos
+          - nao declarar ContainerServiceDeployment aqui; as versoes sao do workflow, e um update do stack sobrescreveria imagem e senhas no ar
+          - Retain para que apagar o stack nao derrube a API em producao
+        mutability:
+          ServiceName: must-never-change
+    Properties:
+      ServiceName: !Ref ServiceName
+      Power: !Ref Power
+      Scale: 1
+      Tags:
+        - Key: app
+          Value: sistema-motive
+
+Outputs:
+  DeployRoleArn:
+    Description: Valor da variavel AWS_DEPLOY_ROLE_ARN no GitHub (Settings > Secrets and variables > Actions > Variables)
+    Value: !GetAtt DeployRole.Arn
+  ServiceUrl:
+    Description: Endereco HTTPS publico da API (destino do rewrite /api no frontend/vercel.json)
+    Value: !GetAtt ContainerService.Url
+  ContainerServiceArn:
+    Value: !GetAtt ContainerService.ContainerArn

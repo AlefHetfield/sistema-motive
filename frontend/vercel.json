@@ -10,7 +10,7 @@
   "rewrites": [
     {
       "source": "/api/:path*",
-      "destination": "https://sistema-motive-api.onrender.com/api/:path*"
+      "destination": "https://sistema-motive-api.2f0zzpxj54h7w.sa-east-1.cs.amazonlightsail.com/api/:path*"
     },
     {
       "source": "/(.*)",

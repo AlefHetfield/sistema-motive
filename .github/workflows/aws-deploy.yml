@@ -1,0 +1,104 @@
+# Publica a API na AWS (Lightsail Containers, São Paulo) a cada push na main que mude algo da imagem Docker.
+#
+# Acesso à AWS: um papel (role) que só aceita este repositório, via OIDC. Nenhuma senha fica no GitHub.
+# No GitHub, em Settings → Secrets and variables → Actions → Variables, defina AWS_DEPLOY_ROLE_ARN.
+#
+# As variáveis de ambiente da API (senhas) ficam só no Lightsail: cada publicação reaproveita as da versão no ar.
+# O repositório é público e os registros das publicações também: nada aqui pode exibir essas variáveis.
+name: Publicar API na AWS
+
+on:
+  push:
+    # aws-migracao: só durante o teste da migração; tirar antes de juntar na main.
+    branches: [main, aws-migracao]
+    paths:
+      - Dockerfile
+      - .dockerignore
+      - package.json
+      - package-lock.json
+      - prisma/**
+      - api/**
+      - frontend/src/utils/**
+      - assets/**
+      - scripts/**
+      - .github/workflows/aws-deploy.yml
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+concurrency:
+  group: aws-deploy
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: sa-east-1
+  SERVICE: sistema-motive-api
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Instalar o lightsailctl
+        run: |
+          sudo curl -fsSL https://s3.us-west-2.amazonaws.com/lightsailctl/latest/linux-amd64/lightsailctl -o /usr/local/bin/lightsailctl
+          sudo chmod +x /usr/local/bin/lightsailctl
+
+      - name: Montar a imagem
+        run: docker build -t "api:${GITHUB_SHA}" .
+
+      - name: Enviar a imagem ao Lightsail
+        id: push
+        run: |
+          out=$(aws lightsail push-container-image --service-name "$SERVICE" --label api --image "api:${GITHUB_SHA}")
+          printf '%s\n' "$out"
+          image=$(printf '%s\n' "$out" | grep -oE ":${SERVICE}\.api\.[0-9]+" | tail -n 1)
+          test -n "$image"
+          echo "image=$image" >> "$GITHUB_OUTPUT"
+
+      - name: Publicar a nova versão
+        id: deploy
+        env:
+          IMAGE: ${{ steps.push.outputs.image }}
+        run: |
+          aws lightsail get-container-services --service-name "$SERVICE" \
+            --query 'containerServices[0].currentDeployment' --output json > current.json
+          if [ "$(tr -d '[:space:]' < current.json)" = "null" ]; then
+            rm -f current.json
+            echo "Ainda não há versão no ar: a primeira é criada à mão, com as variáveis. Imagem enviada: $IMAGE"
+            exit 0
+          fi
+          jq --arg img "$IMAGE" --arg svc "$SERVICE" \
+            '{serviceName: $svc, containers: (.containers | map_values(.image = $img)), publicEndpoint: .publicEndpoint}' \
+            current.json > deploy.json
+          rm -f current.json
+          version=$(aws lightsail create-container-service-deployment --cli-input-json file://deploy.json \
+            --query 'containerService.nextDeployment.version' --output text)
+          rm -f deploy.json
+          echo "Versão $version enviada com a imagem $IMAGE"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Esperar a nova versão entrar no ar
+        if: steps.deploy.outputs.version != ''
+        env:
+          VERSION: ${{ steps.deploy.outputs.version }}
+        run: |
+          for i in $(seq 80); do
+            read -r current next <<< "$(aws lightsail get-container-services --service-name "$SERVICE" \
+              --query 'containerServices[0].[currentDeployment.version, nextDeployment.state]' --output text)"
+            echo "no ar: versão $current | próxima: $next"
+            if [ "$current" = "$VERSION" ]; then echo "Versão $VERSION no ar."; exit 0; fi
+            if [ "$next" = "FAILED" ]; then echo "A versão $VERSION falhou; a anterior continua no ar."; exit 1; fi
+            sleep 15
+          done
+          echo "Tempo esgotado esperando a versão $VERSION."
+          exit 1

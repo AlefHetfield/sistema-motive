@@ -401,6 +401,12 @@ app.get('/api/auth/me', requireAuth, async (req, res) => {
   }
 });
 
+// Checagem de saúde do Lightsail: só confirma que o servidor responde, sem consultar o banco.
+// Consultar o banco a cada 30 s manteria o Neon acordado a noite toda.
+app.get('/api/ping', (req, res) => {
+  res.json({ status: 'ok' });
+});
+
 // Health check para evitar cold start - responde MUITO rápido
 app.get('/api/health', async (req, res) => {
   try {
@@ -1069,9 +1075,17 @@ app.get('/api/reports/monthly/run', requireRole('ADM'), async (req, res) => {
   }
 });
 
+// DISABLE_REPORT_CRONS=true desliga os relatórios automáticos neste servidor. Serve para manter
+// dois servidores no ar durante uma migração sem que os dois enviem o mesmo e-mail.
+const reportCronsEnabled = process.env.DISABLE_REPORT_CRONS !== 'true';
+
+function scheduleReportCron(expression, task, options) {
+  if (reportCronsEnabled) cron.schedule(expression, task, options);
+}
+
 // Cron job: primeiro dia do mês às 09:00 (minuto 0, hora 9, dia 1)
 // Formato: '0 9 1 * *'
-cron.schedule('0 9 1 * *', async () => {
+scheduleReportCron('0 9 1 * *', async () => {
   try {
     const execDate = new Date();
     const month = execDate.getMonth() + 1; // 1-12
@@ -1106,7 +1120,7 @@ app.get('/api/reports/weekly/run', requireRole('ADM'), async (req, res) => {
 });
 
 // Cron semanal: toda segunda às 09:05
-cron.schedule('5 9 * * 1', async () => {
+scheduleReportCron('5 9 * * 1', async () => {
   try {
     const end = new Date();
     const start = new Date(end.getTime() - 7*24*60*60*1000);
@@ -1304,6 +1318,10 @@ const PORT = process.env.PORT || 3000;
 app.listen(PORT, () => {
   console.log(`🚀 Servidor rodando em http://localhost:${PORT}`);
   console.log(`📊 Ambiente: ${process.env.NODE_ENV || 'development'}`);
-  console.log('🔄 Cron de relatório mensal ativo (primeiro dia do mês às 09:00).');
-  console.log('🔄 Cron de relatório semanal ativo (toda segunda às 09:05).');
+  if (reportCronsEnabled) {
+    console.log('🔄 Cron de relatório mensal ativo (primeiro dia do mês às 09:00).');
+    console.log('🔄 Cron de relatório semanal ativo (toda segunda às 09:05).');
+  } else {
+    console.log('⏸️ Relatórios automáticos desligados neste servidor (DISABLE_REPORT_CRONS=true).');
+  }
 });
