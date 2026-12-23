@@ -17,7 +17,6 @@ export const normalizeInput = body => ({
   location: String(body?.location || '').trim(),
   start: body?.start,
   end: body?.end,
-  reminderMinutes: Math.max(0, Math.min(40320, Number(body?.reminderMinutes) || 30)),
   propertyId: Number.isInteger(Number(body?.propertyId)) && Number(body.propertyId) > 0 ? Number(body.propertyId) : null,
   clientName: String(body?.clientName || '').trim().slice(0, 120),
   brokerName: String(body?.brokerName || '').trim().slice(0, 120),
@@ -31,7 +30,7 @@ const validateEvent = input => {
   return '';
 };
 
-export function createCalendarRouter(requireAuth) {
+export function createCalendarRouter(prisma, requireAuth) {
   const router = express.Router();
   router.use(requireAuth);
   router.use((_req, res, next) => {
@@ -41,6 +40,17 @@ export function createCalendarRouter(requireAuth) {
 
   router.get('/status', (_req, res) => {
     res.json({ configured: googleCalendarIsConfigured(), timeZone: 'America/Sao_Paulo' });
+  });
+
+  // Nomes da equipe para o campo de corretor: só o nome, sem e-mail nem perfil.
+  router.get('/brokers', async (_req, res) => {
+    try {
+      const users = await prisma.user.findMany({ where: { isActive: true }, select: { nome: true }, orderBy: { nome: 'asc' } });
+      res.json({ brokers: users.map(user => user.nome) });
+    } catch (error) {
+      console.error('[CALENDAR] Erro ao listar corretores:', error);
+      res.status(500).json({ error: 'Falha ao carregar os corretores.' });
+    }
   });
 
   router.get('/events', async (req, res) => {

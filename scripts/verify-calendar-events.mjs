@@ -21,7 +21,7 @@ globalThis.fetch = async (url, options = {}) => {
   return new Response(JSON.stringify({ id: 'evento-1', summary: body?.summary, start: body?.start, end: body?.end, extendedProperties: body?.extendedProperties }), { status: 200 });
 };
 
-const { normalizeInput } = await import('../api/calendarRoutes.js');
+const { createCalendarRouter, normalizeInput } = await import('../api/calendarRoutes.js');
 const { buildEventPayload, createCalendarEvent, normalizeEvent, updateCalendarEvent } = await import('../api/googleCalendar.js');
 
 const base = { title: 'Visita - Alfa', start: '2026-12-03T12:00:00.000Z', end: '2026-12-03T13:30:00.000Z' };
@@ -75,10 +75,40 @@ test('sem limpar na criação nem tipo inventado na leitura', () => {
   assert.equal(normalizeEvent({ id: 'x' }).eventType, '', 'Evento antigo, sem tipo: o título decide');
 });
 
+test('lembrete não é gravado: no Google ele só valeria para a conta de serviço', async () => {
+  calls.length = 0;
+  await createCalendarEvent(normalizeInput({ ...base, reminderMinutes: '1440' }));
+  await updateCalendarEvent('evento-1', normalizeInput({ ...base, reminderMinutes: '1440' }));
+  assert.deepEqual(calls.map(call => 'reminders' in call.body), [false, false], 'Editar não mexe no lembrete existente');
+});
+
+test('lista de corretores: só nomes de usuários ativos, atrás da permissão', async () => {
+  const { default: express } = await import('express');
+  const { get } = await import('node:http');
+  const queries = [];
+  const prisma = { user: { findMany: async query => { queries.push(query); return [{ nome: 'Bia' }, { nome: 'Diego' }]; } } };
+  let allowed = true;
+  const app = express();
+  app.use('/calendar', createCalendarRouter(prisma, (_req, res, next) => (allowed ? next() : res.status(403).json({}))));
+  const server = await new Promise(resolve => { const started = app.listen(0, '127.0.0.1', () => resolve(started)); });
+  const read = () => new Promise((resolve, reject) => get({ port: server.address().port, host: '127.0.0.1', path: '/calendar/brokers', agent: false }, response => {
+    let text = '';
+    response.on('data', chunk => { text += chunk; });
+    response.on('end', () => resolve({ status: response.statusCode, body: JSON.parse(text) }));
+  }).on('error', reject));
+  try {
+    assert.deepEqual(await read(), { status: 200, body: { brokers: ['Bia', 'Diego'] } });
+    assert.deepEqual(queries[0].where, { isActive: true });
+    assert.deepEqual(queries[0].select, { nome: true });
+    allowed = false;
+    assert.equal((await read()).status, 403);
+  } finally { server.close(); }
+});
+
 test('agenda é exclusiva de administradores e assistentes', async () => {
   const { readFile } = await import('node:fs/promises');
   const server = await readFile(new URL('../api/server.js', import.meta.url), 'utf8');
-  assert.match(server, /app\.use\('\/api\/calendar', createCalendarRouter\(requireRole\('ADM', 'ASSISTENTE'\)\)\)/);
+  assert.match(server, /app\.use\('\/api\/calendar', createCalendarRouter\(prisma, requireRole\('ADM', 'ASSISTENTE'\)\)\)/);
   const app = await readFile(new URL('../frontend/src/App.jsx', import.meta.url), 'utf8');
   assert.match(app, /path="agenda" element=\{<PrivateRoute requiredRole=\{\['ADM', 'ASSISTENTE'\]\}><CalendarPage \/>/);
 });

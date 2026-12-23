@@ -25,7 +25,7 @@
     "test:client-commissions": "node scripts/verify-client-commissions-ui.mjs && node scripts/verify-client-commission-form.mjs",
     "test:task-refresh": "node scripts/verify-task-refresh.mjs",
     "test:task-groups": "node --test scripts/verify-task-groups.mjs",
-    "test:calendar": "node scripts/verify-calendar-ui.mjs",
+    "test:calendar": "node --test scripts/verify-calendar-rules.mjs && node scripts/verify-calendar-ui.mjs",
     "preview": "vite preview"
   },
   "dependencies": {

@@ -29,9 +29,11 @@ import useDialog from '../components/ui/useDialog';
 import useMobileLayout from '../hooks/useMobileLayout';
 import { clientInitials } from '../utils/clientAvatar';
 import { eventCategoryIndex } from '../utils/calendarEventTypes';
+import { brokerDirectory, brokerKey, eventBroker, eventEnd, eventStart, findConflicts, isAllDay, isTimeExemptEvent, tooClose } from '../utils/calendarRules';
 import {
   createCalendarEvent,
   deleteCalendarEvent,
+  fetchCalendarBrokers,
   fetchCalendarEvents,
   fetchCalendarStatus,
   fetchProperties,
@@ -94,9 +96,6 @@ const suggestedVisitStart = (day, now = new Date()) => {
   return { date: todayKey, time: `${String(nextHour).padStart(2, '0')}:00` };
 };
 
-const eventStart = event => event.start?.dateTime ? new Date(event.start.dateTime) : parseDateKey(event.start?.date);
-const eventEnd = event => event.end?.dateTime ? new Date(event.end.dateTime) : parseDateKey(event.end?.date);
-const isAllDay = event => Boolean(event.start?.date);
 const isPastEvent = event => eventEnd(event).getTime() <= Date.now();
 
 const eventOccursOn = (event, day) => {
@@ -114,10 +113,10 @@ const upcomingDateLabel = key => {
   const today = parseDateKey(dateKey(new Date()));
   const difference = Math.round((day - today) / (24 * 60 * 60 * 1000));
   const calendarDate = day.toLocaleDateString('pt-BR', { day: 'numeric', month: 'short' }).replace('.', '');
-  if (difference === 0) return `Hoje · ${calendarDate}`;
-  if (difference === 1) return `Amanhã · ${calendarDate}`;
+  if (difference === 0) return `Hoje, ${calendarDate}`;
+  if (difference === 1) return `Amanhã, ${calendarDate}`;
   const weekday = day.toLocaleDateString('pt-BR', { weekday: 'long' });
-  return `${weekday.charAt(0).toUpperCase()}${weekday.slice(1)} · ${calendarDate}`;
+  return `${weekday.charAt(0).toUpperCase()}${weekday.slice(1)}, ${calendarDate}`;
 };
 
 // Tipos do formulário. "person" é o rótulo da pessoa envolvida; "auto" diz se o título é montado sozinho.
@@ -134,12 +133,13 @@ const eventTypeInfo = value => EVENT_TYPES.find(type => type.value === value) ||
 // Uma cor por tipo, em três intensidades: forte no ponto e na barra, clara no fundo, escura no texto.
 // No escuro, o fundo é a cor do tipo já misturada ao fundo da tela (sólido: blocos sobrepostos não deixam o texto vazar).
 // Ordem: visita, captação, engenharia, folga, outros.
+// "ring" contorna as iniciais do corretor no mês.
 const TYPE_PALETTE = [
-  { dot: 'bg-sky-500', bar: 'border-l-sky-500 dark:!border-l-sky-400', pastBar: 'border-l-sky-300 dark:!border-l-sky-600', soft: 'bg-sky-50 dark:!bg-[#1e3f53]', text: 'text-sky-900 dark:!text-sky-50' },
-  { dot: 'bg-emerald-500', bar: 'border-l-emerald-500 dark:!border-l-emerald-400', pastBar: 'border-l-emerald-300 dark:!border-l-emerald-600', soft: 'bg-emerald-50 dark:!bg-[#1d4343]', text: 'text-emerald-900 dark:!text-emerald-50' },
-  { dot: 'bg-amber-500', bar: 'border-l-amber-500 dark:!border-l-amber-400', pastBar: 'border-l-amber-300 dark:!border-l-amber-600', soft: 'bg-amber-50 dark:!bg-[#3d3f31]', text: 'text-amber-900 dark:!text-amber-50' },
-  { dot: 'bg-violet-500', bar: 'border-l-violet-500 dark:!border-l-violet-400', pastBar: 'border-l-violet-300 dark:!border-l-violet-600', soft: 'bg-violet-50 dark:!bg-[#303753]', text: 'text-violet-900 dark:!text-violet-50' },
-  { dot: 'bg-slate-400', bar: 'border-l-slate-400 dark:!border-l-slate-400', pastBar: 'border-l-slate-300 dark:!border-l-slate-600', soft: 'bg-slate-100 dark:!bg-[#2d3b48]', text: 'text-slate-800 dark:!text-slate-100' },
+  { dot: 'bg-sky-500', ring: 'ring-sky-400', bar: 'border-l-sky-500 dark:!border-l-sky-400', pastBar: 'border-l-sky-300 dark:!border-l-sky-600', soft: 'bg-sky-50 dark:!bg-[#1e3f53]', text: 'text-sky-900 dark:!text-sky-50' },
+  { dot: 'bg-emerald-500', ring: 'ring-emerald-400', bar: 'border-l-emerald-500 dark:!border-l-emerald-400', pastBar: 'border-l-emerald-300 dark:!border-l-emerald-600', soft: 'bg-emerald-50 dark:!bg-[#1d4343]', text: 'text-emerald-900 dark:!text-emerald-50' },
+  { dot: 'bg-amber-500', ring: 'ring-amber-400', bar: 'border-l-amber-500 dark:!border-l-amber-400', pastBar: 'border-l-amber-300 dark:!border-l-amber-600', soft: 'bg-amber-50 dark:!bg-[#3d3f31]', text: 'text-amber-900 dark:!text-amber-50' },
+  { dot: 'bg-violet-500', ring: 'ring-violet-400', bar: 'border-l-violet-500 dark:!border-l-violet-400', pastBar: 'border-l-violet-300 dark:!border-l-violet-600', soft: 'bg-violet-50 dark:!bg-[#303753]', text: 'text-violet-900 dark:!text-violet-50' },
+  { dot: 'bg-slate-400', ring: 'ring-slate-400', bar: 'border-l-slate-400 dark:!border-l-slate-400', pastBar: 'border-l-slate-300 dark:!border-l-slate-600', soft: 'bg-slate-100 dark:!bg-[#2d3b48]', text: 'text-slate-800 dark:!text-slate-100' },
 ];
 // Passado: cinza e legível nos dois temas; a barra à esquerda mantém, mais clara, a cor do tipo.
 const PAST_EVENT_TONE = 'bg-slate-50 text-slate-500 dark:!bg-[#1f2d3b] dark:!text-slate-400';
@@ -230,10 +230,6 @@ const visitTitleDetails = (event, property) => {
 
   return { clientName: remainder, brokerName };
 };
-const isTimeExemptEvent = event => isAllDay(event) || (event.eventType
-  ? event.eventType === 'folga'
-  : String(event.title || '').toLocaleLowerCase('pt-BR').includes('folga'));
-
 // Na grade a cor já mostra o tipo: o título começa pelo que importa ("Visita - Alfa" vira "Alfa").
 const TYPE_PREFIX = /^(?:visita|capta[çc][ãa]o|engenharia)(?=$|[\s\-–:])\s*(?:[-–:]\s*)?/i;
 const shortEventTitle = event => {
@@ -242,16 +238,6 @@ const shortEventTitle = event => {
   return rest ? sentenceCase(rest) : title;
 };
 
-// Corretor do compromisso: o campo salvo pelo sistema ou o nome entre parênteses no fim do título; nas folgas, o nome depois de "Folga".
-const eventBroker = event => {
-  if (event.brokerName) return String(event.brokerName).trim();
-  const title = String(event.title || '').trim();
-  const inParentheses = title.match(/\(([^()]+)\)\s*$/);
-  if (inParentheses) return inParentheses[1].trim();
-  const dayOff = title.match(/^folga\s*(?:[-–:]\s*)?(.+)$/i);
-  return dayOff ? dayOff[1].trim() : '';
-};
-const brokerKey = name => String(name || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLocaleLowerCase('pt-BR').trim();
 // Com o avatar do corretor ao lado, o "(Nome)" do fim do título sai, se for o mesmo corretor.
 const withoutBroker = (title, broker) => {
   const match = broker && String(title).match(/\s*(?:-\s*)?\(([^()]+)\)\s*$/);
@@ -382,14 +368,22 @@ function TimePickerField({ value, onChange, options = TIME_OPTIONS, ariaLabel, a
   </div>;
 }
 
-const REMINDER_OPTIONS = [
-  { value: '10', label: '10 minutos antes', short: '10 min antes' },
-  { value: '30', label: '30 minutos antes', short: '30 min antes' },
-  { value: '60', label: '1 hora antes', short: '1 h antes' },
-  { value: '1440', label: '1 dia antes', short: '1 dia antes' },
-];
+const OTHER_BROKER = '__outro';
 
-function EventModal({ event, initialDate, initialTime, initialProperty, properties, events, onClose, onSaved }) {
+// Corretor escolhido na lista (equipe e nomes já usados na agenda), para o mesmo nome não ser escrito de dois jeitos.
+function BrokerField({ label, value, onChange, people, className = '' }) {
+  const [typing, setTyping] = useState(false);
+  const names = people.map(person => person.label);
+  if (value && !names.includes(value)) names.unshift(value);
+  return <div className={className}>
+    <span className="mb-1.5 flex items-baseline justify-between gap-2 text-xs font-bold text-slate-600">{label}{typing && <button type="button" onClick={() => setTyping(false)} className="font-semibold text-primary hover:underline">Ver lista</button>}</span>
+    {typing
+      ? <input autoFocus maxLength={120} aria-label={label} className={inputClass} value={value} onChange={event => onChange(event.target.value)} placeholder="Nome do corretor" />
+      : <FancySelect searchable={names.length > 7} searchPlaceholder="Buscar corretor..." ariaLabel={label} value={value} onChange={next => { if (next === OTHER_BROKER) { setTyping(true); onChange(''); } else onChange(next); }} options={[{ value: '', label: 'Não informado' }, ...names.map(name => ({ value: name, label: name })), { value: OTHER_BROKER, label: 'Outro nome…' }]} />}
+  </div>;
+}
+
+function EventModal({ event, initialDate, initialTime, initialProperty, properties, events, brokers, onClose, onSaved }) {
   const [form, setForm] = useState(() => {
     const suggestion = suggestedVisitStart(initialDate);
     const editingAllDay = event ? isAllDay(event) : false;
@@ -417,7 +411,6 @@ function EventModal({ event, initialDate, initialTime, initialProperty, properti
       endDate: editingAllDay ? dateKey(addDays(endDate, -1)) : dateKey(startDate),
       startTime: event?.start?.dateTime ? localDateTimeValue(event.start.dateTime).slice(11) : startTime,
       endTime: event?.end?.dateTime ? localDateTimeValue(event.end.dateTime).slice(11) : addMinutesToTime(startTime, 90),
-      reminderMinutes: '30',
     };
   });
   const [saving, setSaving] = useState(false);
@@ -516,7 +509,6 @@ function EventModal({ event, initialDate, initialTime, initialProperty, properti
         allDay: form.allDay,
         start,
         end,
-        reminderMinutes: form.reminderMinutes,
       };
       const saved = event?.id ? await updateCalendarEvent(event.id, payload) : await createCalendarEvent(payload);
       toast.success(event?.id ? 'Compromisso atualizado no Google Agenda.' : `${type.auto && type.value !== 'outro' ? `${type.label} adicionada` : 'Compromisso adicionado'} ao Google Agenda.`);
@@ -527,22 +519,38 @@ function EventModal({ event, initialDate, initialTime, initialProperty, properti
       setSaving(false);
     }
   };
-  const nearbyEvents = form.allDay || isDayOff
-    ? []
-    : events.filter(item => {
-        if (item.id === event?.id || isTimeExemptEvent(item) || dateKey(eventStart(item)) !== form.date) return false;
-        const candidateStart = new Date(`${form.date}T${form.startTime}`);
-        return Math.abs(eventStart(item) - candidateStart) < 90 * 60 * 1000;
-      });
+  // Conflitos conferidos com os compromissos dos dias escolhidos, mesmo que a tela ainda não tenha passado por eles.
+  const lastDay = form.allDay ? form.endDate : form.date;
+  const daysKey = `${form.date}|${lastDay}`;
+  const [daysEvents, setDaysEvents] = useState({ key: '', events: [] });
+  useEffect(() => {
+    let active = true;
+    fetchCalendarEvents(parseDateKey(form.date).toISOString(), addDays(parseDateKey(lastDay), 1).toISOString())
+      .then(result => active && setDaysEvents({ key: daysKey, events: Array.isArray(result.events) ? result.events : [] }))
+      .catch(() => {});
+    return () => { active = false; };
+  }, [daysKey, form.date, lastDay]);
+  const conflicts = findConflicts({
+    id: event?.id, eventType: type.value, title: '', brokerName: form.brokerName,
+    ...(form.allDay
+      ? { start: { date: form.date }, end: { date: dateKey(addDays(parseDateKey(lastDay), 1)) } }
+      : { start: { dateTime: new Date(`${form.date}T${form.startTime}`) }, end: { dateTime: new Date(`${form.date}T${form.endTime}`) } }),
+  }, daysEvents.key === daysKey ? daysEvents.events : events, brokers.keyOf);
+  const brokerName = form.brokerName.trim();
+  const listEvents = (list, withDay) => list.slice(0, 4).map(item => `${withDay ? `${shortDateLabel(dateKey(eventStart(item)))}, ` : ''}${eventTime(item).toLocaleLowerCase('pt-BR')} ${item.title}`).join('; ') + (list.length > 4 ? ` e mais ${list.length - 4}` : '');
+  const warnings = [
+    conflicts.dayOff && { title: `${brokerName} está de folga nesse dia`, text: 'Confirme com o corretor ou escolha outra data.' },
+    conflicts.booked.length > 0 && { title: `${brokerName} já tem ${countLabel(conflicts.booked.length)} nesse período`, text: `${listEvents(conflicts.booked, true)}.` },
+    conflicts.nearby.length > 0 && { title: 'Horários muito próximos', text: `Menos de 1h30 de diferença: ${listEvents(conflicts.nearby)}.` },
+  ].filter(Boolean);
   const copyFormForWhatsApp = () => copyForWhatsApp({ ...form, title: resolvedTitle, location: isDayOff ? '' : form.location, sourceUrl: selectedProperty?.sourceUrl });
-  const reminder = REMINDER_OPTIONS.find(option => option.value === form.reminderMinutes) || REMINDER_OPTIONS[1];
   const submitLabel = event ? 'Salvar alterações' : `Agendar ${type.value === 'outro' ? 'compromisso' : type.label.toLocaleLowerCase('pt-BR')}`;
 
   return <div className="fixed inset-0 z-[9700] flex items-end justify-center bg-slate-950/45 p-0 backdrop-blur-[2px] sm:items-center sm:p-4">
     <button type="button" aria-label="Fechar compromisso" className="absolute inset-0" onClick={onClose} />
     <form ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="event-modal-title" onSubmit={submit} className="mobile-safe-bottom relative max-h-[92dvh] w-full overflow-y-auto rounded-t-3xl bg-white shadow-2xl sm:max-w-2xl sm:rounded-3xl">
       <header className="sticky top-0 z-10 flex items-center justify-between border-b border-slate-100 bg-white/95 px-5 py-4 backdrop-blur">
-        <div><p className="text-[10px] font-extrabold uppercase tracking-[0.15em] text-primary">Google Agenda</p><h2 id="event-modal-title" className="mt-1 text-xl font-bold text-slate-900">{event ? 'Editar compromisso' : 'Novo compromisso'}</h2></div>
+        <div><h2 id="event-modal-title" className="text-xl font-bold text-slate-900">{event ? 'Editar compromisso' : 'Novo compromisso'}</h2></div>
         <button type="button" onClick={onClose} aria-label="Fechar" className="flex h-10 w-10 items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100"><X className="h-5 w-5" /></button>
       </header>
       <div className="grid grid-cols-2 gap-x-3 gap-y-4 p-5 sm:gap-4 sm:p-6">
@@ -565,7 +573,7 @@ function EventModal({ event, initialDate, initialTime, initialProperty, properti
           <a href={selectedProperty.sourceUrl} target="_blank" rel="noreferrer" className="flex shrink-0 items-center gap-1.5 rounded-lg bg-white px-3 py-2 text-xs font-bold text-sky-800 shadow-sm ring-1 ring-sky-200 transition hover:bg-sky-100">Visualizar <ExternalLink className="h-3.5 w-3.5" /></a>
         </div>}
         {!isDayOff && <Field label={type.person}><input maxLength={120} className={inputClass} value={form.clientName} onChange={e => updateIdentity('clientName', e.target.value)} placeholder="Opcional" /></Field>}
-        <Field label={isDayOff ? 'Corretor de folga' : 'Corretor responsável'} className={isDayOff ? 'col-span-2' : ''}><input maxLength={120} className={inputClass} value={form.brokerName} onChange={e => updateIdentity('brokerName', e.target.value)} placeholder={isDayOff ? 'Nome do corretor' : 'Opcional'} /></Field>
+        <BrokerField label={isDayOff ? 'Corretor de folga' : 'Corretor responsável'} className={isDayOff ? 'col-span-2' : ''} value={form.brokerName} onChange={value => updateIdentity('brokerName', value)} people={brokers.people} />
         {type.auto
           ? !moreOpen && <p data-title-preview="" className="-mt-1 text-xs leading-5 text-slate-500 col-span-2">Na agenda: <strong className="break-words font-semibold text-slate-800">{resolvedTitle}</strong><button type="button" onClick={openTitleEditor} className="ml-2 font-bold text-primary hover:underline">Editar título</button></p>
           : <Field label="Título do compromisso" className="col-span-2"><input ref={titleInputRef} required maxLength={300} className={`${inputClass} font-semibold`} value={form.title} onChange={e => editTitle(e.target.value)} placeholder="Ex.: Reunião na construtora" /></Field>}
@@ -583,16 +591,15 @@ function EventModal({ event, initialDate, initialTime, initialProperty, properti
               <TimePickerField ariaLabel="Horário final" align="right" value={form.endTime} onChange={value => update('endTime', value)} />
             </div>}
         </div>
-        {nearbyEvents.length > 0 && <div role="alert" className="col-span-2 flex gap-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-amber-900"><AlertTriangle className="mt-0.5 h-5 w-5 shrink-0" /><div><p className="text-sm font-bold">Horários muito próximos</p><p className="mt-0.5 text-xs leading-5">Existe {nearbyEvents.length === 1 ? 'outro compromisso' : `${nearbyEvents.length} outros compromissos`} com menos de 1h30 de diferença: {nearbyEvents.map(item => `${eventTime(item)} — ${item.title}`).join('; ')}.</p></div></div>}
+        {warnings.length > 0 && <div role="alert" className="col-span-2 flex gap-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-amber-900"><AlertTriangle aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0" /><div className="min-w-0 space-y-2">{warnings.map(warning => <div key={warning.title}><p className="text-sm font-bold">{warning.title}</p><p className="mt-0.5 break-words text-xs leading-5">{warning.text}</p></div>)}</div></div>}
         {!isDayOff && <Field label="Local" className="col-span-2"><input maxLength={500} className={inputClass} value={form.location} onChange={e => update('location', e.target.value)} placeholder="Endereço" /></Field>}
         <div className="border-t border-slate-100 col-span-2">
           <button type="button" aria-expanded={moreOpen} aria-controls="event-more-options" onClick={toggleMoreOptions} className="flex min-h-11 w-full items-center justify-between gap-3 pt-2 text-left text-sm font-bold text-slate-700">
-            <span>Mais opções <span className="font-medium text-slate-400">· lembrete {reminder.short}{form.description.trim() ? ' · com observações' : ''}</span></span>
+            <span>{type.auto ? 'Título e observações' : 'Observações'}{!moreOpen && form.description.trim() && <span className="ml-1.5 font-medium text-slate-500">(preenchidas)</span>}</span>
             <ChevronDown className={`h-4 w-4 shrink-0 text-slate-400 transition ${moreOpen ? 'rotate-180' : ''}`} />
           </button>
           {moreOpen && <div id="event-more-options" className="mt-3 grid scroll-mb-36 gap-4 sm:scroll-mb-24 sm:grid-cols-2">
             {type.auto && <Field label="Título na agenda" className="sm:col-span-2"><input ref={titleInputRef} maxLength={300} className={`${inputClass} font-semibold`} value={form.title} onChange={e => editTitle(e.target.value)} placeholder={automaticTitle || ''} /><span className="mt-1.5 block text-[11px] text-slate-500">{form.titleManual ? <>Título escrito à mão.<button type="button" onClick={restoreAutomaticTitle} className="ml-2 font-bold text-primary hover:underline">Usar o automático</button></> : 'Montado pelo tipo, imóvel, cliente e corretor. Pode ser alterado.'}</span></Field>}
-            <Field label="Lembrete"><FancySelect ariaLabel="Antecedência do lembrete" value={form.reminderMinutes} onChange={value => update('reminderMinutes', value)} options={REMINDER_OPTIONS.map(({ value, label }) => ({ value, label }))} /></Field>
             <Field label="Observações" className="sm:col-span-2"><textarea rows={3} maxLength={4000} className={`${inputClass} h-auto resize-y py-3`} value={form.description} onChange={e => update('description', e.target.value)} placeholder="Orientações e informações adicionais" /></Field>
           </div>}
         </div>
@@ -606,15 +613,22 @@ function EventModal({ event, initialDate, initialTime, initialProperty, properti
   </div>;
 }
 
+// "10:00, Visita - Alfa, Rua X": texto completo ao passar o mouse e para leitores de tela.
+const eventLabel = event => [eventTime(event), event.title, event.location].filter(Boolean).join(', ');
+
 function AgendaEvent({ event, onClick, compact = false, short = false }) {
-  const fullLabel = `${eventTime(event)} · ${event.title}${event.location ? ` · ${event.location}` : ''}`;
+  const fullLabel = eventLabel(event);
   const title = short ? shortEventTitle(event) : event.title;
   const past = isPastEvent(event);
   if (compact) {
-    // Mês: ponto colorido, hora e título, sem caixa. Só o dia inteiro ganha faixa preenchida.
-    return <button type="button" onClick={onClick} title={fullLabel} aria-label={fullLabel} className={`flex w-full min-w-0 items-center gap-1.5 rounded-md px-1.5 py-[3px] text-left text-[11px] leading-4 transition hover:bg-slate-100 dark:hover:!bg-white/[0.06] ${past ? 'text-slate-400 dark:!text-slate-500' : 'text-slate-800 dark:!text-slate-100'}`}>
-      <span aria-hidden="true" className={`h-2 w-2 shrink-0 rounded-full ${TYPE_PALETTE[eventCategoryIndex(event)].dot} ${past ? 'opacity-40' : ''}`} />
-      <span className="min-w-0 truncate">{!isAllDay(event) && <span className={`mr-1 font-medium ${past ? '' : 'text-slate-500 dark:!text-slate-400'}`}>{eventTime(event)}</span>}<span className="font-semibold">{title}</span></span>
+    // Mês: hora e título sem caixa; na frente, as iniciais do corretor na cor do tipo (ou só o ponto, sem corretor).
+    const tone = TYPE_PALETTE[eventCategoryIndex(event)];
+    const broker = eventBroker(event);
+    return <button type="button" onClick={onClick} title={fullLabel} aria-label={fullLabel} className={`flex w-full min-w-0 items-center gap-1.5 rounded-md px-1 py-0.5 text-left text-[11px] leading-5 transition hover:bg-slate-100 dark:hover:!bg-white/[0.06] ${past ? 'text-slate-400 dark:!text-slate-500' : 'text-slate-800 dark:!text-slate-100'}`}>
+      {broker
+        ? <span aria-hidden="true" data-broker-avatar="" title={broker} className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[9px] font-bold leading-none ring-1 ring-inset ${tone.soft} ${tone.text} ${tone.ring} ${past ? 'opacity-50' : ''}`}>{clientInitials(broker)}</span>
+        : <span aria-hidden="true" className="flex h-5 w-5 shrink-0 items-center justify-center"><span className={`h-2 w-2 rounded-full ${tone.dot} ${past ? 'opacity-40' : ''}`} /></span>}
+      <span className="min-w-0 truncate">{!isAllDay(event) && <span className={`mr-1 font-medium ${past ? '' : 'text-slate-500 dark:!text-slate-400'}`}>{eventTime(event)}</span>}<span className="font-semibold">{withoutBroker(title, broker)}</span></span>
     </button>;
   }
   const broker = eventBroker(event);
@@ -636,7 +650,7 @@ function BrokerAvatar({ name, size = 'sm' }) {
 
 // Folgas e compromissos de dia inteiro: faixa fina, sem disputar atenção com as visitas.
 function AllDayBand({ event, onClick, size = 'sm' }) {
-  const label = `Dia inteiro · ${event.title}`;
+  const label = eventLabel(event);
   return <button type="button" onClick={onClick} title={label} aria-label={label} data-all-day="" className={`flex w-full min-w-0 items-center text-left font-semibold transition hover:brightness-[0.97] dark:hover:brightness-125 ${size === 'sm' ? 'h-5 rounded-md px-1.5 text-[10px]' : 'min-h-10 rounded-lg px-3 text-xs'} ${eventTone(event)}`}><span className="truncate">{event.title}</span></button>;
 }
 
@@ -650,7 +664,7 @@ function AgendaEntry({ event, onOpen }) {
 function DetailRow({ icon, label, children }) {
   return <div className="flex gap-3">
     <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-500">{icon}</span>
-    <div className="min-w-0 flex-1"><p className="text-[10px] font-extrabold uppercase tracking-[0.12em] text-slate-400">{label}</p><div className="mt-0.5 text-sm text-slate-700">{children}</div></div>
+    <div className="min-w-0 flex-1"><p className="text-xs font-semibold text-slate-500">{label}</p><div className="mt-0.5 text-sm text-slate-700">{children}</div></div>
   </div>;
 }
 
@@ -690,7 +704,7 @@ function EventDetails({ event, properties, onClose, onEdit, onDeleted }) {
     <section ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="event-details-title" data-event-details="" className="mobile-safe-bottom relative flex max-h-[88dvh] w-full flex-col overflow-hidden rounded-t-3xl bg-white shadow-2xl sm:max-w-lg sm:rounded-3xl">
       <header className="flex items-start justify-between gap-3 border-b border-slate-100 px-5 py-4">
         <div className="min-w-0">
-          <p className="inline-flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-[0.15em] text-slate-500"><span className={`h-2 w-2 rounded-full ${EVENT_LEGEND[category].color}`} />{EVENT_LEGEND[category].label}{isPastEvent(event) ? ' · Já passou' : ''}</p>
+          <p className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600"><span className={`h-2 w-2 rounded-full ${EVENT_LEGEND[category].color}`} />{EVENT_LEGEND[category].label}{isPastEvent(event) ? ', já passou' : ''}</p>
           <h2 id="event-details-title" className="mt-1 break-words text-lg font-bold leading-snug text-slate-900">{event.title}</h2>
         </div>
         <button type="button" onClick={onClose} aria-label="Fechar" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100"><X className="h-5 w-5" /></button>
@@ -719,7 +733,7 @@ function DayEventsModal({ day, events, onClose, onSelect }) {
     <button type="button" aria-label="Fechar compromissos do dia" className="absolute inset-0" onClick={onClose} />
     <section ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="day-events-title" className="mobile-safe-bottom relative max-h-[85dvh] w-full overflow-y-auto rounded-t-3xl bg-white p-5 shadow-2xl sm:max-w-md sm:rounded-3xl sm:p-6">
       <header className="mb-4 flex items-center justify-between gap-3">
-        <div><p className="text-[10px] font-extrabold uppercase tracking-[0.15em] text-primary">Compromissos do dia</p><h2 id="day-events-title" className="mt-1 text-xl font-bold text-slate-900">{longDayLabel(day)}</h2></div>
+        <div><h2 id="day-events-title" className="text-xl font-bold text-slate-900">{longDayLabel(day)}</h2></div>
         <button type="button" onClick={onClose} aria-label="Fechar" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100"><X className="h-5 w-5" /></button>
       </header>
       <div className="space-y-2">{events.map(event => <AgendaEntry key={event.id} event={event} onOpen={onSelect} />)}</div>
@@ -777,23 +791,24 @@ const layoutDayEvents = (dayEvents, dayStart) => {
   return items;
 };
 
-function WeekView({ days, events, todayKey, onCreate, onOpen }) {
+function WeekView({ days, events, todayKey, keyOf, onCreate, onOpen }) {
   const totalHeight = WEEK_HOURS.length * WEEK_HOUR_HEIGHT;
   const now = new Date();
   const scrollRef = useRef(null);
   const scrolledRef = useRef('');
   const weekKey = dateKey(days[0]);
   const containsToday = days.some(day => dateKey(day) === todayKey);
+  // Na semana de hoje contam só os compromissos de hoje em diante.
   const firstEventMinutes = events.reduce((first, event) => {
-    if (isAllDay(event)) return first;
+    if (isAllDay(event) || (containsToday && dateKey(eventStart(event)) < todayKey)) return first;
     const minutes = minutesOfDay(eventStart(event));
     return first === null ? minutes : Math.min(first, minutes);
   }, null);
-  // Abre na hora atual (semana de hoje) ou no primeiro compromisso da semana.
-  const ready = containsToday || firstEventMinutes !== null;
-  const target = containsToday
-    ? Math.max(WEEK_RANGE_START, (now.getHours() - 1) * 60)
-    : firstEventMinutes === null ? 8 * 60 : Math.max(WEEK_RANGE_START, firstEventMinutes - 30);
+  // Abre no primeiro compromisso; na semana de hoje, sem passar de 5 horas antes de agora, para a hora atual ficar à vista.
+  const ready = firstEventMinutes !== null;
+  const beforeNow = hours => (now.getHours() - hours) * 60;
+  const firstTarget = ready ? firstEventMinutes - 30 : 8 * 60;
+  const target = Math.max(WEEK_RANGE_START, containsToday ? Math.min(beforeNow(1), ready ? Math.max(firstTarget, beforeNow(5)) : beforeNow(1)) : firstTarget);
   useEffect(() => {
     const marker = `${weekKey}|${ready ? 'compromissos' : 'padrão'}`;
     if (!scrollRef.current || scrolledRef.current === marker) return;
@@ -803,17 +818,17 @@ function WeekView({ days, events, todayKey, onCreate, onOpen }) {
 
   // Cabeçalho fixo dentro da mesma rolagem: as colunas dos dias ficam sempre alinhadas com a grade.
   return <div ref={scrollRef} data-week-scroll="" className="overflow-auto" style={{ maxHeight: 'max(480px, calc(100dvh - 250px))' }}>
-    <div className="min-w-[900px]">
-      <div className="sticky top-0 z-40 bg-white shadow-[0_1px_0_rgb(241_245_249)]">
-      <div className="grid grid-cols-[54px_repeat(7,minmax(110px,1fr))] border-b border-slate-100">
+    <div className="min-w-[760px]">
+      <div className="sticky top-0 z-40 bg-white shadow-[0_1px_0_var(--color-border)]">
+      <div className="grid grid-cols-[54px_repeat(7,minmax(96px,1fr))] border-b border-slate-100">
         <div />
         {days.map(day => {
           const today = dateKey(day) === todayKey;
-          return <button key={dateKey(day)} type="button" onClick={() => onCreate(day)} aria-label={`Agendar em ${longDayLabel(day)}`} className={`flex flex-col items-center gap-1 border-l border-slate-100 py-3 hover:bg-slate-50 ${today ? 'bg-sky-50/70 dark:!bg-sky-950/60' : ''}`}><span className="text-[10px] font-extrabold uppercase text-slate-400">{WEEKDAYS[day.getDay()]}</span><span className={`flex h-8 w-8 items-center justify-center rounded-full text-sm font-bold ${today ? 'bg-primary text-white' : 'text-slate-700'}`}>{day.getDate()}</span></button>;
+          return <button key={dateKey(day)} type="button" onClick={() => onCreate(day)} aria-label={`Agendar em ${longDayLabel(day)}`} className={`flex flex-col items-center gap-1 border-l border-slate-100 py-3 hover:bg-slate-50 ${today ? 'bg-sky-50/70 dark:!bg-sky-950/60' : ''}`}><span className="text-xs font-semibold text-slate-500">{WEEKDAYS[day.getDay()]}</span><span className={`flex h-8 w-8 items-center justify-center rounded-full text-sm font-bold ${today ? 'bg-primary text-white' : 'text-slate-700'}`}>{day.getDate()}</span></button>;
         })}
       </div>
-      <div className="grid grid-cols-[54px_repeat(7,minmax(110px,1fr))] border-b border-slate-100 bg-slate-50/60 dark:!bg-[var(--color-surface-muted)]">
-        <div className="px-2 py-1.5 text-right text-[10px] font-bold uppercase text-slate-400">Dia</div>
+      <div className="grid grid-cols-[54px_repeat(7,minmax(96px,1fr))] border-b border-slate-100 bg-slate-50/60 dark:!bg-[var(--color-surface-muted)]">
+        <div className="px-2 py-1.5 text-right text-[11px] font-semibold text-slate-500">Dia</div>
         {days.map(day => {
           const allDayEvents = events.filter(event => isAllDay(event) && eventOccursOn(event, day));
           return <div key={dateKey(day)} className="min-h-8 space-y-1 border-l border-slate-100 p-1">{allDayEvents.map(event => <AllDayBand key={event.id} event={event} onClick={() => onOpen(event)} />)}</div>;
@@ -821,7 +836,7 @@ function WeekView({ days, events, todayKey, onCreate, onOpen }) {
       </div>
       </div>
       <div>
-        <div className="grid grid-cols-[54px_repeat(7,minmax(110px,1fr))] pt-2">
+        <div className="grid grid-cols-[54px_repeat(7,minmax(96px,1fr))] pt-2">
           <div data-week-hours="" className="relative" style={{ height: totalHeight }}>{WEEK_HOURS.map(hour => <span key={hour} className="absolute right-2 -translate-y-2 text-[10px] font-semibold text-slate-400" style={{ top: (hour - WEEK_START_HOUR) * WEEK_HOUR_HEIGHT }}>{String(hour).padStart(2, '0')}:00</span>)}</div>
           {days.map(day => {
             const key = dateKey(day);
@@ -830,7 +845,7 @@ function WeekView({ days, events, todayKey, onCreate, onOpen }) {
             const dayEvents = events.filter(event => !isAllDay(event) && eventOccursOn(event, day));
             const placed = layoutDayEvents(dayEvents, dayStart).filter(item => item.visualEnd > WEEK_RANGE_START && item.start < WEEK_RANGE_END);
             const nowMinutes = minutesOfDay(now);
-            return <div key={key} className={`relative border-l border-slate-100 ${today ? 'bg-sky-50/35' : day.getDay() === 0 || day.getDay() === 6 ? 'bg-slate-50/60' : 'bg-white'}`} style={{ height: totalHeight, backgroundImage: 'repeating-linear-gradient(to bottom, transparent 0, transparent 63px, rgb(226 232 240 / 0.75) 64px)' }}>
+            return <div key={key} className={`relative border-l border-slate-100 ${today ? 'bg-sky-50/35' : day.getDay() === 0 || day.getDay() === 6 ? 'bg-slate-50/60' : 'bg-white'}`} style={{ height: totalHeight, backgroundImage: 'repeating-linear-gradient(to bottom, transparent 0, transparent 63px, var(--color-border) 64px)' }}>
               {WEEK_HOURS.map(hour => <button key={hour} type="button" aria-label={`Agendar em ${longDayLabel(day)} às ${String(hour).padStart(2, '0')}:00`} onClick={() => onCreate(day, `${String(hour).padStart(2, '0')}:00`)} className="absolute left-0 right-0 z-0 hover:bg-primary/5" style={{ top: (hour - WEEK_START_HOUR) * WEEK_HOUR_HEIGHT, height: WEEK_HOUR_HEIGHT }} />)}
               {placed.map(({ event, start, visualEnd, column, columns, staggered, layer }) => {
                 const top = ((Math.max(start, WEEK_RANGE_START) - WEEK_RANGE_START) / 60) * WEEK_HOUR_HEIGHT;
@@ -841,8 +856,8 @@ function WeekView({ days, events, todayKey, onCreate, onOpen }) {
                 const left = column * (staggered ? Math.min(width, 25) : width);
                 const span = column === columns - 1 ? 100 - left : Math.min(100 - left, width * 1.7);
                 // Horário próximo de outro compromisso: um ícone discreto no canto (só no que ainda vai acontecer).
-                const conflict = !isPastEvent(event) && dayEvents.some(other => other.id !== event.id && !isTimeExemptEvent(other) && Math.abs(eventStart(other) - eventStart(event)) < 90 * 60 * 1000);
-                const label = `${eventTime(event)} · ${event.title}${event.location ? ` · ${event.location}` : ''}${conflict ? ' · Menos de 1h30 de outro compromisso' : ''}`;
+                const conflict = !isPastEvent(event) && dayEvents.some(other => other.id !== event.id && tooClose(event, other, keyOf));
+                const label = `${eventLabel(event)}${conflict ? '. Menos de 1h30 de outro compromisso' : ''}`;
                 // Avatar do corretor só nos blocos largos; nos estreitos (lado a lado), o nome continua no título.
                 const broker = span >= 60 ? eventBroker(event) : '';
                 // O contorno da cor do fundo separa os blocos que se sobrepõem.
@@ -871,17 +886,47 @@ function MobileWeekView({ days, events, todayKey, loading, onCreate, onOpen }) {
   const earlierRange = earlier.length > 1 ? `${dayName(earlier[0])} a ${dayName(earlier.at(-1))}` : earlier.length ? dayName(earlier[0]) : '';
   return <div className="divide-y divide-slate-100">
     {earlier.length > 0 && <button type="button" aria-expanded={showEarlier} onClick={() => setShowEarlier(current => !current)} className="flex min-h-12 w-full items-center justify-between gap-3 bg-slate-50 px-4 py-2.5 text-left">
-      <span className="min-w-0"><span className="block text-sm font-bold text-slate-700">{showEarlier ? 'Ocultar dias anteriores' : 'Dias anteriores'}</span><span className="block text-xs text-slate-400">{earlierRange} · {earlierCount ? countLabel(earlierCount) : 'sem compromissos'}</span></span>
+      <span className="min-w-0"><span className="block text-sm font-bold text-slate-700">{showEarlier ? 'Ocultar dias anteriores' : 'Dias anteriores'}</span><span className="block text-xs text-slate-500">{earlierRange} ({earlierCount ? countLabel(earlierCount) : 'sem compromissos'})</span></span>
       <ChevronDown className={`h-4 w-4 shrink-0 text-slate-400 transition ${showEarlier ? 'rotate-180' : ''}`} />
     </button>}
     {shownDays.map(day => {
     const dayEvents = events.filter(event => eventOccursOn(event, day));
     const today = dateKey(day) === todayKey;
     return <section key={dateKey(day)} className={today ? 'bg-sky-50/45 dark:!bg-sky-950/45' : 'bg-white'}>
-      <header className="flex items-center justify-between gap-3 px-4 py-3"><div className="flex items-center gap-3"><span className={`flex h-10 w-10 flex-col items-center justify-center rounded-xl ${today ? 'bg-primary text-white' : 'bg-slate-100 text-slate-700'}`}><strong className="text-sm leading-none">{day.getDate()}</strong><span className="mt-0.5 text-[9px] font-bold uppercase">{WEEKDAYS[day.getDay()]}</span></span><div><h4 className="text-sm font-bold text-slate-800">{today ? 'Hoje' : sentenceCase(day.toLocaleDateString('pt-BR', { weekday: 'long' }))}</h4><p className="text-xs text-slate-400">{day.toLocaleDateString('pt-BR', { day: 'numeric', month: 'long' })}</p></div></div><button type="button" onClick={() => onCreate(day)} aria-label={`Agendar em ${longDayLabel(day)}`} className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 text-primary"><Plus className="h-4 w-4" /></button></header>
+      <header className="flex items-center justify-between gap-3 px-4 py-3"><div className="flex items-center gap-3"><span className={`flex h-10 w-10 flex-col items-center justify-center rounded-xl ${today ? 'bg-primary text-white' : 'bg-slate-100 text-slate-700'}`}><strong className="text-sm leading-none">{day.getDate()}</strong><span className="mt-0.5 text-[10px] font-semibold">{WEEKDAYS[day.getDay()]}</span></span><div><h4 className="text-sm font-bold text-slate-800">{today ? 'Hoje' : sentenceCase(day.toLocaleDateString('pt-BR', { weekday: 'long' }))}</h4><p className="text-xs text-slate-400">{day.toLocaleDateString('pt-BR', { day: 'numeric', month: 'long' })}</p></div></div><button type="button" onClick={() => onCreate(day)} aria-label={`Agendar em ${longDayLabel(day)}`} className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 text-primary"><Plus className="h-4 w-4" /></button></header>
       <div className="space-y-2 px-4 pb-4">{dayEvents.length ? dayEvents.map(event => <AgendaEntry key={event.id} event={event} onOpen={onOpen} />) : <p className="rounded-xl border border-dashed border-slate-200 px-3 py-4 text-center text-xs text-slate-400">Sem compromissos</p>}</div>
     </section>;
   })}</div>;
+}
+
+// Lista do mês no celular. No mês atual começa em hoje, com o que já passou recolhido; nos outros meses mostra tudo.
+function MobileListView({ cursor, events, monthEvents, emptyText, onOpen }) {
+  const [showEarlier, setShowEarlier] = useState(false);
+  const today = parseDateKey(dateKey(new Date()));
+  const current = cursor.getFullYear() === today.getFullYear() && cursor.getMonth() === today.getMonth();
+  const earlier = current ? monthEvents.filter(event => eventEnd(event) <= today) : [];
+  const listed = current ? events.filter(event => eventEnd(event) > today) : monthEvents;
+  // O que começou antes do período (uma folga em andamento) aparece no primeiro dia mostrado.
+  const groupsOf = (list, firstDay) => {
+    const groups = new Map();
+    for (const event of list) {
+      const key = dateKey(eventStart(event) < firstDay ? firstDay : eventStart(event));
+      groups.set(key, [...(groups.get(key) || []), event]);
+    }
+    return [...groups].map(([key, items]) => ({ key, items }));
+  };
+  const groups = [...(showEarlier ? groupsOf(earlier, cursor) : []), ...groupsOf(listed, current ? today : cursor)];
+  return <div className="min-w-0 pb-2">
+    {earlier.length > 0 && <button type="button" aria-expanded={showEarlier} onClick={() => setShowEarlier(open => !open)} className="flex min-h-12 w-full items-center justify-between gap-3 px-4 py-2.5 text-left">
+      <span className="text-sm font-semibold text-slate-700">{showEarlier ? 'Ocultar dias anteriores' : `Dias anteriores (${countLabel(earlier.length)})`}</span>
+      <ChevronDown aria-hidden="true" className={`h-4 w-4 shrink-0 text-slate-400 transition ${showEarlier ? 'rotate-180' : ''}`} />
+    </button>}
+    {groups.map(group => <section key={group.key}>
+      <div className="sticky top-0 z-10 border-y border-slate-100 bg-slate-50/95 px-4 py-2 backdrop-blur"><h4 className="text-xs font-semibold text-slate-600">{upcomingDateLabel(group.key)}</h4></div>
+      <div className="space-y-2 p-3">{group.items.map(event => <AgendaEntry key={event.id} event={event} onOpen={onOpen} />)}</div>
+    </section>)}
+    {!listed.length && <p className="p-10 text-center text-sm text-slate-500">{emptyText || (current ? 'Nenhum próximo compromisso neste mês.' : 'Nenhum compromisso neste mês.')}</p>}
+  </div>;
 }
 
 function MobileMonthCalendar({ cursor, days, events, todayKey, loading, onCreate, onOpen }) {
@@ -917,7 +962,7 @@ function MobileMonthCalendar({ cursor, days, events, todayKey, loading, onCreate
     </div>
     <section id="calendar-day-events" aria-label="Compromissos do dia selecionado" className="border-t border-slate-200 bg-white p-4">
       <header className="mb-3 flex items-center justify-between gap-3">
-        <div className="min-w-0"><p className="text-[10px] font-extrabold uppercase tracking-[0.12em] text-primary">{selectedIsToday ? 'Hoje' : 'Dia selecionado'}</p><h4 className="mt-0.5 text-base font-bold leading-snug text-slate-900">{longDayLabel(selectedDay)}</h4><p className="text-xs text-slate-400">{selectedEvents.length ? countLabel(selectedEvents.length) : 'Agenda livre'}</p></div>
+        <div className="min-w-0">{selectedIsToday && <p className="text-xs font-semibold text-primary">Hoje</p>}<h4 className="text-base font-bold leading-snug text-slate-900">{longDayLabel(selectedDay)}</h4><p className="text-xs text-slate-400">{selectedEvents.length ? countLabel(selectedEvents.length) : 'Agenda livre'}</p></div>
         <button type="button" onClick={() => onCreate(selectedDay)} className="flex min-h-11 shrink-0 items-center gap-1.5 rounded-xl bg-primary px-3 text-sm font-semibold text-white shadow-sm"><Plus className="h-4 w-4" />Agendar</button>
       </header>
       <div className="space-y-2">{selectedEvents.length ? selectedEvents.map(event => <AgendaEntry key={event.id} event={event} onOpen={onOpen} />) : <button type="button" onClick={() => onCreate(selectedDay)} className="flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-slate-200 px-3 py-5 text-sm font-semibold text-slate-400"><CalendarDays className="h-4 w-4" />Adicionar compromisso neste dia</button>}</div>
@@ -952,10 +997,10 @@ const upcomingGroupsFrom = (list, now = new Date()) => {
 
 const currentTime = () => new Date();
 
-// "Em 35 min", "Em 2h10", "Amanhã às 09:00"; durante o compromisso, "Agora · até 10:30".
+// "Em 35 min", "Em 2h10", "Amanhã às 09:00"; durante o compromisso, "Agora, até 10:30".
 const relativeStart = (event, now) => {
   const start = eventStart(event);
-  if (start <= now) return `Agora · até ${timeValue(eventEnd(event))}`;
+  if (start <= now) return `Agora, até ${timeValue(eventEnd(event))}`;
   const minutes = Math.max(1, Math.round((start - now) / 60000));
   if (minutes < 60) return `Em ${minutes} min`;
   const days = Math.round((parseDateKey(dateKey(start)) - parseDateKey(dateKey(now))) / (24 * 60 * 60 * 1000));
@@ -977,7 +1022,7 @@ function NextEventCard({ event, now, properties, onOpen }) {
   const action = 'inline-flex h-8 items-center justify-center gap-1.5 rounded-lg bg-white px-2.5 text-xs font-bold text-slate-700 shadow-sm ring-1 ring-black/5 transition hover:bg-slate-50 dark:!bg-white/10 dark:!text-slate-100 dark:!ring-white/10 dark:hover:!bg-white/15';
   return <article data-next-event="" aria-label="Próximo compromisso" className={`rounded-2xl border-l-4 p-3.5 ${tone.bar} ${tone.soft}`}>
     <div className="flex items-center justify-between gap-2">
-      <span className="inline-flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-[0.12em] text-slate-500 dark:!text-slate-300"><span aria-hidden="true" className={`h-1.5 w-1.5 rounded-full ${tone.dot}`} />Próximo · {EVENT_LEGEND[category].label}</span>
+      <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 dark:!text-slate-300"><span aria-hidden="true" className={`h-1.5 w-1.5 rounded-full ${tone.dot}`} />{category < 3 ? `Próxima ${EVENT_LEGEND[category].label.toLocaleLowerCase('pt-BR')}` : 'Próximo compromisso'}</span>
       <span data-next-when="" className="shrink-0 rounded-full bg-white px-2 py-0.5 text-[11px] font-bold text-slate-800 shadow-sm dark:!bg-black/30 dark:!text-white">{relativeStart(event, now)}</span>
     </div>
     <button type="button" onClick={() => onOpen(event)} title={event.title} className={`mt-2 block w-full text-left ${tone.text}`}>
@@ -995,7 +1040,7 @@ function NextEventCard({ event, now, properties, onOpen }) {
 // Os demais: linha leve, hora numa coluna à esquerda, barra do tipo e o corretor à direita.
 function UpcomingRow({ event, onOpen }) {
   const broker = eventBroker(event);
-  const fullLabel = `${eventTime(event)} · ${event.title}${event.location ? ` · ${event.location}` : ''}`;
+  const fullLabel = eventLabel(event);
   return <button type="button" onClick={() => onOpen(event)} title={fullLabel} aria-label={fullLabel} className="flex w-full min-w-0 items-start gap-2.5 rounded-xl px-2 py-2 text-left transition hover:bg-slate-50 dark:hover:!bg-white/[0.05]">
     <span className="w-10 shrink-0 text-xs font-bold tabular-nums leading-5 text-slate-700 dark:!text-slate-200">{eventTime(event)}</span>
     <span aria-hidden="true" className={`w-[3px] shrink-0 self-stretch rounded-full ${TYPE_PALETTE[eventCategoryIndex(event)].dot}`} />
@@ -1026,7 +1071,7 @@ function UpcomingPanel({ status, events, filtersActive, emptyText, properties, o
             ? <>
               {next && <NextEventCard event={next} now={now} properties={properties} onOpen={onOpen} />}
               {rest.map(group => <div key={group.key}>
-                <p className="mb-1 px-2 text-[10px] font-extrabold uppercase tracking-[0.12em] text-slate-400">{upcomingDateLabel(group.key)}</p>
+                <p className="mb-1 px-2 text-xs font-semibold text-slate-500">{upcomingDateLabel(group.key)}</p>
                 <div className="space-y-0.5">{group.events.map(event => isAllDay(event)
                   ? <div key={event.id} className="py-1"><AllDayBand event={event} size="md" onClick={() => onOpen(event)} /></div>
                   : <UpcomingRow key={event.id} event={event} onOpen={onOpen} />)}</div>
@@ -1037,10 +1082,15 @@ function UpcomingPanel({ status, events, filtersActive, emptyText, properties, o
   </section>;
 }
 
+const VIEW_KEY = 'motive-agenda-view';
+const AUTO_REFRESH_MS = 2 * 60 * 1000;
+const FOCUS_REFRESH_MS = 30 * 1000;
+
 export default function CalendarPage() {
   const mobile = useMobileLayout();
   const [searchParams, setSearchParams] = useSearchParams();
-  const [viewMode, setViewMode] = useState('month');
+  // No computador abre na semana (ou na última escolha); no celular, na lista. O modo "month" é a lista do celular.
+  const [viewMode, setViewMode] = useState(() => (mobile || window.localStorage.getItem(VIEW_KEY) === 'month' ? 'month' : 'week'));
   const [cursor, setCursor] = useState(() => new Date(new Date().getFullYear(), new Date().getMonth(), 1));
   const [weekCursor, setWeekCursor] = useState(() => new Date());
   // Compromissos por período já carregado ("início|fim"): voltar a um deles é instantâneo e a atualização acontece por trás.
@@ -1058,7 +1108,11 @@ export default function CalendarPage() {
   const [initialDate, setInitialDate] = useState(null);
   const [initialTime, setInitialTime] = useState(null);
   const [initialPropertyId] = useState(() => searchParams.get('newProperty'));
-  const [hiddenCategories, setHiddenCategories] = useState(() => new Set());
+  // Tipos escolhidos no filtro; nenhum escolhido mostra todos.
+  const [categories, setCategories] = useState(() => new Set());
+  const [team, setTeam] = useState([]);
+  const dialogOpenRef = useRef(false);
+  const quietRef = useRef(false);
   const [brokerFilter, setBrokerFilter] = useState('');
 
   // Só as semanas que o mês ocupa (5 ou 6 linhas).
@@ -1091,8 +1145,36 @@ export default function CalendarPage() {
       .catch(requestError => setError(requestError.message));
   }, [initialPropertyId]);
 
+  // Sem a lista da equipe, ficam os nomes já usados na agenda.
+  useEffect(() => { fetchCalendarBrokers().then(setTeam).catch(() => {}); }, []);
+
+  // Mudanças feitas no celular ou por outra pessoa entram sozinhas: ao voltar para a tela e a cada 2 minutos.
+  // Com um compromisso aberto a atualização espera, para não atropelar o que está sendo salvo.
+  useEffect(() => { dialogOpenRef.current = Boolean(editor || viewing); }, [editor, viewing]);
+  useEffect(() => {
+    let last = Date.now();
+    const refreshAfter = minimum => {
+      if (document.hidden || dialogOpenRef.current || Date.now() - last < minimum) return;
+      last = Date.now();
+      quietRef.current = true;
+      setRevision(value => value + 1);
+    };
+    const onReturn = () => refreshAfter(FOCUS_REFRESH_MS);
+    const timer = setInterval(() => refreshAfter(0), AUTO_REFRESH_MS);
+    window.addEventListener('focus', onReturn);
+    document.addEventListener('visibilitychange', onReturn);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener('focus', onReturn);
+      document.removeEventListener('visibilitychange', onReturn);
+    };
+  }, []);
+
   useEffect(() => {
     let active = true;
+    // Falha numa atualização automática não cobre a tela: os compromissos já carregados continuam.
+    const quiet = quietRef.current;
+    quietRef.current = false;
     const timeMin = visibleRange.start.toISOString();
     const timeMax = visibleRange.end.toISOString();
     fetchCalendarEvents(timeMin, timeMax)
@@ -1104,7 +1186,7 @@ export default function CalendarPage() {
         setConfigured(true);
       })
       .catch(requestError => {
-        if (!active) return;
+        if (!active || quiet) return;
         setError(requestError.message);
         if (/configure/i.test(requestError.message)) setConfigured(false);
       })
@@ -1123,15 +1205,13 @@ export default function CalendarPage() {
   }, [mobile, revision]);
 
   const knownEvents = useMemo(() => [...new Map([...periodCache.values()].flat().map(event => [event.id, event])).values()], [periodCache]);
+  const seenBrokers = useMemo(() => [...knownEvents, ...upcoming.events].map(eventBroker).filter(Boolean), [knownEvents, upcoming.events]);
+  const brokers = useMemo(() => brokerDirectory([...team, ...seenBrokers]), [seenBrokers, team]);
+  // No filtro entram só os corretores com compromissos.
   const brokerOptions = useMemo(() => {
-    const names = new Map();
-    for (const event of [...knownEvents, ...upcoming.events]) {
-      const name = eventBroker(event);
-      const key = brokerKey(name);
-      if (key && !names.has(key)) names.set(key, name);
-    }
-    return [...names].map(([value, label]) => ({ value, label })).sort((a, b) => a.label.localeCompare(b.label, 'pt-BR'));
-  }, [knownEvents, upcoming.events]);
+    const seen = new Set(seenBrokers.map(brokers.keyOf));
+    return brokers.people.filter(person => seen.has(person.value));
+  }, [brokers, seenBrokers]);
 
   const closeEditor = () => {
     setEditor(null);
@@ -1164,8 +1244,21 @@ export default function CalendarPage() {
     setRevision(value => value + 1);
   };
   const changeViewMode = nextMode => {
-    if ((viewMode === 'week') !== (nextMode === 'week')) setLoading(true);
+    if (nextMode === viewMode) return;
+    // Mês e semana mostram a mesma época: ir de março para a semana abre em março, não em hoje.
+    const today = new Date();
+    if (nextMode === 'week') {
+      setLoading(true);
+      const monthEnd = new Date(cursor.getFullYear(), cursor.getMonth() + 1, 1);
+      if (today >= cursor && today < monthEnd) setWeekCursor(today);
+      else if (week.end <= cursor || week.start >= monthEnd) setWeekCursor(cursor);
+    } else if (viewMode === 'week') {
+      setLoading(true);
+      const reference = today >= week.start && today < week.end ? today : addDays(week.start, 3);
+      setCursor(new Date(reference.getFullYear(), reference.getMonth(), 1));
+    }
     setViewMode(nextMode);
+    if (!mobile) window.localStorage.setItem(VIEW_KEY, nextMode === 'week' ? 'week' : 'month');
   };
   const goToPeriod = amount => {
     setLoading(true);
@@ -1188,14 +1281,14 @@ export default function CalendarPage() {
     setViewing(null);
     setEditor(event);
   };
-  const toggleCategory = index => setHiddenCategories(current => {
+  const toggleCategory = index => setCategories(current => {
     const next = new Set(current);
     if (next.has(index)) next.delete(index);
     else next.add(index);
     return next;
   });
   const clearFilters = () => {
-    setHiddenCategories(new Set());
+    setCategories(new Set());
     setBrokerFilter('');
   };
 
@@ -1203,8 +1296,8 @@ export default function CalendarPage() {
   const cachedEvents = periodCache.get(rangeKey);
   const stale = !cachedEvents;
   const periodLoading = stale && loading;
-  const filtersActive = hiddenCategories.size > 0 || Boolean(brokerFilter);
-  const matchesFilters = event => !hiddenCategories.has(eventCategoryIndex(event)) && (!brokerFilter || brokerKey(eventBroker(event)) === brokerFilter);
+  const filtersActive = categories.size > 0 || Boolean(brokerFilter);
+  const matchesFilters = event => (!categories.size || categories.has(eventCategoryIndex(event))) && (!brokerFilter || brokers.keyOf(eventBroker(event)) === brokerFilter);
   const shownEvents = (cachedEvents || []).filter(matchesFilters);
   const visibleEvents = shownEvents.filter(event => eventEnd(event) > visibleRange.start && eventStart(event) < visibleRange.end);
   // O contador considera só o mês (ou a semana) do título, não os dias vizinhos da grade.
@@ -1215,15 +1308,6 @@ export default function CalendarPage() {
   const countText = periodLoading
     ? 'Carregando…'
     : filtersActive ? `${periodEvents.length} de ${countLabel(periodAll.length)}` : countLabel(periodEvents.length);
-  const mobileUpcomingEvents = visibleEvents.filter(event => !isPastEvent(event));
-  const todayStart = parseDateKey(todayKey);
-  // Compromissos em andamento (como uma folga que começou ontem) aparecem em "Hoje".
-  const mobileUpcomingGroups = Object.values(mobileUpcomingEvents.reduce((groups, event) => {
-    const key = dateKey(eventStart(event) < todayStart ? todayStart : eventStart(event));
-    if (!groups[key]) groups[key] = { key, events: [] };
-    groups[key].events.push(event);
-    return groups;
-  }, {}));
   const emptyFilteredText = 'Nenhum compromisso com os filtros escolhidos.';
   const periodTitle = viewMode === 'week'
     ? weekRangeTitle(week.start, addDays(week.end, -1))
@@ -1237,22 +1321,23 @@ export default function CalendarPage() {
   // A legenda é também o filtro por tipo; o corretor fica no mesmo lugar.
   const filterBar = <div role="group" aria-label="Filtros da agenda" className="flex items-center gap-2 border-b border-slate-100 bg-white px-3 py-2 sm:px-4">
     {/* O chip mostra o texto; o seletor nativo fica invisível por cima (no celular abre o seletor do sistema). */}
-    {brokerChoices.length > 0 && <label className={`relative inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border px-2.5 text-[11px] font-semibold transition focus-within:ring-2 focus-within:ring-primary/30 sm:h-7 ${brokerFilter ? 'border-primary/30 bg-primary/10 text-primary' : 'border-slate-200 bg-white text-slate-600'}`}>
+    {brokerChoices.length > 0 && <label className={`relative inline-flex h-11 shrink-0 items-center gap-1.5 rounded-lg border px-3 text-[13px] font-semibold transition focus-within:ring-2 focus-within:ring-primary/30 sm:h-9 ${brokerFilter ? 'border-primary bg-primary/10 text-primary' : 'border-slate-200 bg-white text-slate-600'}`}>
       <UserRound aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
       <span aria-hidden="true" className="max-w-[9rem] truncate">{brokerFilter ? brokerChoices.find(option => option.value === brokerFilter)?.label : <><span className="sm:hidden">Corretores</span><span className="hidden sm:inline">Todos os corretores</span></>}</span>
       <ChevronDown aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
-      <select aria-label="Filtrar por corretor" value={brokerFilter} onChange={event => setBrokerFilter(event.target.value)} className="absolute inset-0 !min-h-0 w-full cursor-pointer appearance-none rounded-full opacity-0">
+      <select aria-label="Filtrar por corretor" value={brokerFilter} onChange={event => setBrokerFilter(event.target.value)} className="absolute inset-0 !min-h-0 w-full cursor-pointer appearance-none rounded-lg opacity-0">
         <option value="">Todos os corretores</option>
         {brokerChoices.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
       </select>
     </label>}
     <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto [scrollbar-width:none]">
       {EVENT_LEGEND.map((item, index) => {
-        const visible = !hiddenCategories.has(index);
-        return <button key={item.label} type="button" aria-pressed={visible} onClick={() => toggleCategory(index)} title={visible ? `Ocultar ${item.label.toLocaleLowerCase('pt-BR')}` : `Mostrar ${item.label.toLocaleLowerCase('pt-BR')}`} className={`inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border px-2.5 text-[11px] font-semibold transition sm:h-7 ${visible ? 'border-slate-200 bg-white text-slate-600 hover:border-slate-300' : 'border-dashed border-slate-300 text-slate-400 line-through'}`}><span className={`h-2 w-2 rounded-full ${visible ? item.color : 'ring-1 ring-inset ring-slate-300'}`} />{item.label}</button>;
+        const pressed = categories.has(index);
+        const name = item.label.toLocaleLowerCase('pt-BR');
+        return <button key={item.label} type="button" aria-pressed={pressed} onClick={() => toggleCategory(index)} title={pressed ? `Tirar o filtro: ${name}` : `Mostrar só: ${name}`} className={`inline-flex h-11 shrink-0 items-center gap-1.5 rounded-lg border px-3 text-[13px] font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/40 sm:h-9 ${pressed ? 'border-primary bg-primary/10 text-primary' : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'}`}><span aria-hidden="true" className={`h-2 w-2 rounded-full ${item.color}`} />{item.label}</button>;
       })}
     </div>
-    {filtersActive && <button type="button" onClick={clearFilters} className="shrink-0 rounded-md px-1 text-[11px] font-bold text-primary hover:underline">Limpar filtros</button>}
+    {filtersActive && <button type="button" onClick={clearFilters} className="shrink-0 rounded-md px-1 text-[13px] font-semibold text-primary hover:underline">Limpar filtros</button>}
   </div>;
 
   return <div className="mx-auto flex min-h-full max-w-[1600px] flex-col p-3 sm:p-4 lg:p-6">
@@ -1273,7 +1358,7 @@ export default function CalendarPage() {
               {viewButton('week', 'Semana', 'px-1 py-2')}
             </div>
             {refreshButton}
-            <Button size="icon" aria-label="Agendar visita" title="Agendar visita" onClick={() => createAt(null)}><Plus className="h-5 w-5" /></Button>
+            <Button size="icon" aria-label="Agendar" title="Agendar" onClick={() => createAt(null)}><Plus className="h-5 w-5" /></Button>
           </div>
         </header> : <header className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 p-4">
           <div className="flex min-w-0 items-center gap-2">
@@ -1288,7 +1373,7 @@ export default function CalendarPage() {
           <div className="flex items-center gap-2">
             <div className="inline-flex rounded-xl bg-slate-100 p-1">{viewButton('month', 'Mês', 'px-3 py-1.5')}{viewButton('week', 'Semana', 'px-3 py-1.5')}</div>
             {refreshButton}
-            <Button onClick={() => createAt(null)}><Plus className="h-4 w-4" />Agendar visita</Button>
+            <Button onClick={() => createAt(null)}><Plus className="h-4 w-4" />Agendar</Button>
           </div>
         </header>}
 
@@ -1301,12 +1386,10 @@ export default function CalendarPage() {
           ? <MobileWeekView key={`${dateKey(week.days[0])}-${todayKey}`} days={week.days} events={visibleEvents} todayKey={todayKey} loading={periodLoading} onCreate={createAt} onOpen={openEvent} />
           : viewMode === 'calendar'
             ? <MobileMonthCalendar key={`${cursor.getFullYear()}-${cursor.getMonth()}-${todayKey}`} cursor={cursor} days={grid.days} events={visibleEvents} todayKey={todayKey} loading={periodLoading} onCreate={createAt} onOpen={openEvent} />
-            : <div className="min-w-0">{periodLoading ? <p className="p-10 text-center text-sm text-slate-500"><Loader2 className="mx-auto mb-2 h-5 w-5 animate-spin" />Atualizando agenda...</p> : mobileUpcomingGroups.length ? <div className="space-y-1 pb-2">{mobileUpcomingGroups.map(group => <section key={group.key}>
-              <div className="sticky top-0 z-10 border-y border-slate-100 bg-slate-50/95 px-4 py-2.5 backdrop-blur"><p className="text-[10px] font-extrabold uppercase tracking-[0.12em] text-slate-400">{upcomingDateLabel(group.key)}</p></div>
-              <div className="divide-y divide-slate-100">{group.events.map(event => <article key={event.id} className="min-w-0 p-3"><AgendaEntry event={event} onOpen={openEvent} /></article>)}</div>
-            </section>)}</div> : <p className="p-10 text-center text-sm text-slate-500">{filtersActive ? emptyFilteredText : 'Nenhum próximo compromisso neste mês.'}</p>}</div>
-          : viewMode === 'week' ? <WeekView days={week.days} events={visibleEvents} todayKey={todayKey} onCreate={createAt} onOpen={openEvent} /> : <div>
-          <div className="grid grid-cols-7 border-b border-slate-100 bg-slate-50">{WEEKDAYS.map((day, index) => <div key={day} className={`px-2 py-2 text-center text-[10px] font-extrabold uppercase tracking-wide text-slate-400 ${index === 0 || index === 6 ? 'bg-slate-100/70 dark:!bg-[var(--color-surface-muted)]' : ''}`}>{day}</div>)}</div>
+            : periodLoading ? <p className="p-10 text-center text-sm text-slate-500"><Loader2 className="mx-auto mb-2 h-5 w-5 animate-spin" />Atualizando agenda...</p>
+              : <MobileListView key={dateKey(cursor)} cursor={cursor} events={visibleEvents} monthEvents={periodEvents} emptyText={filtersActive ? emptyFilteredText : ''} onOpen={openEvent} />
+          : viewMode === 'week' ? <WeekView days={week.days} events={visibleEvents} todayKey={todayKey} keyOf={brokers.keyOf} onCreate={createAt} onOpen={openEvent} /> : <div>
+          <div className="grid grid-cols-7 border-b border-slate-100 bg-slate-50">{WEEKDAYS.map((day, index) => <div key={day} className={`px-2 py-2 text-center text-xs font-semibold text-slate-500 ${index === 0 || index === 6 ? 'bg-slate-100/70 dark:!bg-[var(--color-surface-muted)]' : ''}`}>{day}</div>)}</div>
           <div className="grid grid-cols-7">{grid.days.map(day => {
             const dayEvents = shownEvents.filter(event => eventOccursOn(event, day));
             const allDayEvents = dayEvents.filter(isAllDay);
@@ -1326,7 +1409,7 @@ export default function CalendarPage() {
               <div className="pointer-events-none relative z-[1] space-y-1 [&>*]:pointer-events-auto">
                 {bands.map(event => <AllDayBand key={event.id} event={event} onClick={() => openEvent(event)} />)}
                 {chips.map(event => <AgendaEvent key={event.id} event={event} compact short onClick={() => openEvent(event)} />)}
-                {hidden > 0 && <button type="button" onClick={() => setExpandedDay({ day, events: dayEvents })} aria-label={`Ver os ${countLabel(dayEvents.length)} de ${longDayLabel(day)}`} className="px-1 text-[10px] font-bold text-primary">+{hidden} mais</button>}
+                {hidden > 0 && <button type="button" onClick={() => setExpandedDay({ day, events: dayEvents })} aria-label={`Ver os ${countLabel(dayEvents.length)} de ${longDayLabel(day)}`} className="rounded px-1.5 text-[11px] font-semibold text-primary hover:underline">+{hidden} mais</button>}
               </div>
             </div>;
           })}</div>
@@ -1341,7 +1424,7 @@ export default function CalendarPage() {
     </div>
 
     {viewing && <EventDetails event={viewing} properties={properties} onClose={() => setViewing(null)} onEdit={editEvent} onDeleted={removed} />}
-    {editor && <EventModal event={editor.new ? null : editor} initialDate={initialDate} initialTime={initialTime} initialProperty={editor.property} properties={properties} events={knownEvents} onClose={closeEditor} onSaved={saved} />}
+    {editor && <EventModal event={editor.new ? null : editor} initialDate={initialDate} initialTime={initialTime} initialProperty={editor.property} properties={properties} events={knownEvents} brokers={brokers} onClose={closeEditor} onSaved={saved} />}
     {expandedDay && <DayEventsModal day={expandedDay.day} events={expandedDay.events} onClose={() => setExpandedDay(null)} onSelect={event => { setExpandedDay(null); openEvent(event); }} />}
   </div>;
 }

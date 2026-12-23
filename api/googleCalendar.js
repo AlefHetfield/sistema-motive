@@ -154,15 +154,12 @@ const eventTiming = (input, { patch }) => {
   return { start: moment(input.start), end: moment(input.end) };
 };
 
+// Sem "reminders": no Google, o lembrete vale só para a conta que grava (aqui, a conta de serviço), então não avisaria ninguém.
 export const buildEventPayload = (input, { patch = false } = {}) => ({
   summary: String(input.title || '').trim(),
   description: String(input.description || '').trim(),
   location: String(input.location || '').trim(),
   ...eventTiming(input, { patch }),
-  reminders: {
-    useDefault: false,
-    overrides: [{ method: 'popup', minutes: Number(input.reminderMinutes) || 30 }],
-  },
   extendedProperties: { private: systemProperties(input, { patch }) },
 });
 

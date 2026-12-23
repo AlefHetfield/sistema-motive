@@ -288,6 +288,14 @@ export async function fetchCalendarEvents(timeMin, timeMax) {
     return response.json();
 }
 
+// Nomes da equipe para escolher o corretor do compromisso.
+export async function fetchCalendarBrokers() {
+    const response = await fetch(`${API_BASE_URL}/api/calendar/brokers`, { credentials: 'include' });
+    if (!response.ok) throw await apiError(response, 'Falha ao carregar os corretores.');
+    const { brokers } = await response.json();
+    return Array.isArray(brokers) ? brokers : [];
+}
+
 export async function createCalendarEvent(event) {
     const response = await fetch(`${API_BASE_URL}/api/calendar/events`, {
         method: 'POST',
