@@ -147,7 +147,8 @@ try {
   const modal = () => document.querySelector('form[role="dialog"]');
   const details = () => document.querySelector('[data-event-details]');
   const filter = label => section().querySelector(`[aria-label="Filtros da agenda"] button[title$="${label}"]`);
-  const brokerSelect = () => section().querySelector('select[aria-label="Filtrar por corretor"]');
+  const brokerButton = () => section().querySelector('[aria-label^="Filtrar por corretor"]');
+  const brokerChoices = () => [...section().querySelectorAll('[aria-label="Corretores"] [role="option"]')];
   const weekScroll = () => section().querySelector('[data-week-scroll]');
   const modalSchedule = () => {
     const form = modal();
@@ -316,14 +317,20 @@ try {
   assert.equal(count(), '8 de 10 compromissos');
   await click(filter('engenharia'));
   await click(filter('visita'));
-  assert.deepEqual([...brokerSelect().options].map(option => option.textContent), ['Todos os corretores', 'Corretor', 'Equipe'], 'Corretores encontrados nos compromissos');
-  await choose(brokerSelect(), 'corretor');
+  await click(brokerButton());
+  assert.deepEqual(brokerChoices().map(option => option.lastElementChild.textContent || option.children[1].textContent), ['Todos os corretores', 'Corretor', 'Equipe'], 'Corretores encontrados nos compromissos');
+  assert.equal(document.activeElement, brokerChoices()[0], 'Abre com o foco na opção atual');
+  await act(async () => document.activeElement.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true })));
+  assert.equal(document.activeElement, brokerChoices()[1], 'As setas andam pela lista');
+  await click(brokerChoices()[1]);
+  assert.equal(brokerChoices().length, 0, 'Fecha ao escolher');
+  assert.equal(brokerButton().getAttribute('aria-label'), 'Filtrar por corretor: Corretor');
   assert.equal(count(), '6 de 10 compromissos');
   assert.equal(chip('Gama'), undefined, 'Sem corretor, fica de fora');
   assert.equal(cell('2026-12-06').querySelector('[data-all-day]'), null);
   await click(button('Limpar filtros'));
   assert.equal(count(), '10 compromissos');
-  assert.equal(brokerSelect().value, '');
+  assert.equal(brokerButton().getAttribute('aria-label'), 'Filtrar por corretor: todos');
   assert.equal(button('Limpar filtros'), undefined);
 
   // Trocar de mês não mostra dados do mês anterior; voltar é instantâneo.
