@@ -115,6 +115,9 @@ const getWaitResumeLabel = (dateValue) => {
     return `Retomar em ${formatDate(dateValue)}`;
 };
 
+// Mês da assinatura ("2026-12"). É só uma data, em UTC: no fuso local, o dia 1º cairia no mês anterior.
+const signatureMonth = client => (client.dataAssinaturaContrato ? new Date(client.dataAssinaturaContrato).toISOString().slice(0, 7) : '');
+
 // Verifica se o cliente foi criado há menos de 24 horas
 const isNewClient = (creationDate) => {
     if (!creationDate) return false;
@@ -692,10 +695,9 @@ const ClientsList = () => {
         const monthYears = allClients
             .filter(c => c.dataAssinaturaContrato)
             .map(c => {
-                const date = new Date(c.dataAssinaturaContrato);
-                const year = date.getFullYear();
-                const month = date.getMonth();
-                return { year, month, value: `${year}-${String(month + 1).padStart(2, '0')}` };
+                const value = signatureMonth(c);
+                const [year, month] = value.split('-').map(Number);
+                return { year, month: month - 1, value };
             });
         
         // Remover duplicatas
@@ -812,11 +814,7 @@ const ClientsList = () => {
             // Filtro de mês/ano de assinatura (apenas para abas signed e archived)
             let monthYearMatch = true;
             if (monthYearFilter && (activeTab === 'signed' || activeTab === 'archived') && client.dataAssinaturaContrato) {
-                const [filterYear, filterMonth] = monthYearFilter.split('-');
-                const signatureDate = new Date(client.dataAssinaturaContrato);
-                const clientYear = signatureDate.getFullYear().toString();
-                const clientMonth = (signatureDate.getMonth() + 1).toString().padStart(2, '0');
-                monthYearMatch = clientYear === filterYear && clientMonth === filterMonth;
+                monthYearMatch = signatureMonth(client) === monthYearFilter;
             } else if (monthYearFilter && (activeTab === 'signed' || activeTab === 'archived')) {
                 monthYearMatch = false; // Se filtro ativo mas cliente sem data, não exibir
             }

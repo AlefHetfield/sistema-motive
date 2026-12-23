@@ -5,15 +5,40 @@ import { format } from 'date-fns';
 const SIGNED_STATUSES = ['Assinado-Movido', 'Assinado'];
 const FINAL_STATUSES = [...SIGNED_STATUSES, 'Arquivado'];
 
+const REPORT_TIME_ZONE = 'America/Sao_Paulo';
+
+// Assinatura e retomada são só datas (meia-noite UTC): lidas no fuso do servidor, voltariam um dia.
+const dateOnlyMonth = value => (value ? new Date(value).toISOString().slice(0, 7) : null);
+const formatDateOnly = value => (value ? new Date(value).toISOString().slice(0, 10).split('-').reverse().join('/') : '');
+
+// Momentos (cadastro, execução do relatório) contam no horário de Brasília, seja qual for o fuso do servidor.
+const localParts = value => Object.fromEntries(new Intl.DateTimeFormat('en-GB', {
+  timeZone: REPORT_TIME_ZONE, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+}).formatToParts(new Date(value)).map(part => [part.type, part.value]));
+const localMonth = value => { const { year, month } = localParts(value); return `${year}-${month}`; };
+const formatDateTime = value => {
+  if (!value) return '';
+  const { day, month, year, hour, minute } = localParts(value);
+  return `${day}/${month}/${year} ${hour}:${minute}`;
+};
+
+// Mês que acabou de fechar: é o que o envio automático do dia 1º relata.
+export function previousReportMonth(now = new Date()) {
+  const { year, month } = localParts(now);
+  return Number(month) === 1
+    ? { month: 12, year: Number(year) - 1 }
+    : { month: Number(month) - 1, year: Number(year) };
+}
+
 export function buildMonthlyReport(clients, month, year) {
   // month: 1-12
-  const monthIndex = month - 1;
+  const period = `${year}-${String(month).padStart(2, '0')}`;
   const periodLabel = `${String(month).padStart(2, '0')}/${year}`;
 
   // Métricas principais
   const totalClients = clients.length;
-  const newClientsThisMonth = clients.filter(c => c.createdAt && new Date(c.createdAt).getMonth() === monthIndex && new Date(c.createdAt).getFullYear() === year).length;
-  const signedThisMonth = clients.filter(c => c.dataAssinaturaContrato && new Date(c.dataAssinaturaContrato).getMonth() === monthIndex && new Date(c.dataAssinaturaContrato).getFullYear() === year).length;
+  const newClientsThisMonth = clients.filter(c => c.createdAt && localMonth(c.createdAt) === period).length;
+  const signedThisMonth = clients.filter(c => dateOnlyMonth(c.dataAssinaturaContrato) === period).length;
 
   const activeClients = clients.filter(c => !FINAL_STATUSES.includes(c.status || ''));
   const signedClients = clients.filter(c => SIGNED_STATUSES.includes(c.status));
@@ -34,7 +59,7 @@ export function buildMonthlyReport(clients, month, year) {
 
   const metrics = {
     periodo: periodLabel,
-    totalClientes,
+    totalClientes: totalClients,
     novosNoPeriodo: newClientsThisMonth,
     assinadosNoPeriodo: signedThisMonth,
     ativos: activeClients.length,
@@ -60,9 +85,9 @@ export function buildMonthlyReport(clients, month, year) {
     Status: c.status || '',
     EmEspera: c.emEspera ? 'Sim' : 'Não',
     MotivoEspera: c.motivoEspera || '',
-    PrevisaoRetomada: c.dataRetomada ? format(new Date(c.dataRetomada), 'dd/MM/yyyy') : '',
-    CriadoEm: c.createdAt ? format(new Date(c.createdAt), 'dd/MM/yyyy HH:mm') : '',
-    Assinatura: c.dataAssinaturaContrato ? format(new Date(c.dataAssinaturaContrato), 'dd/MM/yyyy') : '',
+    PrevisaoRetomada: formatDateOnly(c.dataRetomada),
+    CriadoEm: formatDateTime(c.createdAt),
+    Assinatura: formatDateOnly(c.dataAssinaturaContrato),
     Observacoes: c.observacoes || ''
   }));
   const clientsSheet = XLSX.utils.json_to_sheet(clientRows);
@@ -130,9 +155,9 @@ export function buildWeeklyReport(clients, startDate, endDate) {
     Status: c.status || '',
     EmEspera: c.emEspera ? 'Sim' : 'Não',
     MotivoEspera: c.motivoEspera || '',
-    PrevisaoRetomada: c.dataRetomada ? format(new Date(c.dataRetomada), 'dd/MM/yyyy') : '',
-    CriadoEm: c.createdAt ? format(new Date(c.createdAt), 'dd/MM/yyyy HH:mm') : '',
-    Assinatura: c.dataAssinaturaContrato ? format(new Date(c.dataAssinaturaContrato), 'dd/MM/yyyy') : '',
+    PrevisaoRetomada: formatDateOnly(c.dataRetomada),
+    CriadoEm: formatDateTime(c.createdAt),
+    Assinatura: formatDateOnly(c.dataAssinaturaContrato),
     Observacoes: c.observacoes || ''
   }));
   XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(clientRows), 'BackupClientes');
@@ -146,7 +171,7 @@ export function buildWeeklyReport(clients, startDate, endDate) {
     Status: c.status || '',
     Corretor: c.corretor || '',
     Responsavel: c.responsavel || '',
-    CriadoEm: c.createdAt ? format(new Date(c.createdAt), 'dd/MM/yyyy HH:mm') : ''
+    CriadoEm: formatDateTime(c.createdAt)
   }));
   XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(newClientRows), 'NovosSemana');
 

@@ -6,6 +6,7 @@
   "type": "module",
   "scripts": {
     "test:clients": "node --test scripts/verify-client-status-age.mjs",
+    "test:reports": "node --test scripts/verify-report-generator.mjs",
     "test:client-signed-stage": "node --test scripts/verify-client-signed-stage.mjs",
     "test:docker-api-files": "node --test scripts/verify-dockerfile-api-files.mjs",
     "test:client-commissions": "node --test scripts/verify-client-commissions.mjs",

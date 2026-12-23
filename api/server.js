@@ -4,7 +4,7 @@ import cors from 'cors';
 import compression from 'compression';
 import { PrismaClient } from '@prisma/client'; // v1.0.1 - Assistente role support
 import cron from 'node-cron';
-import { buildMonthlyReport, buildFileName, buildWeeklyReport, buildWeeklyFileName } from './reportGenerator.js';
+import { buildMonthlyReport, buildFileName, buildWeeklyReport, buildWeeklyFileName, previousReportMonth } from './reportGenerator.js';
 import { dispatchReport } from './emailSender.js';
 import cookieParser from 'cookie-parser';
 import bcrypt from 'bcryptjs';
@@ -1083,13 +1083,11 @@ function scheduleReportCron(expression, task, options) {
   if (reportCronsEnabled) cron.schedule(expression, task, options);
 }
 
-// Cron job: primeiro dia do mês às 09:00 (minuto 0, hora 9, dia 1)
+// Cron job: primeiro dia do mês às 09:00 (minuto 0, hora 9, dia 1), com o mês que acabou de fechar
 // Formato: '0 9 1 * *'
 scheduleReportCron('0 9 1 * *', async () => {
   try {
-    const execDate = new Date();
-    const month = execDate.getMonth() + 1; // 1-12
-    const year = execDate.getFullYear();
+    const { month, year } = previousReportMonth();
     const clients = await prisma.client.findMany();
     const { workbook, metrics } = buildMonthlyReport(clients, month, year);
     const fileName = buildFileName(month, year);

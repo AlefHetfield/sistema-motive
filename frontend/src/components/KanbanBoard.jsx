@@ -192,8 +192,8 @@ export default function KanbanBoard({ clients, brokerSuggestions = [], onUpdate,
     
     try {
       // 2. SINCRONIZAÇÃO: Salva no backend em background
-      const updatedClient = { ...client, status: newStatus };
-      const savedClient = await saveClient(updatedClient);
+      // Só a etapa: mandar o cadastro inteiro desfaria o que outra pessoa salvou enquanto isso.
+      const savedClient = await saveClient({ id: client.id, status: newStatus });
       setOptimisticClients(current => current.map(c => c.id === client.id ? { ...c, ...savedClient } : c));
       
       // Log de atividade

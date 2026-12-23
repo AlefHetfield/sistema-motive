@@ -132,12 +132,12 @@ export default function KanbanCard({
       <div className="mb-2"><ClientStatusAge client={client} /></div>
 
       {/* Propriedade */}
-      {client.nomePropriedade && (
+      {client.imovel && (
         <div className="mb-2 rounded-lg bg-slate-50 px-2 py-1.5 ring-1 ring-slate-100">
           <div className="flex items-center gap-1.5 text-xs">
             <Home className="w-3.5 h-3.5 text-gray-500 flex-shrink-0" />
-            <span className="truncate text-gray-700 font-medium">
-              {client.nomePropriedade}
+            <span className="truncate text-gray-700 font-medium" title={client.imovel}>
+              {client.imovel}
             </span>
           </div>
         </div>
