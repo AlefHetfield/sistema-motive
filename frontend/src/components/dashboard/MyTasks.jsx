@@ -50,9 +50,9 @@ export default function MyTasks({ data, onChange }) {
   };
 
   const totals = [
-    { label: 'Hoje', count: data.dueToday, to: '/tasks?view=day' },
-    { label: 'Atrasadas', count: data.overdue, to: '/tasks?view=overdue', alert: data.overdue > 0 },
-    { label: 'Aguardando', count: data.waiting, to: '/tasks?view=waiting' },
+    { label: 'Meu dia', count: data.dueToday, to: '/tasks?view=day' },
+    { label: 'Atrasadas', count: data.overdue, to: '/tasks?view=overdue&mine=1', alert: data.overdue > 0 },
+    { label: 'Aguardando', count: data.waiting, to: '/tasks?view=waiting&mine=1' },
   ];
 
   return (

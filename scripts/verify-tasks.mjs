@@ -98,6 +98,32 @@ test('API com PostgreSQL: isolamento por perfil, clientes, listas, versões e de
     assert.equal(inbox.items[0].taskId, own.id);
     assert.equal(inbox.items[0].actorName, 'Admin');
     assert.equal(inbox.items[0].task.client.id, clientId);
+    // "Meu dia": vencidas, de hoje e marcadas. Contador, Dashboard e lista contam o mesmo; filtros valem nos números.
+    {
+      const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
+      const shift = days => new Date(Date.parse(`${today}T12:00:00Z`) + days * 86400000).toISOString().slice(0, 10);
+      const before = (await request(vanessa, '/summary')).data;
+      const adminDay = (await request(admin, '/summary')).data.myDay;
+      const titles = ['vencida', 'de hoje', 'marcada', 'futura', 'sem prazo'].map(name => `${prefix} ${name}`);
+      const created = [];
+      for (const [index, extra] of [{ dueDate: shift(-3) }, { dueDate: today }, { dueDate: shift(5), myDay: today }, { dueDate: shift(5) }, {}].entries()) {
+        created.push((await request(admin, '', 'POST', { title: titles[index], assigneeId: vanessa.id, isPrivate: false, ...extra })).data);
+      }
+      const day = (await request(vanessa, '?view=day')).data;
+      assert.deepEqual(day.tasks.map(task => task.title).filter(title => titles.includes(title)), titles.slice(0, 3));
+      const after = (await request(vanessa, '/summary')).data;
+      assert.equal(after.myDay, before.myDay + 3);
+      assert.equal(day.total, after.myDay);
+      assert.equal((await request(vanessa, '/dashboard')).data.dueToday, after.myDay);
+      assert.equal((await request(admin, '/summary')).data.myDay, adminDay, 'O dia do administrador não inclui tarefas da equipe');
+      const filtered = (await request(admin, `/summary?assigneeId=${vanessa.id}`)).data;
+      assert.equal(filtered.all, (await request(admin, `?assigneeId=${vanessa.id}`)).data.total);
+      assert.equal(filtered.overdue, (await request(admin, `?view=overdue&assigneeId=${vanessa.id}`)).data.total);
+      assert.equal(filtered.delegated, (await request(admin, `?view=delegated&assigneeId=${vanessa.id}`)).data.total);
+      assert.equal(filtered.myDay, adminDay);
+      assert.equal((await request(vanessa, `/summary?assigneeId=${admin.id}`)).status, 403);
+      await prisma.task.deleteMany({ where: { id: { in: created.map(task => task.id) } } });
+    }
     const vanessaDashboard = (await request(vanessa, '/dashboard')).data;
     assert.equal(vanessaDashboard.tasks.some(task => task.id === own.id && task.isNew), true);
     assert.equal(vanessaDashboard.unread, 1);

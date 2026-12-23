@@ -39,7 +39,7 @@ const deferred = () => {
 const api = async (pathname = '', options = {}) => {
   calls.push({ pathname, options });
   if (pathname === '/options') return { userId: 1, canManageAll: true, lists: [], users: [{ id: 1, nome: 'Teste', isActive: true }] };
-  if (pathname === '/summary') return { all: 1, important: 0 };
+  if (pathname.startsWith('/summary')) return { all: 1, important: 0 };
   if (options.method === 'PATCH' && pathname === '/1') {
     const request = { pathname, options, ...deferred() };
     patchRequests.push(request);
@@ -72,9 +72,10 @@ try {
     platform: 'node', format: 'esm', packages: 'external', jsx: 'automatic',
     plugins: [{ name: 'task-refresh-fixtures', setup(builder) {
       builder.onResolve({ filter: /^react(?:\/.*)?$/ }, args => ({ path: args.path, external: true }));
-      builder.onResolve({ filter: /\/services\/api$|\/TaskEditor$|\/TaskPropertyCard$|\/FancySelect$|^sonner$/ }, args => ({ path: args.path, namespace: 'fixture' }));
+      builder.onResolve({ filter: /\/services\/api$|\/AuthContext$|\/TaskEditor$|\/TaskPropertyCard$|\/FancySelect$|^sonner$/ }, args => ({ path: args.path, namespace: 'fixture' }));
       builder.onLoad({ filter: /.*/, namespace: 'fixture' }, ({ path }) => {
         if (path.endsWith('/api')) return { contents: 'export const taskApi=(...args)=>globalThis.__taskRefreshApi(...args);' };
+        if (path.endsWith('/AuthContext')) return { contents: 'export const useAuth=()=>({user:{id:1,role:"ADM"}});' };
         if (path === 'sonner') return { contents: 'export const toast={error(){},success(){}};' };
         if (path.endsWith('/FancySelect')) return { contents: 'import React from "react";export default function Select({options=[],value,onChange,ariaLabel}){return React.createElement("select",{value,onChange:event=>onChange(event.target.value),"aria-label":ariaLabel},options.map(item=>React.createElement("option",{key:item.value,value:item.value},item.label)));}' };
         return { contents: 'export default()=>null;' };
@@ -107,7 +108,7 @@ try {
   const refreshCalls = calls.slice(beforeRefresh).map(call => call.pathname);
   assert.equal(refreshCalls.length, 3, 'Retorno após o intervalo sincroniza lista, opções e contadores');
   assert.ok(refreshCalls.includes('/options'));
-  assert.ok(refreshCalls.includes('/summary'));
+  assert.ok(refreshCalls.some(path => path.startsWith('/summary')));
   assert.ok(refreshCalls.some(path => path.startsWith('?')));
   assert.equal(loading(), false, 'Sincronização não substitui os cartões por carregamento');
   assert.equal(cards()[0], firstCard, 'O mesmo nó do cartão permanece na tela enquanto a API responde');

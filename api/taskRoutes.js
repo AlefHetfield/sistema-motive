@@ -53,6 +53,9 @@ export function taskData(body, creating = false) {
   }
   return data;
 }
+// "Meu dia" de uma pessoa: o que venceu, o que vence hoje e o que foi marcado para hoje. A lista, os
+// contadores e o Dashboard usam esta mesma regra, para o número ser sempre igual ao que a lista mostra.
+const myDayWhere = (userId, today) => ({ assigneeId: userId, AND: [{ OR: [{ myDay: today }, { dueDate: { lte: today } }] }] });
 const propertySelect = { id: true, code: true, title: true, address: true, neighborhood: true, city: true, price: true, photoUrl: true, driveCoverFileId: true, status: true };
 const include = { property: { select: propertySelect }, assignee: { select: { id: true, nome: true, isActive: true } }, client: { select: { id: true, nome: true } }, list: { select: { id: true, name: true } } };
 
@@ -214,11 +217,17 @@ export function createTaskRouter(prisma, requireAuth) {
   router.get('/summary', async (req, res) => {
     const user = req.taskUser;
     const today = day(new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()));
-    const scope = taskScope(user);
+    // Com responsável, lista ou cliente escolhidos, os números contam só essa seleção; "Meu dia" é sempre o próprio.
+    const selection = {};
+    for (const field of ['assigneeId', 'listId', 'clientId']) if (req.query[field]) selection[field] = id(req.query[field]);
+    if (!managesTasks(user) && selection.assigneeId && selection.assigneeId !== user.id) throw fail('Acesso negado.', 403);
+    if (selection.clientId && !canReadClients(user)) throw fail('Acesso negado.', 403);
+    const everything = { ...taskScope(user), deletedAt: null, status: { not: 'DONE' } };
+    const scope = { ...taskScope(user), ...selection };
     const pending = { ...scope, deletedAt: null, status: { not: 'DONE' } };
     const queries = [
       prisma.task.count({ where: pending }),
-      prisma.task.count({ where: { ...pending, assigneeId: user.id, myDay: today } }),
+      prisma.task.count({ where: { ...everything, ...myDayWhere(user.id, today) } }),
       prisma.task.count({ where: { ...pending, important: true } }),
       prisma.task.count({ where: { ...pending, dueDate: { lt: today } } }),
       prisma.task.count({ where: { ...pending, dueDate: { not: null } } }),
@@ -226,7 +235,7 @@ export function createTaskRouter(prisma, requireAuth) {
       prisma.task.count({ where: { ...scope, deletedAt: null, status: 'DONE' } }),
       prisma.task.count({ where: { ...pending, category: 'SOCIAL' } }),
     ];
-    if (managesTasks(user)) queries.push(prisma.task.count({ where: { ...pending, delegatedById: user.id, assigneeId: { not: user.id } } }));
+    if (managesTasks(user)) queries.push(prisma.task.count({ where: { ...pending, delegatedById: user.id, AND: [{ assigneeId: { not: user.id } }] } }));
     const [all, myDay, important, overdue, planned, waiting, done, social, delegated = 0] = await Promise.all(queries);
     res.json({ all, myDay, important, overdue, planned, waiting, done, social, delegated });
   });
@@ -238,7 +247,7 @@ export function createTaskRouter(prisma, requireAuth) {
       prisma.task.findMany({ where: pending, include: { ...include, delegatedBy: { select: { id: true, nome: true } } }, orderBy: [{ dueDate: { sort: 'asc', nulls: 'last' } }, { important: 'desc' }, { id: 'desc' }], take: 5 }),
       prisma.task.count({ where: pending }),
       prisma.task.count({ where: { ...pending, dueDate: { lt: today } } }),
-      prisma.task.count({ where: { ...pending, OR: [{ dueDate: today }, { myDay: today }] } }),
+      prisma.task.count({ where: { ...pending, ...myDayWhere(user.id, today) } }),
       prisma.task.count({ where: { ...pending, status: 'WAITING' } }),
       prisma.taskNotification.findMany({ where: { recipientId: user.id, kind: 'ASSIGNED', readAt: null, task: pending }, select: { taskId: true } }),
     ]);
@@ -261,7 +270,7 @@ export function createTaskRouter(prisma, requireAuth) {
     const today = day(new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()));
     const view = req.query.view || 'all';
     if (view === 'social') where.category = 'SOCIAL';
-    if (view === 'day') { where.myDay = today; where.assigneeId = user.id; }
+    if (view === 'day') Object.assign(where, myDayWhere(user.id, today));
     if (view === 'important') where.important = true;
     if (view === 'overdue') where.dueDate = { lt: today };
     if (view === 'planned') where.dueDate = { not: null };

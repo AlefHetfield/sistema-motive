@@ -4,6 +4,7 @@ import { useSearchParams } from 'react-router-dom';
 import TaskPropertyCard from '../components/TaskPropertyCard';
 import { Check, Star, Sun, ListTodo, CalendarDays, Clock, Plus, Trash2, Users, ArrowLeft, ArrowRight, ArrowUp, ArrowDown, MoreHorizontal, StickyNote, LockKeyhole, PanelLeftClose, PanelLeftOpen, LayoutList, LayoutGrid, LoaderCircle, AlertCircle, Contact, Megaphone, Send, Hourglass, SearchX, CheckCircle2 } from 'lucide-react';
 import { toast } from 'sonner';
+import { useAuth } from '../context/AuthContext';
 import { taskApi } from '../services/api';
 import TaskEditor from '../components/TaskEditor';
 import FancySelect from '../components/FancySelect';
@@ -35,6 +36,7 @@ const mobileChipClass = 'inline-flex h-10 shrink-0 items-center gap-1.5 whitespa
 
 export default function Tasks() {
   const [params, setParams] = useSearchParams();
+  const { user } = useAuth();
   const mobile = useMobileLayout();
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const mobileChipsRef = useRef(null);
@@ -78,7 +80,9 @@ export default function Tasks() {
   }, [newPropertyId]);
   const [delegatedStatus, setDelegatedStatus] = useState('pending');
   const [listId, setListId] = useState('');
-  const [assigneeId, setAssigneeId] = useState('');
+  const [chosenAssigneeId, setAssigneeId] = useState(() => params.get('mine') === '1' && user?.id ? String(user.id) : '');
+  // "Meu dia" é sempre o próprio: o responsável escolhido em outra visualização não vale ali.
+  const assigneeId = view === 'day' ? '' : chosenAssigneeId;
   const [query, setQuery] = useState('');
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
@@ -212,9 +216,10 @@ export default function Tasks() {
   }, [view, listId, assigneeId, clientId, search, page, revision, currentDay, delegatedStatus, socialDone, socialOrder, queryKey]);
   useEffect(() => {
     const controller = new AbortController();
-    taskApi('/summary', { signal: controller.signal }).then(setSummary).catch(() => {});
+    const selection = new URLSearchParams({ ...(chosenAssigneeId ? { assigneeId: chosenAssigneeId } : {}), ...(clientId ? { clientId } : {}) }).toString();
+    taskApi(`/summary${selection ? `?${selection}` : ''}`, { signal: controller.signal }).then(setSummary).catch(() => {});
     return () => controller.abort();
-  }, [revision, currentDay, optionsRevision, summaryRevision]);
+  }, [revision, currentDay, optionsRevision, summaryRevision, chosenAssigneeId, clientId]);
   useEffect(() => {
     if (!clientId || !options?.canReadClients) return;
     const controller = new AbortController();
@@ -252,7 +257,7 @@ export default function Tasks() {
       return currentDelegatedStatus === 'all' || (currentDelegatedStatus === 'done' ? task.status === 'DONE' : task.status !== 'DONE');
     }
     if (task.status === 'DONE') return false;
-    if (currentView === 'day') return task.myDay?.slice(0, 10) === today() && taskAssigneeId === String(userId ?? '');
+    if (currentView === 'day') return (task.myDay?.slice(0, 10) === today() || Boolean(task.dueDate && task.dueDate.slice(0, 10) <= today())) && taskAssigneeId === String(userId ?? '');
     if (currentView === 'important') return task.important;
     if (currentView === 'overdue') return Boolean(task.dueDate && task.dueDate.slice(0, 10) < today());
     if (currentView === 'planned') return Boolean(task.dueDate);
@@ -421,7 +426,7 @@ export default function Tasks() {
     const hasMeta = due || task.status === 'WAITING' || task.isPrivate || showAssignee || task.client || note;
     return <article key={task.id} style={taskLayout === 'grid' ? { order: position } : undefined} aria-busy={Boolean(patch)} className={`task-card group relative grid grid-cols-[1.5rem_minmax(0,1fr)] items-start gap-x-2.5 rounded-xl border border-slate-200 bg-white px-3 py-2.5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition hover:border-slate-300 hover:shadow-md sm:px-3.5 ${leavingTask ? 'task-leaving' : ''}`}>
       <span role="status" aria-live="polite" className="sr-only">{patch && !savingSteps ? `${task.title}: ${patch.remove ? 'removendo…' : 'salvando…'}` : ''}</span>
-      <button type="button" disabled={taskBusy} aria-label={done ? `Reabrir ${task.title}` : `Concluir ${task.title}`} onClick={() => changeTask(task, { status: done ? 'TODO' : 'DONE' }, !done)} className="group/check mt-[3px] flex h-[22px] w-[22px] items-center justify-start rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30">
+      <button type="button" disabled={taskBusy} aria-label={done ? `Reabrir ${task.title}` : `Concluir ${task.title}`} onClick={() => changeTask(task, { status: done ? 'TODO' : 'DONE' }, !done)} className="group/check relative mt-[3px] flex h-[22px] w-[22px] items-center justify-start rounded-full before:absolute before:-inset-[11px] before:content-[''] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30">
         {done
           ? <span className={`flex h-[22px] w-[22px] items-center justify-center rounded-full bg-emerald-500 text-white ${justCompleted ? 'task-check-pop' : ''}`}><Check size={14} strokeWidth={3} aria-hidden="true" /></span>
           : <span className="flex h-[22px] w-[22px] items-center justify-center rounded-full border-2 border-slate-400 text-primary transition group-hover/check:border-primary"><Check size={12} strokeWidth={3} aria-hidden="true" className="opacity-0 transition group-hover/check:opacity-70" /></span>}
@@ -518,7 +523,7 @@ export default function Tasks() {
     : activeList ? { icon: ListTodo, title: 'Esta lista está vazia', text: 'Adicione tarefas a ela pelo campo acima.' }
     : {
       all: { icon: ListTodo, title: 'Nenhuma tarefa pendente', text: 'Tudo em dia por aqui. Adicione uma tarefa pelo campo acima.' },
-      day: { icon: Sun, title: 'Seu dia está livre', text: mobile ? 'Use “Adicionar ao meu dia” no menu “…” de uma tarefa, ou adicione uma pelo campo acima.' : 'Use o ícone de sol de uma tarefa para trazê-la para cá, ou adicione uma pelo campo acima.' },
+      day: { icon: Sun, title: 'Seu dia está livre', text: mobile ? 'Nada vence hoje. Use “Adicionar ao meu dia” no menu “…” de uma tarefa para trazê-la para cá.' : 'Nada vence hoje. Use o ícone de sol de uma tarefa para trazê-la para cá.' },
       important: { icon: Star, title: 'Nenhuma tarefa importante', text: 'Marque a estrela de uma tarefa para ela aparecer aqui.' },
       overdue: { icon: CheckCircle2, title: 'Nada atrasado', text: 'Todas as tarefas estão dentro do prazo.', success: true },
       planned: { icon: CalendarDays, title: 'Nenhuma tarefa com prazo', text: 'Quando uma tarefa tiver data, ela aparece aqui, organizada por dia.' },
