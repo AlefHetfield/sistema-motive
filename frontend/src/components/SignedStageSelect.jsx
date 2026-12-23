@@ -2,13 +2,13 @@ import { Check } from 'lucide-react';
 import StatusSelect from './StatusSelect';
 import { getStatusDefinition } from './ui/statusDefinitions';
 import { daysInClientStatus } from '../utils/clientStatusAge';
-import { NO_SIGNED_STAGE_LABEL, SIGNED_STAGE_PHASES, signedStageNeedsAttention } from '../utils/signedStage';
+import { NO_SIGNED_STAGE_LABEL, SIGNED_STAGE_PHASES, SIGNED_STAGE_STEPS, signedStageNeedsAttention, signedStepIndex } from '../utils/signedStage';
 
 const COLUMNS = [SIGNED_STAGE_PHASES];
 const EMPTY_OPTION = { status: 'Assinado', label: NO_SIGNED_STAGE_LABEL, hint: 'sem etapa' };
 
 // Etapa de registro e garantia de um cliente assinado; "Assinado" quando ainda não tem.
-export default function SignedStageSelect({ client, onChange, disabled = false, loading = false, size = 'sm' }) {
+export default function SignedStageSelect({ client, onChange, disabled = false, loading = false, size = 'sm', plain = false }) {
     return (
         <StatusSelect
             noun="etapa"
@@ -21,6 +21,7 @@ export default function SignedStageSelect({ client, onChange, disabled = false, 
             disabled={disabled}
             loading={loading}
             size={size}
+            plain={plain}
         />
     );
 }
@@ -39,14 +40,6 @@ export function SignedStageAge({ client, className = 'mt-1' }) {
     );
 }
 
-// Passos do andamento depois da assinatura; cada etapa marca o passo em que o cliente está.
-const PROGRESS_STEPS = [
-    { label: 'Assinatura', stages: [] },
-    { label: 'Registro', stages: ['Em Registro', 'Exigência'] },
-    { label: 'Garantia', stages: ['Garantia Enviada', 'Garantia Inconforme'] },
-    { label: 'Conforme', stages: ['Garantia Conforme'] },
-];
-
 const CURRENT_TONES = {
     amber: { node: 'border-amber-500 bg-amber-50 text-amber-600 ring-4 ring-amber-100', text: 'text-amber-700' },
     red: { node: 'border-red-500 bg-red-50 text-red-600 ring-4 ring-red-100', text: 'text-red-700' },
@@ -55,7 +48,7 @@ const CURRENT_TONES = {
 
 function stepState(index, stage) {
     if (stage === 'Garantia Conforme') return 'done';
-    const currentIndex = stage ? PROGRESS_STEPS.findIndex(step => step.stages.includes(stage)) : 0;
+    const currentIndex = signedStepIndex(stage);
     if (index < currentIndex || index === 0) return 'done';
     return index === currentIndex ? 'current' : 'upcoming';
 }
@@ -66,9 +59,9 @@ export function SignedStageProgress({ stage, signedOn = null, className = '' }) 
     const currentTone = CURRENT_TONES[tone] || CURRENT_TONES.default;
     return (
         <ol aria-label="Andamento do registro e da garantia" className={`grid grid-cols-4 ${className}`}>
-            {PROGRESS_STEPS.map((step, index) => {
+            {SIGNED_STAGE_STEPS.map((step, index) => {
                 const state = stepState(index, stage);
-                const nextState = index < PROGRESS_STEPS.length - 1 ? stepState(index + 1, stage) : null;
+                const nextState = index < SIGNED_STAGE_STEPS.length - 1 ? stepState(index + 1, stage) : null;
                 const detail = state === 'current' ? stage : index === 0 ? signedOn : state === 'done' ? 'Concluído' : null;
                 return (
                     <li key={step.label} className="relative flex min-w-0 flex-col items-center text-center">

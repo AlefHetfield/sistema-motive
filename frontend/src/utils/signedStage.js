@@ -16,6 +16,16 @@ export const SIGNED_CLIENT_STATUSES = ['Assinado-Movido', 'Assinado'];
 export const SIGNED_STAGE_ATTENTION = ['Exigência', 'Garantia Inconforme'];
 export const SIGNED_STAGE_IN_PROGRESS = ['Em Registro', 'Garantia Enviada'];
 
+// Passos do andamento depois da assinatura; cada etapa marca o passo em que o cliente está.
+export const SIGNED_STAGE_STEPS = [
+    { label: 'Assinatura', stages: [] },
+    { label: 'Registro', stages: ['Em Registro', 'Exigência'] },
+    { label: 'Garantia', stages: ['Garantia Enviada', 'Garantia Inconforme'] },
+    { label: 'Conforme', stages: ['Garantia Conforme'] },
+];
+
+export const signedStepIndex = stage => (stage ? SIGNED_STAGE_STEPS.findIndex(step => step.stages.includes(stage)) : 0);
+
 export const isSignedStage = value => SIGNED_STAGES.includes(value);
 
 export const signedStageNeedsAttention = client => SIGNED_STAGE_ATTENTION.includes(client?.etapaPosAssinatura);

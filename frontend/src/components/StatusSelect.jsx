@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Check, ChevronDown } from 'lucide-react';
+import { Check, ChevronDown, Loader2 } from 'lucide-react';
 import StatusBadge from './ui/StatusBadge';
 import { getStatusDefinition, statusToneIconClasses } from './ui/statusDefinitions';
 import { CLIENT_STATUS_PHASES } from '../utils/clientStatus';
@@ -12,6 +12,7 @@ const STATUS_PHASE_COLUMNS = [CLIENT_STATUS_PHASES.slice(0, 3), CLIENT_STATUS_PH
  * Seletor de status com as opções agrupadas por fase, como no Kanban.
  * `columns` reparte as fases em colunas; `emptyOption` ({ status, label, hint }) oferece
  * "nenhum" no topo, com valor null; `noun` nomeia o que se altera ("status", "etapa").
+ * `plain` troca a etiqueta colorida por texto, quando a fase já aparece ao lado.
  */
 export default function StatusSelect({
     currentStatus,
@@ -24,6 +25,7 @@ export default function StatusSelect({
     emptyOption = null,
     noun = 'status',
     size = 'sm',
+    plain = false,
 }) {
     const [open, setOpen] = useState(false);
     const buttonRef = useRef(null);
@@ -146,15 +148,17 @@ export default function StatusSelect({
                 aria-haspopup="listbox"
                 aria-expanded={open}
                 title={disabled ? undefined : actionLabel}
-                className={`group flex max-w-full items-center gap-1 rounded-full transition-all ${disabled ? 'cursor-not-allowed opacity-50' : 'hover:shadow-sm active:scale-[0.97]'}`}
+                className={plain
+                    ? `group flex min-w-0 max-w-full items-center gap-1 rounded text-left text-sm font-medium text-gray-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 ${disabled ? 'cursor-not-allowed' : 'hover:text-primary'}`
+                    : `group flex max-w-full items-center gap-1 rounded-full transition-all ${disabled ? 'cursor-not-allowed opacity-50' : 'hover:shadow-sm active:scale-[0.97]'}`}
             >
-                <StatusBadge
+                {plain ? <span className="truncate">{current || emptyOption?.label}</span> : <StatusBadge
                     status={current || emptyOption?.status}
                     label={current ? undefined : emptyOption?.label}
                     loading={loading}
                     size={size}
-                />
-                <ChevronDown size={14} className={`shrink-0 transition-transform duration-200 ${open ? 'rotate-180' : ''}`} />
+                />}
+                {plain && loading ? <Loader2 size={14} className="shrink-0 animate-spin text-gray-400" aria-hidden="true" /> : <ChevronDown size={14} className={`${plain ? 'text-gray-400' : ''} shrink-0 transition-transform duration-200 ${open ? 'rotate-180' : ''}`} />}
             </button>
             {open && !disabled && createPortal(
                 <div

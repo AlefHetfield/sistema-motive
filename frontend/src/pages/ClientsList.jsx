@@ -6,7 +6,7 @@ import FancySelect from '../components/FancySelect';
 import { fetchClients, deleteClient, saveClient } from '../services/api';
 import useActivityLog from '../hooks/useActivityLog';
 import { useAuth } from '../context/AuthContext';
-import { FilePenLine, Trash2, PlusCircle, List, User, MoreHorizontal, Home, Search, AlertTriangle, Calendar, CheckCircle2, Clock, X, Archive, RotateCcw, Filter, ChevronDown, Hourglass, ArrowUpDown, ArrowUp, ArrowDown, LayoutGrid, PauseCircle, PlayCircle, CircleDashed, Landmark } from 'lucide-react';
+import { FilePenLine, Trash2, PlusCircle, List, User, MoreHorizontal, Home, Search, AlertTriangle, Calendar, CheckCircle2, Clock, X, Archive, RotateCcw, Filter, ChevronDown, Hourglass, ArrowUpDown, ArrowUp, ArrowDown, LayoutGrid, PauseCircle, PlayCircle, Landmark } from 'lucide-react';
 import KanbanBoard from '../components/KanbanBoard';
 import LoadingAnimation from '../components/LoadingAnimation';
 import ClientModal from '../components/ClientModal';
@@ -22,41 +22,39 @@ import StatusSelect from '../components/StatusSelect';
 import SignedStageSelect, { SignedStageAge } from '../components/SignedStageSelect';
 import ClientAvatar from '../components/ClientAvatar';
 import ClientSummaryStrip from '../components/ClientSummaryStrip';
+import ProcessTrack, { ProcessSteps } from '../components/ProcessTrack';
 import ClientCommissionReport from '../components/ClientCommissionReport';
 import { formatClientCommission, getClientCommissionBreakdown, summarizeClientCommissions } from '../utils/clientCommission';
-import { isStalledClient, STALLED_CLIENT_DAYS } from '../utils/clientStatusAge';
+import { stalledAlert } from '../utils/clientStatusAge';
 import { formatCPF } from '../utils/cpf';
-import { ACTIVE_CLIENT_STATUSES } from '../utils/clientStatus';
-import { NO_SIGNED_STAGE_LABEL, SIGNED_CLIENT_STATUSES, SIGNED_STAGE_IN_PROGRESS, SIGNED_STAGES, signedStageNeedsAttention, signedStageOrder } from '../utils/signedStage';
+import { ACTIVE_CLIENT_STATUSES, CLIENT_STATUS_PHASES, clientPhaseIndex } from '../utils/clientStatus';
+import { NO_SIGNED_STAGE_LABEL, SIGNED_CLIENT_STATUSES, SIGNED_STAGE_IN_PROGRESS, SIGNED_STAGE_STEPS, SIGNED_STAGES, signedStageNeedsAttention, signedStageOrder, signedStepIndex } from '../utils/signedStage';
 
 // Status dos ativos na ordem do processo (fases compartilhadas com o Kanban).
 const STATUS_OPTIONS = ACTIVE_CLIENT_STATUSES;
 const SIGNED_STATUSES = SIGNED_CLIENT_STATUSES;
 const FINAL_STATUSES = [...SIGNED_STATUSES, "Arquivado"];
 
-// Clientes ativos que dependem de uma ação da equipe (fora de espera).
+// Clientes ativos que dependem de uma ação da equipe (fora de espera): barra âmbar no trilho da linha.
 const ATTENTION_STATUSES = ['Inconforme', 'Aguardando Reserva', 'Aguardando Conformidade'];
 const needsAttention = client => !client.emEspera && ATTENTION_STATUSES.includes(client.status);
-// Faixa âmbar na linha: pendência do processo (ativos) ou do registro e garantia (assinados).
+// Barra âmbar no trilho da linha: pendência do processo (ativos) ou do registro e garantia (assinados).
 const rowNeedsAttention = (client, tab) => (tab === 'signed' ? signedStageNeedsAttention(client) : tab === 'active' && needsAttention(client));
+
+// Trilho de cada aba: as fases, em qual delas o cliente está e o aviso em âmbar de cada fase.
+const stagePending = clients => { const count = clients.filter(signedStageNeedsAttention).length; return count ? `${count} com pendência` : null; };
+const TRACK_BY_TAB = {
+    active: { label: 'Fases do processo', chip: 'Fase', steps: CLIENT_STATUS_PHASES, indexOf: client => clientPhaseIndex(client.status), alert: stalledAlert },
+    signed: { label: 'Andamento depois da assinatura', chip: 'Andamento', steps: SIGNED_STAGE_STEPS, indexOf: client => signedStepIndex(client.etapaPosAssinatura), alert: stagePending },
+};
 
 // Valor do filtro de etapa para assinados que ainda não têm etapa.
 const NO_STAGE_FILTER = '__sem-etapa';
 
-// Atalhos de filtro de cada aba; um por vez, ligados pelo resumo e pela folha de filtros.
-// O detalhe ("breakdown") conta quantos há em cada valor do campo; os zerados não aparecem.
+// Atalhos de filtro de cada aba; um por vez, ligados pela barra da lista e pela folha de filtros.
+// O detalhe ("breakdown") conta quantos há em cada valor do campo e aparece na dica; os zerados ficam de fora.
 const QUICK_FILTERS_BY_TAB = {
     active: [
-        {
-            key: 'attention', label: 'Aguardando ação', icon: AlertTriangle, tone: 'text-amber-700', match: needsAttention,
-            title: 'Mostrar só clientes inconformes, aguardando reserva ou aguardando conformidade',
-            breakdown: { field: 'status', parts: [
-                { value: 'Inconforme', label: count => (count === 1 ? 'inconforme' : 'inconformes') },
-                { value: 'Aguardando Reserva', label: () => 'ag. reserva' },
-                { value: 'Aguardando Conformidade', label: () => 'ag. conformidade' },
-            ] },
-        },
-        { key: 'stalled', label: `Parados ${STALLED_CLIENT_DAYS}+ dias`, icon: Hourglass, tone: 'text-orange-700', match: client => isStalledClient(client), title: `Mostrar só clientes há ${STALLED_CLIENT_DAYS} dias ou mais na mesma etapa, fora de espera` },
         { key: 'waiting', label: 'Em espera', icon: PauseCircle, tone: 'text-slate-600', match: client => Boolean(client.emEspera), title: 'Mostrar só clientes em espera' },
     ],
     signed: [
@@ -76,7 +74,6 @@ const QUICK_FILTERS_BY_TAB = {
                 { value: 'Garantia Enviada', label: count => (count === 1 ? 'garantia enviada' : 'garantias enviadas') },
             ] },
         },
-        { key: 'signedNoStage', label: 'Sem etapa', icon: CircleDashed, tone: 'text-slate-600', match: client => !client.etapaPosAssinatura, title: 'Mostrar só assinados que ainda não têm etapa de registro ou garantia' },
     ],
 };
 
@@ -114,6 +111,9 @@ const getWaitResumeLabel = (dateValue) => {
     if (date === today) return 'Retomar hoje';
     return `Retomar em ${formatDate(dateValue)}`;
 };
+
+// Data de retomada vencida ou para hoje.
+const resumeIsDue = dateValue => Boolean(dateValue) && new Date(dateValue).toISOString().slice(0, 10) <= new Date().toISOString().slice(0, 10);
 
 // Mês da assinatura ("2026-12"). É só uma data, em UTC: no fuso local, o dia 1º cairia no mês anterior.
 const signatureMonth = client => (client.dataAssinaturaContrato ? new Date(client.dataAssinaturaContrato).toISOString().slice(0, 7) : '');
@@ -186,12 +186,12 @@ const SortableHeader = ({ label, column, sortDescriptor, onSort, align = 'left' 
     return (
         <th
             aria-sort={active ? sortDescriptor.direction : undefined}
-            className={`px-2.5 py-3 text-[11px] font-semibold uppercase tracking-wider text-gray-500 ${align === 'right' ? 'text-right' : 'text-left'}`}
+            className={`px-2.5 py-2.5 text-xs font-medium text-gray-500 ${align === 'right' ? 'text-right' : 'text-left'}`}
         >
             <button
                 type="button"
                 onClick={() => onSort(column)}
-                className={`inline-flex items-center gap-1.5 uppercase tracking-wider transition-colors hover:text-primary ${align === 'right' ? 'float-right' : ''}`}
+                className={`inline-flex items-center gap-1 transition-colors hover:text-primary ${align === 'right' ? 'float-right' : ''}`}
             >
                 {label}
                 {active ? (
@@ -343,7 +343,8 @@ const ClientsList = () => {
     const [completionClient, setCompletionClient] = useState(null);
     const [detailsClientId, setDetailsClientId] = useState(null);
     const [pauseClient, setPauseClient] = useState(null);
-    const [quickFilter, setQuickFilter] = useState(''); // '', 'attention', 'stalled' ou 'waiting' (só nos ativos)
+    const [quickFilter, setQuickFilter] = useState(''); // chave de QUICK_FILTERS_BY_TAB ou '' sem atalho
+    const [phaseFilter, setPhaseFilter] = useState(null); // fase escolhida no trilho (só na lista)
     const [commissionReportSelection, setCommissionReportSelection] = useState(null);
     const { logActivity } = useActivityLog();
     const filterDropdownRef = useRef(null);
@@ -722,11 +723,15 @@ const ClientsList = () => {
     const handleClearFilters = () => {
         setFilters({ agencia: '', responsavel: '', status: '', venda: '', modalidade: '' });
         setQuickFilter('');
+        setPhaseFilter(null);
         setMonthYearFilter('');
     };
 
     const tabQuickFilters = QUICK_FILTERS_BY_TAB[activeTab] || null;
     const activeQuickFilter = tabQuickFilters?.find(filter => filter.key === quickFilter) || null;
+    // No Kanban o trilho leva até a coluna em vez de filtrar.
+    const track = viewMode === 'table' ? TRACK_BY_TAB[activeTab] || null : null;
+    const activePhase = track && phaseFilter !== null ? phaseFilter : null;
     // Nos assinados, o filtro "Status" escolhe a etapa de registro e garantia.
     const filteringStage = activeTab === 'signed';
     const statusFilterOptions = filteringStage
@@ -734,7 +739,8 @@ const ClientsList = () => {
         : [{ label: 'Todos os status', value: '' }, ...STATUS_OPTIONS.map(status => ({ label: status, value: status }))];
     const activeFiltersCount = Object.values(filters).filter(v => v !== '').length
         + (monthYearFilter && activeTab !== 'active' ? 1 : 0)
-        + (activeQuickFilter ? 1 : 0);
+        + (activeQuickFilter ? 1 : 0)
+        + (activePhase !== null ? 1 : 0);
 
     const activeFilterChips = useMemo(() => {
         const labels = {
@@ -762,10 +768,20 @@ const ClientsList = () => {
             chips.push({ key: 'quick', label: 'Situação', value: activeQuickFilter.label });
         }
 
+        if (activePhase !== null) {
+            chips.push({ key: 'phase', label: track.chip, value: track.steps[activePhase].label });
+        }
+
         return chips;
-    }, [activeTab, filters, monthYearFilter, uniqueMonthYears, activeQuickFilter]);
+    }, [activeTab, filters, monthYearFilter, uniqueMonthYears, activeQuickFilter, activePhase, track]);
+    // O trilho e os atalhos já mostram o que está ligado; as etiquetas ficam para o resto.
+    const visibleFilterChips = activeFilterChips.filter(chip => chip.key !== 'phase' && (mobile || chip.key !== 'quick'));
 
     const handleRemoveFilter = (key) => {
+        if (key === 'phase') {
+            setPhaseFilter(null);
+            return;
+        }
         if (key === 'quick') {
             setQuickFilter('');
             return;
@@ -777,6 +793,12 @@ const ClientsList = () => {
         setFilters(current => ({ ...current, [key]: '' }));
     };
 
+    // O Kanban mostra todas as fases, então a escolhida na lista não acompanha.
+    const changeViewMode = (mode) => {
+        setViewMode(mode);
+        setPhaseFilter(null);
+    };
+
     const handleSort = (column) => {
         setSortDescriptor(previous => ({
             column,
@@ -784,8 +806,8 @@ const ClientsList = () => {
         }));
     };
 
-    // Seleção da aba, busca e filtros avançados, ainda sem o atalho do resumo: é dela
-    // que saem as contagens dos atalhos, para não mudarem ao ligar um deles.
+    // Seleção da aba, busca e filtros avançados, ainda sem o atalho e a fase do trilho: é dela
+    // que saem as contagens dos dois, cada uma considerando o outro mas não a si mesma.
     const baseClients = useMemo(() => {
         const search = searchable(appliedSearchTerm);
         const searchDigits = search.replace(/\D/g, '');
@@ -840,7 +862,7 @@ const ClientsList = () => {
     const quickFilterItems = useMemo(() => {
         if (!tabQuickFilters) return null;
         return tabQuickFilters.map(({ match, breakdown, ...filter }) => {
-            const matched = baseClients.filter(match);
+            const matched = baseClients.filter(client => match(client) && (activePhase === null || track.indexOf(client) === activePhase));
             const note = breakdown && matched.length ? breakdown.parts
                 .map(({ value, label }) => {
                     const count = matched.filter(client => client[breakdown.field] === value).length;
@@ -850,10 +872,26 @@ const ClientsList = () => {
                 .join(' · ') : null;
             return { ...filter, count: matched.length, note };
         });
-    }, [tabQuickFilters, baseClients]);
+    }, [tabQuickFilters, baseClients, activePhase, track]);
+
+    const trackSteps = useMemo(() => {
+        if (!track) return null;
+        const candidates = activeQuickFilter ? baseClients.filter(activeQuickFilter.match) : baseClients;
+        return track.steps.map((step, index) => {
+            const stepClients = candidates.filter(client => track.indexOf(client) === index);
+            return { label: step.label, short: step.short, count: stepClients.length, alert: track.alert(stepClients) };
+        });
+    }, [track, baseClients, activeQuickFilter]);
+
+    const tabCounts = useMemo(() => {
+        const signed = allClients.filter(client => SIGNED_STATUSES.includes(client.status)).length;
+        const archived = allClients.filter(client => client.status === 'Arquivado').length;
+        return { active: allClients.length - signed - archived, signed, archived };
+    }, [allClients]);
 
     const filteredClients = useMemo(() => {
-        const filtered = activeQuickFilter ? baseClients.filter(activeQuickFilter.match) : [...baseClients];
+        const filtered = baseClients.filter(client => (!activeQuickFilter || activeQuickFilter.match(client))
+            && (activePhase === null || track.indexOf(client) === activePhase));
 
         // Aplicar ordenação se sortDescriptor estiver definido
         if (sortDescriptor.column && sortDescriptor.direction) {
@@ -901,7 +939,7 @@ const ClientsList = () => {
         }
 
         return filtered;
-    }, [baseClients, activeQuickFilter, activeTab, sortDescriptor]);
+    }, [baseClients, activeQuickFilter, activePhase, track, activeTab, sortDescriptor]);
 
     const commissionSummary = useMemo(
         () => summarizeClientCommissions(isAdmin ? filteredClients : [], { excludePaid: true }),
@@ -937,7 +975,7 @@ const ClientsList = () => {
             return sum + (valorConsiderado * 0.008);
         }, 0);
 
-        return { total: filteredClients.length, financiamentoTotal, remuneracao };
+        return { financiamentoTotal, remuneracao };
     }, [filteredClients]);
 
     // Portal do dropdown de filtros calculado fora do JSX para evitar parsing estranho
@@ -992,7 +1030,7 @@ const ClientsList = () => {
                     <div>
                         <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-gray-600">Visualização</p>
                         <div className="flex gap-2" aria-label="Modo de visualização">
-                            {[[ 'table', 'Lista', List ], [ 'kanban', 'Kanban', LayoutGrid ]].map(([value, label, icon]) => { const Icon = icon; return <button key={value} type="button" aria-pressed={viewMode === value} onClick={() => setViewMode(value)} className={`flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl border text-sm font-semibold ${viewMode === value ? 'border-primary bg-primary/10 text-primary' : 'border-gray-200 text-gray-600'}`}><Icon size={17} />{label}</button>; })}
+                            {[[ 'table', 'Lista', List ], [ 'kanban', 'Kanban', LayoutGrid ]].map(([value, label, icon]) => { const Icon = icon; return <button key={value} type="button" aria-pressed={viewMode === value} onClick={() => changeViewMode(value)} className={`flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl border text-sm font-semibold ${viewMode === value ? 'border-primary bg-primary/10 text-primary' : 'border-gray-200 text-gray-600'}`}><Icon size={17} />{label}</button>; })}
                         </div>
                     </div>
                     {quickFilterItems && <div className="flex flex-wrap gap-2" role="group" aria-label="Filtros rápidos">
@@ -1155,7 +1193,7 @@ const ClientsList = () => {
     }
 
     const tabList = (
-        <div className={`no-scrollbar flex overflow-x-auto rounded-xl bg-slate-100 p-1 ${mobile ? 'w-full' : ''}`} role="tablist" aria-label="Situação dos clientes">
+        <div className={`no-scrollbar flex overflow-x-auto ${mobile ? 'w-full border-b border-gray-200' : 'gap-7'}`} role="tablist" aria-label="Situação dos clientes">
             {[
                 { id: 'active', label: 'Ativos' },
                 { id: 'signed', label: 'Assinados' },
@@ -1169,35 +1207,94 @@ const ClientsList = () => {
                     onClick={() => {
                         if (tab.id === activeTab) return;
                         setActiveTab(tab.id);
-                        // Atalhos e opções de status são de cada aba.
+                        // Atalhos, fases e opções de status são de cada aba.
                         setQuickFilter('');
+                        setPhaseFilter(null);
                         setFilters(current => ({ ...current, status: '' }));
                     }}
-                    className={`shrink-0 whitespace-nowrap rounded-lg py-2 text-sm font-semibold transition-all ${mobile ? 'flex-1 px-3' : 'px-5'} ${
+                    className={`shrink-0 whitespace-nowrap border-b-2 font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/40 ${mobile ? 'min-h-11 flex-1 px-2 text-sm' : 'px-0.5 pb-2 pt-1.5 text-base'} ${
                         activeTab === tab.id
-                            ? 'bg-white text-primary shadow-[0_1px_3px_rgba(23,47,67,0.12)]'
-                            : 'text-gray-500 hover:text-gray-800'
+                            ? 'border-primary text-gray-900'
+                            : 'border-transparent text-gray-500 hover:text-gray-800'
                     }`}
                 >
-                    {tab.label}
+                    {tab.label} <span className="font-normal tabular-nums text-gray-500">{tabCounts[tab.id]}</span>
                 </button>
             ))}
         </div>
     );
 
+    const newClientButton = (
+        <button
+            type="button"
+            onClick={() => handleOpenModal()}
+            aria-label={mobile ? 'Novo cliente' : undefined}
+            title={mobile ? 'Novo cliente' : undefined}
+            className={`flex min-h-11 items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-primary text-sm font-semibold text-white shadow-sm transition-colors hover:bg-primary/90 focus:outline-none focus:ring-2 focus:ring-primary/30 ${mobile ? 'w-11' : 'px-4 py-2.5'}`}
+        >
+            <PlusCircle size={mobile ? 20 : 18} aria-hidden="true" />
+            {!mobile && <span>Novo cliente</span>}
+        </button>
+    );
+
+    const summary = (
+        <ClientSummaryStrip
+            mobile={mobile}
+            shown={filteredClients.length}
+            total={tabCounts[activeTab]}
+            financing={isAssistant ? null : financialStats.financiamentoTotal}
+            remuneration={isAssistant ? null : financialStats.remuneracao}
+            remunerationLabel={activeTab === 'active' ? 'Remuneração estimada' : 'Remuneração'}
+            commission={isAdmin ? commissionSummary : null}
+            onOpenCommissionReport={openCommissionReport}
+        />
+    );
+
     return (
         <div id="active-clients-content" className="fade-in mx-auto min-h-full w-full max-w-[1600px] min-w-0 p-3 sm:px-7 sm:pb-7 sm:pt-3">
-            {/* No celular as abas rolam com a página; só a busca fica fixa no topo. */}
-            {mobile && <div className="app-card mb-2 rounded-2xl border bg-white p-1.5">{tabList}</div>}
-            <section ref={setToolbarElement} className="app-card sticky top-0 z-40 mb-3 overflow-visible rounded-2xl border bg-white sm:mb-5">
-                {!mobile && (
-                    <div className="flex items-center border-b border-[#E7ECEF] px-4 py-2">
-                        {tabList}
-                        <span className="ml-auto text-xs font-semibold text-gray-400">{clientCountLabel(filteredClients.length)}</span>
+            {/* Abas e trilho rolam com a página; só a busca e os atalhos ficam fixos no topo. */}
+            {mobile ? tabList : (
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                    {tabList}
+                    <div className="flex items-center gap-2">
+                        <div className="flex items-center rounded-lg border border-gray-200 bg-gray-50 p-1" aria-label="Modo de visualização">
+                            <button
+                                type="button"
+                                aria-pressed={viewMode === 'table'}
+                                onClick={() => changeViewMode('table')}
+                                className={`flex items-center gap-2 rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${viewMode === 'table' ? 'bg-white text-primary shadow-sm' : 'text-gray-500 hover:text-gray-800'}`}
+                            >
+                                <List size={16} />
+                                <span>Lista</span>
+                            </button>
+                            <button
+                                type="button"
+                                aria-pressed={viewMode === 'kanban'}
+                                onClick={() => changeViewMode('kanban')}
+                                className={`flex items-center gap-2 rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${viewMode === 'kanban' ? 'bg-white text-primary shadow-sm' : 'text-gray-500 hover:text-gray-800'}`}
+                            >
+                                <LayoutGrid size={16} />
+                                <span>Kanban</span>
+                            </button>
+                        </div>
+                        {newClientButton}
                     </div>
-                )}
+                </div>
+            )}
 
-            <div className={mobile ? 'p-2.5' : 'p-4'} aria-label="Ferramentas de clientes">
+            {trackSteps && (
+                <div className={mobile ? 'pt-3' : 'pt-4'}>
+                    <ProcessTrack
+                        label={track.label}
+                        steps={trackSteps}
+                        activeIndex={activePhase}
+                        onSelect={index => setPhaseFilter(current => (current === index ? null : index))}
+                        actionLabel={(step, pressed) => (pressed ? 'Mostrar todas as fases' : `Mostrar só ${step.label}`)}
+                    />
+                </div>
+            )}
+
+            <section ref={setToolbarElement} aria-label="Ferramentas de clientes" className={`clients-toolbar sticky top-0 z-40 ${mobile ? 'py-2' : 'py-3'}`}>
                 <div className={mobile ? 'flex items-center gap-2' : 'flex items-center gap-3'}>
                     <div className="flex min-w-0 flex-1 flex-col gap-2 sm:flex-row">
                         <div className="min-w-0 flex-1">
@@ -1223,28 +1320,28 @@ const ClientsList = () => {
                         )}
                     </div>
 
-                    <div className={mobile ? 'flex shrink-0 items-center gap-2' : 'flex flex-wrap items-center justify-end gap-2'}>
-                        {!mobile && <div className="flex items-center rounded-lg border border-gray-200 bg-gray-50 p-1" aria-label="Modo de visualização">
-                            <button
-                                type="button"
-                                aria-pressed={viewMode === 'table'}
-                                onClick={() => setViewMode('table')}
-                                className={`flex items-center gap-2 rounded-md px-3 py-2 text-sm font-medium transition-colors ${viewMode === 'table' ? 'bg-white text-primary shadow-sm' : 'text-gray-500 hover:text-gray-800'}`}
-                            >
-                                <List size={16} />
-                                <span className="hidden sm:inline">Lista</span>
-                            </button>
-                            <button
-                                type="button"
-                                aria-pressed={viewMode === 'kanban'}
-                                onClick={() => setViewMode('kanban')}
-                                className={`flex items-center gap-2 rounded-md px-3 py-2 text-sm font-medium transition-colors ${viewMode === 'kanban' ? 'bg-white text-primary shadow-sm' : 'text-gray-500 hover:text-gray-800'}`}
-                            >
-                                <LayoutGrid size={16} />
-                                <span className="hidden sm:inline">Kanban</span>
-                            </button>
-                        </div>}
+                    {!mobile && quickFilterItems && (
+                        <div role="group" aria-label="Filtros rápidos" className="flex shrink-0 items-center gap-2">
+                            {quickFilterItems.map(item => {
+                                const pressed = quickFilter === item.key;
+                                return (
+                                    <button
+                                        key={item.key}
+                                        type="button"
+                                        aria-pressed={pressed}
+                                        disabled={!item.count && !pressed}
+                                        onClick={() => setQuickFilter(pressed ? '' : item.key)}
+                                        title={pressed ? 'Mostrar todos os clientes' : [item.title, item.note].filter(Boolean).join('\n')}
+                                        className={`flex h-11 items-center gap-2 whitespace-nowrap rounded-lg border px-3 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 disabled:cursor-default disabled:opacity-50 ${pressed ? 'border-amber-300 bg-amber-50 text-amber-800' : 'border-gray-200 bg-white text-gray-700 hover:bg-gray-50'}`}
+                                    >
+                                        {item.label} <span className="tabular-nums font-normal">{item.count}</span>
+                                    </button>
+                                );
+                            })}
+                        </div>
+                    )}
 
+                    <div className={mobile ? 'flex shrink-0 items-center gap-2' : 'flex items-center justify-end gap-2'}>
                         <div className="relative" ref={filterDropdownRef}>
                             <button
                                 type="button"
@@ -1252,7 +1349,7 @@ const ClientsList = () => {
                                 aria-label={activeFiltersCount ? `Filtros (${activeFiltersCount} ativos)` : 'Filtros'}
                                 onClick={() => setIsFilterDropdownOpen(!isFilterDropdownOpen)}
                                 title={mobile ? 'Filtros' : undefined}
-                                className={`relative flex items-center gap-2 rounded-lg border text-sm font-semibold transition-colors ${mobile ? 'h-11 w-11 justify-center' : 'px-3 py-2.5'} ${activeFiltersCount > 0 ? 'border-primary/40 bg-primary/5 text-primary' : 'border-gray-200 bg-white text-gray-700 hover:bg-gray-50'}`}
+                                className={`relative flex items-center gap-2 rounded-lg border text-sm font-semibold transition-colors ${mobile ? 'h-11 w-11 justify-center' : 'h-11 px-3'} ${activeFiltersCount > 0 ? 'border-primary/40 bg-primary/5 text-primary' : 'border-gray-200 bg-white text-gray-700 hover:bg-gray-50'}`}
                             >
                                 <Filter size={mobile ? 18 : 16} aria-hidden="true" />
                                 {!mobile && <span>Filtros</span>}
@@ -1262,23 +1359,13 @@ const ClientsList = () => {
                             {filterDropdownPortal}
                         </div>
 
-                        <button
-                            type="button"
-                            onClick={() => handleOpenModal()}
-                            aria-label={mobile ? 'Novo cliente' : undefined}
-                            title={mobile ? 'Novo cliente' : undefined}
-                            className={`flex min-h-11 items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-primary text-sm font-semibold text-white shadow-sm transition-colors hover:bg-primary/90 focus:outline-none focus:ring-2 focus:ring-primary/30 ${mobile ? 'w-11' : 'px-4 py-2.5'}`}
-                        >
-                            <PlusCircle size={mobile ? 20 : 18} aria-hidden="true" />
-                            {!mobile && <span>Novo cliente</span>}
-                        </button>
+                        {mobile && newClientButton}
                     </div>
                 </div>
 
-                {activeFilterChips.length > 0 && (
-                    <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-gray-100 pt-3">
-                        <span className="text-xs font-medium text-gray-500">Filtros ativos:</span>
-                        {activeFilterChips.map(chip => (
+                {visibleFilterChips.length > 0 && (
+                    <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                        {visibleFilterChips.map(chip => (
                             <button
                                 key={chip.key}
                                 type="button"
@@ -1295,32 +1382,19 @@ const ClientsList = () => {
                             onClick={handleClearFilters}
                             className="px-2 py-1 text-xs font-semibold text-gray-500 hover:text-gray-800"
                         >
-                            Limpar todos
+                            Limpar filtros
                         </button>
                     </div>
                 )}
-            </div>
             </section>
 
-            {/* Resumo único da seleção, na lista e no Kanban */}
-            {(viewMode === 'table' || activeTab === 'active') && (
-                <ClientSummaryStrip
-                    mobile={mobile}
-                    total={financialStats.total}
-                    financing={isAssistant ? null : financialStats.financiamentoTotal}
-                    remuneration={isAssistant ? null : financialStats.remuneracao}
-                    remunerationLabel={activeTab === 'active' ? 'Remuneração est.' : 'Remuneração'}
-                    commission={isAdmin ? commissionSummary : null}
-                    onOpenCommissionReport={openCommissionReport}
-                    quickFilters={quickFilterItems}
-                    activeQuickFilter={activeQuickFilter?.key || ''}
-                    onQuickFilterChange={setQuickFilter}
-                />
-            )}
+            {/* Resumo da seleção: dentro do cartão da lista no computador, solto no celular e no Kanban */}
+            {mobile && (viewMode === 'table' || activeTab === 'active') && summary}
 
             {/* Visualização Kanban - Apenas para aba "active" */}
             {viewMode === 'kanban' && activeTab === 'active' && (
                 <div className="animate-fade-in">
+                    {!mobile && <div className="app-card mb-4 rounded-xl border bg-white">{summary}</div>}
                     <KanbanBoard 
                         brokerSuggestions={brokerSuggestions}
                         clients={filteredClients}
@@ -1348,18 +1422,19 @@ const ClientsList = () => {
 
             {/* Visualização Desktop - Tabela */}
             {viewMode === 'table' && (
-                <div className="app-card hidden overflow-clip rounded-2xl border bg-white lg:block">
+                <div className="app-card hidden overflow-clip rounded-xl border bg-white lg:block">
+                    {!mobile && <div className="border-b border-gray-200">{summary}</div>}
                     <div ref={setTableWrapper} className={tableOverflowing ? 'thin-scrollbar overflow-x-auto' : 'overflow-x-clip'}>
                         <table className="w-full text-left">
                             <thead className="sticky z-10 border-b border-gray-200 bg-gray-50/95 backdrop-blur" style={{ top: tableOverflowing ? 0 : toolbarHeight }}>
                                 <tr className="bg-inherit">
                                     <SortableHeader label="Cliente" column="nome" sortDescriptor={sortDescriptor} onSort={handleSort} />
+                                    <SortableHeader label={activeTab === 'archived' ? 'Status' : 'Etapa'} column="status" sortDescriptor={sortDescriptor} onSort={handleSort} />
                                     <SortableHeader label="Imóvel" column="imovel" sortDescriptor={sortDescriptor} onSort={handleSort} />
                                     <SortableHeader label="Atendimento" column="responsavel" sortDescriptor={sortDescriptor} onSort={handleSort} />
-                                    <SortableHeader label={activeTab === 'signed' ? 'Etapa' : 'Status'} column="status" sortDescriptor={sortDescriptor} onSort={handleSort} />
                                     {activeTab !== 'active' && <SortableHeader label="Concluído em" column="dataAssinaturaContrato" sortDescriptor={sortDescriptor} onSort={handleSort} />}
                                     {!isAssistant && <SortableHeader label="Financeiro" column="valorFinanciado" sortDescriptor={sortDescriptor} onSort={handleSort} align="right" />}
-                                    <th className={`px-2.5 py-3 text-right text-[11px] font-semibold uppercase tracking-wider text-gray-500 ${stickyActionsClass}`}>Ações</th>
+                                    <th className={`px-2.5 py-2.5 text-right text-xs font-medium text-gray-500 ${stickyActionsClass}`}>Ações</th>
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-gray-100">
@@ -1368,9 +1443,9 @@ const ClientsList = () => {
                                     const [imovelName, imovelMeta] = client.imovel ? client.imovel.split(' - ', 2) : [client.imovel || '', ''];
                                     const attention = rowNeedsAttention(client, activeTab);
                                     return (
-                                        <tr key={client.id} onClick={event => openDetailsFromRow(event, client.id)} className={`group cursor-pointer transition-all ${client.emEspera ? 'bg-slate-50/90 opacity-70 hover:opacity-90' : 'bg-white hover:bg-gray-50/80'}`}>
-                                            <td className={`border-l-2 px-2.5 py-2.5 ${attention ? 'border-l-amber-400' : 'border-l-transparent'}`}>
-                                                <div className="flex min-w-[170px] max-w-[220px] items-center gap-3">
+                                        <tr key={client.id} onClick={event => openDetailsFromRow(event, client.id)} className={`group cursor-pointer transition-all ${client.emEspera ? 'bg-slate-50/90 opacity-80 hover:opacity-100' : 'bg-white hover:bg-gray-50/80'}`}>
+                                            <td className="px-2.5 py-2">
+                                                <div className="flex min-w-[170px] max-w-[220px] items-center gap-3 2xl:max-w-[270px]">
                                                     <ClientAvatar name={client.nome} createdAt={client.createdAt} />
                                                     <div className="min-w-0">
                                                         <div className="flex items-center gap-2">
@@ -1382,46 +1457,47 @@ const ClientsList = () => {
                                                     </div>
                                                 </div>
                                             </td>
-                                            <td className="px-2.5 py-2.5">
-                                                <div className="max-w-[170px]">
+                                            <td className="px-2.5 py-2">
+                                                {activeTab === 'archived' ? (
+                                                    <div>
+                                                        <StatusBadge status={client.status} />
+                                                        {client.etapaPosAssinatura && <p className="mt-1 text-xs text-gray-500">Última etapa: {client.etapaPosAssinatura}</p>}
+                                                    </div>
+                                                ) : (
+                                                    <div className="flex items-start gap-3">
+                                                        <span className="pt-0.5"><ProcessSteps steps={track.steps} current={track.indexOf(client)} attention={attention} paused={client.emEspera} /></span>
+                                                        <div className="min-w-0">
+                                                            {activeTab === 'active'
+                                                                ? <StatusSelect plain currentStatus={client.status} clientName={client.nome} onChange={(newStatus) => handleQuickStatusUpdate(client.id, newStatus)} disabled={client.emEspera || !!updatingStatusMap[client.id]} loading={!!updatingStatusMap[client.id]} />
+                                                                : <SignedStageSelect plain client={client} onChange={handleStageUpdate} disabled={!!updatingStatusMap[client.id]} loading={!!updatingStatusMap[client.id]} />}
+                                                            {client.emEspera
+                                                                ? <p className={`mt-0.5 text-xs ${resumeIsDue(client.dataRetomada) ? 'font-semibold text-amber-700' : 'text-gray-500'}`}>{getWaitResumeLabel(client.dataRetomada)}</p>
+                                                                : activeTab === 'active' ? <ClientStatusAge client={client} className="mt-0.5 text-xs" /> : <SignedStageAge client={client} className="mt-0.5" />}
+                                                        </div>
+                                                    </div>
+                                                )}
+                                            </td>
+                                            <td className="px-2.5 py-2">
+                                                <div className="max-w-[150px] 2xl:max-w-[200px]">
                                                     <p className="truncate text-sm font-medium text-gray-800">{imovelName || 'Imóvel não informado'}</p>
                                                     <p className="truncate text-xs text-gray-500">{[imovelMeta, client.cidade, client.matricula && `Matrícula ${client.matricula}`].filter(Boolean).join(' · ') || 'Sem detalhes'}</p>
                                                 </div>
                                             </td>
-                                            <td className="px-2.5 py-2.5">
-                                                <div className="max-w-[150px]">
+                                            <td className="px-2.5 py-2">
+                                                <div className="max-w-[130px] 2xl:max-w-[180px]">
                                                     <p className="truncate text-sm font-medium text-gray-800">{client.corretor || client.responsavel || 'Não definido'}</p>
                                                     <p className="truncate text-xs text-gray-500">{[client.responsavel && client.responsavel !== client.corretor ? `Responsável: ${client.responsavel}` : null, client.agencia].filter(Boolean).join(' · ') || 'Sem agência'}</p>
                                                 </div>
                                             </td>
-                                            <td className="px-2.5 py-2.5">
-                                                {activeTab === 'active' ? (
-                                                    <div>
-                                                        <StatusSelect currentStatus={client.status} clientName={client.nome} onChange={(newStatus) => handleQuickStatusUpdate(client.id, newStatus)} disabled={client.emEspera || !!updatingStatusMap[client.id]} loading={!!updatingStatusMap[client.id]} />
-                                                        <ClientStatusAge client={client} />
-                                                        {client.emEspera && <p className={`mt-1 text-[11px] font-medium ${client.dataRetomada && new Date(client.dataRetomada).toISOString().slice(0, 10) <= new Date().toISOString().slice(0, 10) ? 'text-amber-700' : 'text-gray-500'}`}>{getWaitResumeLabel(client.dataRetomada)}</p>}
-                                                    </div>
-                                                ) : activeTab === 'signed' ? (
-                                                    <div>
-                                                        <SignedStageSelect client={client} onChange={handleStageUpdate} disabled={!!updatingStatusMap[client.id]} loading={!!updatingStatusMap[client.id]} />
-                                                        <SignedStageAge client={client} />
-                                                    </div>
-                                                ) : (
-                                                    <div>
-                                                        <StatusBadge status={client.status} />
-                                                        {client.etapaPosAssinatura && <p className="mt-1 text-[11px] text-gray-500">Última etapa: {client.etapaPosAssinatura}</p>}
-                                                    </div>
-                                                )}
-                                            </td>
                                             {activeTab !== 'active' && (
-                                                <td className="px-2.5 py-2.5">
+                                                <td className="px-2.5 py-2">
                                                     {client.dataAssinaturaContrato ? (
                                                         <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-sm text-gray-600"><Calendar size={14} />{formatDate(client.dataAssinaturaContrato)}</span>
                                                     ) : <span className="text-xs text-gray-400">Não informada</span>}
                                                 </td>
                                             )}
                                             {!isAssistant && (
-                                                <td className="px-2.5 py-2.5 text-right">
+                                                <td className="px-2.5 py-2 text-right">
                                                     <p className="whitespace-nowrap text-sm font-semibold text-gray-900">{client.valorFinanciado ? new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(Number(client.valorFinanciado)) : '—'}</p>
                                                     <p className="mt-0.5 flex items-center justify-end gap-1.5 whitespace-nowrap text-xs text-gray-500">
                                                         {commission
@@ -1436,7 +1512,7 @@ const ClientsList = () => {
                                                     )}
                                                 </td>
                                             )}
-                                            <td className={`px-2.5 py-2.5 ${stickyActionsClass}`}>
+                                            <td className={`px-2.5 py-2 ${stickyActionsClass}`}>
                                                 <div className="flex items-center justify-end gap-0.5">
                                                     <button type="button" onClick={() => handleOpenModal(client)} className="rounded-lg p-1.5 text-primary transition-colors hover:bg-primary/10" title="Editar cliente"><FilePenLine size={17} /></button>
                                                     {activeTab === 'active' && !client.emEspera && client.status === 'Assinando Contrato' && (
@@ -1474,11 +1550,9 @@ const ClientsList = () => {
                             const canComplete = activeTab === 'active' && !client.emEspera && client.status === 'Assinando Contrato';
 
                             return (
-                                <article key={client.id} onClick={event => openDetailsFromRow(event, client.id)} className={`app-card relative cursor-pointer overflow-hidden rounded-2xl border transition-opacity ${client.emEspera ? 'bg-slate-50 opacity-70' : 'bg-white'}`}>
-                                    {rowNeedsAttention(client, activeTab) && <span aria-hidden="true" className="absolute inset-y-3 left-0 z-10 w-1 rounded-r-full bg-amber-400" />}
-
+                                <article key={client.id} onClick={event => openDetailsFromRow(event, client.id)} className={`app-card relative cursor-pointer overflow-hidden rounded-xl border transition-opacity ${client.emEspera ? 'bg-slate-50 opacity-80' : 'bg-white'}`}>
                                     {/* Cliente e ações */}
-                                    <div className="flex items-start gap-3 pb-2 pl-3 pr-1.5 pt-2.5">
+                                    <div className="flex items-start gap-3 pb-1 pl-3 pr-1.5 pt-2.5">
                                         <ClientAvatar name={client.nome} createdAt={client.createdAt} />
                                         <div className="min-w-0 flex-1 pt-0.5">
                                             <div className="flex min-w-0 items-center gap-1.5">
@@ -1496,26 +1570,26 @@ const ClientsList = () => {
                                         </div>
                                     </div>
 
-                                    {/* Status */}
-                                    <div className="flex items-start justify-between gap-2 px-3 pb-2.5">
-                                        {activeTab === 'active' ? (
-                                            <div className="min-w-0">
-                                                <StatusSelect currentStatus={client.status} clientName={client.nome} onChange={(newStatus) => handleQuickStatusUpdate(client.id, newStatus)} disabled={client.emEspera || !!updatingStatusMap[client.id]} loading={!!updatingStatusMap[client.id]} />
-                                                <ClientStatusAge client={client} />
-                                                {client.emEspera && <p className="mt-0.5 text-[11px] font-medium text-amber-700">{getWaitResumeLabel(client.dataRetomada)}</p>}
-                                            </div>
-                                        ) : activeTab === 'signed' ? (
-                                            <div className="min-w-0">
-                                                <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-                                                    <SignedStageSelect client={client} onChange={handleStageUpdate} disabled={!!updatingStatusMap[client.id]} loading={!!updatingStatusMap[client.id]} />
-                                                    <span className="text-xs text-gray-500">{client.dataAssinaturaContrato ? `Assinado em ${formatDate(client.dataAssinaturaContrato)}` : 'Assinatura não informada'}</span>
-                                                </div>
-                                                <SignedStageAge client={client} />
-                                            </div>
-                                        ) : (
+                                    {/* Etapa e há quanto tempo está nela */}
+                                    <div className="flex items-center justify-between gap-2 px-3 pb-2.5">
+                                        {activeTab === 'archived' ? (
                                             <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
                                                 <StatusBadge status={client.status} />
                                                 <span className="text-xs text-gray-500">{client.dataAssinaturaContrato ? `Concluído em ${formatDate(client.dataAssinaturaContrato)}` : 'Conclusão não informada'}</span>
+                                            </div>
+                                        ) : (
+                                            <div className="flex min-w-0 items-center gap-3">
+                                                <ProcessSteps steps={track.steps} current={track.indexOf(client)} attention={rowNeedsAttention(client, activeTab)} paused={client.emEspera} />
+                                                <div className="min-w-0">
+                                                    {activeTab === 'active'
+                                                        ? <StatusSelect plain currentStatus={client.status} clientName={client.nome} onChange={(newStatus) => handleQuickStatusUpdate(client.id, newStatus)} disabled={client.emEspera || !!updatingStatusMap[client.id]} loading={!!updatingStatusMap[client.id]} />
+                                                        : <SignedStageSelect plain client={client} onChange={handleStageUpdate} disabled={!!updatingStatusMap[client.id]} loading={!!updatingStatusMap[client.id]} />}
+                                                    {client.emEspera
+                                                        ? <p className={`-mt-2 text-xs ${resumeIsDue(client.dataRetomada) ? 'font-semibold text-amber-700' : 'text-gray-500'}`}>{getWaitResumeLabel(client.dataRetomada)}</p>
+                                                        : activeTab === 'active' ? <ClientStatusAge client={client} className="-mt-2 text-xs" />
+                                                            : <SignedStageAge client={client} className="-mt-2" />}
+                                                    {activeTab === 'signed' && <p className="mt-0.5 text-xs text-gray-500">{client.dataAssinaturaContrato ? `Assinado em ${formatDate(client.dataAssinaturaContrato)}` : 'Assinatura não informada'}</p>}
+                                                </div>
                                             </div>
                                         )}
                                         {canComplete && (

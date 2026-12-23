@@ -1,0 +1,128 @@
+/* Trilho do processo dos clientes: barras inclinadas como as do logo da Motive. */
+:root {
+    --track-fill: #dfe8ee;
+    --track-fill-hover: #d0dde6;
+    --track-empty: #edf1f4;
+    --track-text: #172f43;
+    --track-text-muted: #5b6c7a;
+    --track-active: #172f43;
+    --track-active-text: #ffffff;
+    --track-active-alert: #f3c983;
+    --track-alert: #92520b;
+    --step-done: #9db6c7;
+    --step-current: #315b78;
+    --step-next: #dde4e8;
+    --step-attention: #d98a1f;
+}
+
+:root[data-theme="dark"] {
+    --track-fill: #223747;
+    --track-fill-hover: #2b4558;
+    --track-empty: #18262f;
+    --track-text: #e7eef5;
+    --track-text-muted: #a0b2c1;
+    --track-active: #96c4e3;
+    --track-active-text: #101923;
+    --track-active-alert: #6b3a05;
+    --track-alert: #f0bd6c;
+    --step-done: #4f7690;
+    --step-current: #96c4e3;
+    --step-next: #314454;
+    --step-attention: #e9a53f;
+}
+
+.process-track {
+    --slant: -16deg;
+    display: flex;
+    gap: 6px;
+    padding-inline: 8px;
+}
+
+.process-track-step {
+    position: relative;
+    isolation: isolate;
+    display: flex;
+    flex: 1 1 0;
+    min-width: 0;
+    height: 56px;
+    align-items: center;
+    gap: 12px;
+    padding-inline: 22px 14px;
+    text-align: left;
+    color: var(--track-text);
+}
+
+/* A forma fica atrás do texto: só ela é inclinada, o texto continua reto. */
+.process-track-step::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: 4px;
+    background: var(--track-fill);
+    transform: skewX(var(--slant));
+    transition: background-color 160ms ease;
+}
+
+.process-track-step:hover::before { background: var(--track-fill-hover); }
+.process-track-step[data-empty]::before { background: var(--track-empty); }
+.process-track-step[data-empty] { color: var(--track-text-muted); }
+.process-track-step[aria-pressed="true"]::before { background: var(--track-active); }
+.process-track-step[aria-pressed="true"] { color: var(--track-active-text); }
+.process-track .process-track-step:focus-visible { outline: none !important; box-shadow: none; }
+.process-track-step:focus-visible::before { outline: 2px solid var(--step-current); outline-offset: -2px; }
+.process-track-step[aria-pressed="true"]:focus-visible::before { outline-color: var(--track-active-alert); }
+
+.process-track-count {
+    font-size: 24px;
+    font-weight: 600;
+    line-height: 1;
+    letter-spacing: -.02em;
+    font-variant-numeric: tabular-nums;
+}
+
+.process-track-text { display: flex; min-width: 0; flex-direction: column; gap: 3px; }
+.process-track-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 600; line-height: 16px; }
+.process-track-label-short { display: none; }
+.process-track-alert { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; font-weight: 500; line-height: 14px; color: var(--track-alert); }
+.process-track-step[aria-pressed="true"] .process-track-alert { color: var(--track-active-alert); }
+
+@media (max-width: 1023px) {
+    .process-track { --slant: -10deg; gap: 4px; padding-inline: 5px; }
+    .process-track-step { flex-direction: column; justify-content: center; gap: 4px; padding-inline: 2px; text-align: center; }
+    .process-track-count { font-size: 19px; }
+    .process-track-text { max-width: 100%; }
+    .process-track-label { font-size: 11px; line-height: 13px; }
+    .process-track-label-full, .process-track-alert { display: none; }
+    .process-track-label-short { display: block; }
+}
+
+.process-steps { display: inline-flex; flex-shrink: 0; gap: 3px; padding-inline: 2px; }
+.process-steps > [data-state] { width: 5px; height: 15px; border-radius: 1px; transform: skewX(-16deg); background: var(--step-next); }
+.process-steps > [data-state="done"] { background: var(--step-done); }
+.process-steps > [data-state="current"] { background: var(--step-current); }
+.process-steps[data-attention] > [data-state="current"] { background: var(--step-attention); }
+.process-steps[data-paused] > [data-state="current"] { background: var(--step-done); }
+
+/* Barra de busca e atalhos: fica presa no topo enquanto a lista rola. */
+.clients-toolbar::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: var(--color-background);
+    /* Pinta até as bordas da página sem alargar o conteúdo. */
+    box-shadow: 0 0 0 100vmax var(--color-background);
+    clip-path: inset(0 -100vmax);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .process-track-step::before { transition: none; }
+}
+
+/* Celulares estreitos: "Engenharia" precisa caber inteira. */
+@media (max-width: 379px) {
+    .process-track { gap: 3px; padding-inline: 4px; }
+    .process-track-step { padding-inline: 0; }
+    .process-track-label { font-size: 10.5px; letter-spacing: -.01em; }
+}

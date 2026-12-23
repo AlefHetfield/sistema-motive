@@ -17,3 +17,9 @@ export function isStalledClient(client, now = new Date()) {
   return !client.emEspera && !FINAL_STATUSES.includes(client.status)
     && days !== null && days >= STALLED_CLIENT_DAYS;
 }
+
+// Aviso do trilho: quantos clientes da fase estão parados; null quando não há nenhum.
+export function stalledAlert(clients) {
+  const count = clients.filter(client => isStalledClient(client)).length;
+  return count ? `${count} ${count === 1 ? 'parado' : 'parados'}` : null;
+}

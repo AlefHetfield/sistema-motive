@@ -11,7 +11,7 @@ import {
 import { sortableKeyboardCoordinates } from '@dnd-kit/sortable';
 import {
   CheckCircle2, Clock, AlertCircle, AlertTriangle,
-  FileCheck, Calendar, ChevronLeft, ChevronRight, PanelsTopLeft
+  FileCheck, Calendar
 } from 'lucide-react';
 import ClientModal from './ClientModal';
 import ConfirmModal from './ConfirmModal';
@@ -23,6 +23,8 @@ import KanbanColumn from './KanbanColumn';
 import { useToast } from '../hooks/useToast';
 import useMobileLayout from '../hooks/useMobileLayout';
 import { ACTIVE_CLIENT_STATUSES, CLIENT_STATUS_PHASES } from '../utils/clientStatus';
+import { stalledAlert } from '../utils/clientStatusAge';
+import ProcessTrack from './ProcessTrack';
 
 // Fases e etapas compartilhadas com o seletor de status da lista.
 const STATUS_OPTIONS = ACTIVE_CLIENT_STATUSES;
@@ -320,14 +322,18 @@ export default function KanbanBoard({ clients, brokerSuggestions = [], onUpdate,
         <FancySelect ariaLabel="Etapa exibida" value={mobileStatus} onChange={setMobileStatus} options={STATUS_OPTIONS.map(status => ({ value: status, label: `${status} (${clientsByStatus[status]?.length || 0})` }))} />
       </label>
 
-      <div className="mb-3 hidden items-center gap-2 lg:flex">
-        <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto rounded-xl border border-slate-200 bg-white p-1" aria-label="Fases do processo">
-          <span className="ml-1 flex shrink-0 items-center gap-1.5 px-2 text-[10px] font-bold uppercase tracking-[0.1em] text-slate-400"><PanelsTopLeft className="h-3.5 w-3.5" />Fases</span>
-          {KANBAN_PHASES.map((phase, index) => <button key={phase.label} type="button" onClick={() => scrollToPhase(index)} aria-pressed={activePhase === index} className={`shrink-0 rounded-lg px-3 py-2 text-xs font-bold transition ${activePhase === index ? 'bg-secondary text-white shadow-sm' : 'text-slate-500 hover:bg-slate-100 hover:text-slate-800'}`}>{index + 1}. {phase.label}<span className={`ml-1.5 rounded-full px-1.5 py-0.5 text-[10px] ${activePhase === index ? 'bg-white/15 text-white' : 'bg-slate-100 text-slate-500'}`}>{phase.statuses.reduce((total, status) => total + (clientsByStatus[status]?.length || 0), 0)}</span></button>)}
-        </div>
-        <button type="button" onClick={() => scrollToPhase(activePhase - 1)} disabled={activePhase === 0} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition hover:border-primary/20 hover:text-primary disabled:opacity-35" aria-label="Fase anterior"><ChevronLeft className="h-4 w-4" /></button>
-        <button type="button" onClick={() => scrollToPhase(activePhase + 1)} disabled={activePhase === KANBAN_PHASES.length - 1} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition hover:border-primary/20 hover:text-primary disabled:opacity-35" aria-label="Próxima fase"><ChevronRight className="h-4 w-4" /></button>
-      </div>
+      {!mobile && <div className="mb-4">
+        <ProcessTrack
+          label="Fases do processo"
+          steps={KANBAN_PHASES.map(phase => {
+            const phaseClients = phase.statuses.flatMap(status => clientsByStatus[status] || []);
+            return { ...phase, count: phaseClients.length, alert: stalledAlert(phaseClients) };
+          })}
+          activeIndex={activePhase}
+          onSelect={scrollToPhase}
+          actionLabel={step => `Ir para ${step.label}`}
+        />
+      </div>}
 
       {/* Kanban Board */}
       <DndContext
