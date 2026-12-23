@@ -10,6 +10,9 @@ const dueGroups = [
   ['later', 'Mais tarde'],
   ['none', 'Sem prazo'],
 ];
+// "Meu dia" já é só o que vale hoje: separa o que venceu do resto.
+const dayGroups = [['overdue', 'Atrasadas', 'overdue'], ['today', 'Hoje', 'today']];
+const waitingGroup = ['waiting', 'Aguardando retorno'];
 const doneGroups = [['today', 'Hoje'], ['yesterday', 'Ontem'], ['week', 'Últimos 7 dias'], ['older', 'Anteriores']];
 
 const dueKey = (task, today) => {
@@ -29,29 +32,42 @@ const doneKey = (task, today) => {
   return diff < 7 ? 'week' : 'older';
 };
 
-// mode: 'due' (prazo), 'done' (data de conclusão) ou 'none' (ordem manual da fila).
+// Quem espera resposta de outra pessoa vai para o fim, até o prazo chegar: aí é hora de cobrar.
+const pendingKey = (task, today) => {
+  const key = dueKey(task, today);
+  return task.status === 'WAITING' && !['overdue', 'today'].includes(key) ? 'waiting' : key;
+};
+
+const groupKeys = {
+  due: pendingKey,
+  waiting: dueKey,
+  day: (task, today) => (dueKey(task, today) === 'overdue' ? 'overdue' : 'today'),
+  done: doneKey,
+};
+const groupDefinitions = { due: [...dueGroups, waitingGroup], waiting: dueGroups, day: dayGroups, done: doneGroups };
+
+// mode: 'due' (prazo, com "Aguardando retorno" no fim), 'waiting' (prazo, sem esse grupo), 'day' (Meu dia), 'done' (data de conclusão) ou 'none' (ordem manual da fila).
 // recentIds: tarefas criadas agora pelo campo rápido, que ficam no topo até trocar de visualização.
 export function groupTasks(tasks, { mode = 'due', today = taskToday(), recentIds = [], noDateLabel = 'Sem prazo' } = {}) {
   const recent = new Set(recentIds);
-  const definitions = [['recent', 'Adicionadas agora'], ...(mode === 'done' ? doneGroups : mode === 'due' ? dueGroups : [['all', '']])];
+  const definitions = [['recent', 'Adicionadas agora'], ...(groupDefinitions[mode] || [['all', '']])];
   const groups = definitions.map(([key, label, tone]) => ({ key, label: key === 'none' ? noDateLabel : label, tone, items: [] }));
   const byKey = new Map(groups.map(group => [group.key, group]));
   tasks.forEach((task, index) => {
-    const key = recent.has(task.id) ? 'recent' : mode === 'done' ? doneKey(task, today) : mode === 'due' ? dueKey(task, today) : 'all';
+    const key = recent.has(task.id) ? 'recent' : groupKeys[mode]?.(task, today) || 'all';
     byKey.get(key).items.push({ task, index });
   });
   return groups.filter(group => group.items.length);
 }
 
 // Altura aproximada do cartão na grade (px). Só serve para equilibrar as colunas,
-// então basta ser proporcional: título, linha de prazo/responsável, anotação, subtarefas e imóvel.
+// então basta ser proporcional: título, linha de detalhes (prazo, responsável, imóvel, subtarefas) e anotação.
 export function estimateTaskHeight(task, { userId } = {}) {
   const titleLines = Math.max(1, Math.ceil(String(task.title || '').length / 55));
   const assigneeId = task.assigneeId ?? task.assignee?.id;
-  const hasMeta = Boolean(task.dueDate || task.status === 'WAITING' || task.isPrivate || task.client || (assigneeId != null && assigneeId !== userId));
+  const hasMeta = Boolean(task.dueDate || task.status === 'WAITING' || task.client || task.property || task.steps?.length || (assigneeId != null && assigneeId !== userId));
   const hasNote = Boolean(task.notes?.trim());
-  const steps = task.steps?.length || 0;
-  return 48 + (titleLines - 1) * 24 + (hasMeta ? 24 : 0) + (hasNote ? 20 : 0) + (steps ? 48 + steps * 34 : 0) + (task.property ? 150 : 0);
+  return 48 + (titleLines - 1) * 24 + (hasMeta ? 36 : 0) + (hasNote ? 22 : 0);
 }
 
 // Distribui os cartões em colunas: cada um vai para a coluna mais baixa até agora (empate: a da esquerda).

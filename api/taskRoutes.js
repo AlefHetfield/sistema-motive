@@ -236,8 +236,20 @@ export function createTaskRouter(prisma, requireAuth) {
       prisma.task.count({ where: { ...pending, category: 'SOCIAL' } }),
     ];
     if (managesTasks(user)) queries.push(prisma.task.count({ where: { ...pending, delegatedById: user.id, AND: [{ assigneeId: { not: user.id } }] } }));
-    const [all, myDay, important, overdue, planned, waiting, done, social, delegated = 0] = await Promise.all(queries);
-    res.json({ all, myDay, important, overdue, planned, waiting, done, social, delegated });
+    // Números das abas: sempre completos, sem a seleção acima. `people` é a carga de cada pessoa, para quem gerencia.
+    const byPerson = where => (managesTasks(user) ? prisma.task.groupBy({ by: ['assigneeId'], where, _count: { _all: true } }) : []);
+    const [counts, mine, team, publications, load, late] = await Promise.all([
+      Promise.all(queries),
+      prisma.task.count({ where: { ...everything, assigneeId: user.id } }),
+      prisma.task.count({ where: everything }),
+      prisma.task.count({ where: { ...everything, category: 'SOCIAL' } }),
+      byPerson(everything),
+      byPerson({ ...everything, dueDate: { lt: today } }),
+    ]);
+    const [all, myDay, important, overdue, planned, waiting, done, social, delegated = 0] = counts;
+    const lateBy = new Map(late.map(row => [row.assigneeId, row._count._all]));
+    const people = load.map(row => ({ id: row.assigneeId, total: row._count._all, overdue: lateBy.get(row.assigneeId) || 0 }));
+    res.json({ all, myDay, important, overdue, planned, waiting, done, social, delegated, tabs: { day: myDay, mine, team, social: publications }, people });
   });
   router.get('/dashboard', async (req, res) => {
     const user = req.taskUser;

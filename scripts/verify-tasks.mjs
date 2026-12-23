@@ -122,6 +122,10 @@ test('API com PostgreSQL: isolamento por perfil, clientes, listas, versões e de
       assert.equal(filtered.delegated, (await request(admin, `?view=delegated&assigneeId=${vanessa.id}`)).data.total);
       assert.equal(filtered.myDay, adminDay);
       assert.equal((await request(vanessa, `/summary?assigneeId=${admin.id}`)).status, 403);
+      assert.deepEqual(filtered.people.find(person => person.id === vanessa.id), { id: vanessa.id, total: filtered.all, overdue: filtered.overdue });
+      assert.equal(filtered.tabs.team, (await request(admin, '')).data.total, 'As abas não mudam com o filtro de pessoa');
+      assert.equal(filtered.tabs.mine, (await request(admin, `?assigneeId=${admin.id}`)).data.total);
+      assert.deepEqual([after.people, after.tabs.day, after.tabs.mine], [[], after.myDay, after.all], 'Quem não gerencia não recebe a carga da equipe');
       await prisma.task.deleteMany({ where: { id: { in: created.map(task => task.id) } } });
     }
     const vanessaDashboard = (await request(vanessa, '/dashboard')).data;

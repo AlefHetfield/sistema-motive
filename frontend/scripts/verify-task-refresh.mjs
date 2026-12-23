@@ -72,7 +72,7 @@ try {
     platform: 'node', format: 'esm', packages: 'external', jsx: 'automatic',
     plugins: [{ name: 'task-refresh-fixtures', setup(builder) {
       builder.onResolve({ filter: /^react(?:\/.*)?$/ }, args => ({ path: args.path, external: true }));
-      builder.onResolve({ filter: /\/services\/api$|\/AuthContext$|\/TaskEditor$|\/TaskPropertyCard$|\/FancySelect$|^sonner$/ }, args => ({ path: args.path, namespace: 'fixture' }));
+      builder.onResolve({ filter: /\/services\/api$|\/AuthContext$|\/TaskEditor$|\/TaskPropertyLine$|\/TodayAgenda$|\/FancySelect$|^sonner$/ }, args => ({ path: args.path, namespace: 'fixture' }));
       builder.onLoad({ filter: /.*/, namespace: 'fixture' }, ({ path }) => {
         if (path.endsWith('/api')) return { contents: 'export const taskApi=(...args)=>globalThis.__taskRefreshApi(...args);' };
         if (path.endsWith('/AuthContext')) return { contents: 'export const useAuth=()=>({user:{id:1,role:"ADM"}});' };
@@ -137,6 +137,7 @@ try {
   await focus();
   assert.equal(calls.length, hiddenCalls);
   Object.defineProperty(document, 'hidden', { configurable: true, value: false });
+  await perform(() => document.querySelector('button[aria-label="Subtarefas de Matrícula atualizada pela equipe: 0 de 1"]').click());
   const step = document.querySelector('input[type="checkbox"][aria-label="Concluir subtarefa Conferir documento"]');
   assert.ok(step);
   await perform(() => step.click());

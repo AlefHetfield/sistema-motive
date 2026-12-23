@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { taskDayDiff, taskDueBadge, taskShortDate } from '../src/utils/taskDates.js';
 import { groupTasks } from '../src/utils/taskGroups.js';
+import { readTaskView } from '../src/utils/taskViews.js';
 
 const today = '2026-12-03'; // quinta-feira
 
@@ -48,20 +49,47 @@ test('criadas agora ficam no topo; fila manual e concluídas têm grupos própri
     [['Hoje', [1]], ['Ontem', [2]], ['Últimos 7 dias', [3]], ['Anteriores', [4, 5]]]);
 });
 
+test('aguardando retorno fica no fim, até o prazo chegar', () => {
+  const waiting = { status: 'WAITING' };
+  const tasks = [task(1, '2026-12-01', waiting), task(2, '2026-12-03', waiting), task(3, '2026-12-08', waiting), task(4, null, waiting), task(5)];
+  const ids = mode => groupTasks(tasks, { today, mode }).map(group => [group.key, group.items.map(item => item.task.id)]);
+  assert.deepEqual(ids('due'), [['overdue', [1]], ['today', [2]], ['none', [5]], ['waiting', [3, 4]]]);
+  assert.deepEqual(ids('waiting'), [['overdue', [1]], ['today', [2]], ['soon', [3]], ['none', [4, 5]]], 'No filtro Aguardando, separa por prazo');
+});
+
+test('Meu dia separa o que venceu do que é para hoje', () => {
+  const tasks = [task(1, '2026-11-20'), task(2, '2026-12-03'), task(3, '2026-12-20', { myDay: today }), task(4, null, { myDay: today })];
+  assert.deepEqual(groupTasks(tasks, { today, mode: 'day' }).map(group => [group.label, group.items.map(item => item.task.id)]), [['Atrasadas', [1]], ['Hoje', [2, 3, 4]]]);
+});
+
+test('endereço abre a aba certa, inclusive os links antigos', () => {
+  const read = (query, manager = true) => { const { tab, filter } = readTaskView(new URLSearchParams(query), manager); return [tab, filter]; };
+  assert.deepEqual(read(''), ['mine', '']);
+  assert.deepEqual(read('view=day'), ['day', '']);
+  assert.deepEqual(read('view=overdue&mine=1'), ['mine', 'overdue']);
+  assert.deepEqual(read('view=delegated'), ['team', 'delegated']);
+  assert.deepEqual(read('view=delegated', false), ['mine', '']);
+  assert.deepEqual(read('client=4'), ['team', '']);
+  assert.deepEqual(read('client=4', false), ['mine', '']);
+  assert.deepEqual(read('view=social&newProperty=9'), ['social', '']);
+  assert.deepEqual(read('view=planned'), ['mine', '']);
+});
+
 test('grade: cada cartão vai para a coluna mais baixa', async () => {
   const { balanceColumns, estimateTaskHeight } = await import('../src/utils/taskGroups.js');
   const simple = { id: 1, title: 'Ligar', steps: [] };
   const withSteps = { id: 2, title: 'Postar', steps: [{}, {}], status: 'WAITING' };
   const withProperty = { id: 3, title: 'Publicar', steps: [], property: { id: 9 } };
   assert.equal(estimateTaskHeight(simple), 48);
-  assert.equal(estimateTaskHeight(withSteps), 48 + 24 + 48 + 68);
+  assert.equal(estimateTaskHeight(withSteps), 48 + 36);
   assert.equal(estimateTaskHeight({ ...simple, assigneeId: 5 }, { userId: 5 }), 48, 'A própria tarefa não mostra responsável');
-  assert.equal(estimateTaskHeight({ ...simple, assigneeId: 6 }, { userId: 5 }), 72);
+  assert.equal(estimateTaskHeight({ ...simple, assigneeId: 6 }, { userId: 5 }), 84);
   assert.equal(estimateTaskHeight({ ...simple, title: 'x'.repeat(120) }), 96);
   // Paridade daria [alto, alto] x [baixo, baixo]; equilibrando, os altos ficam um em cada coluna.
   const heights = { a: 300, b: 50, c: 300, d: 50, e: 50 };
   const columns = balanceColumns(Object.keys(heights), key => heights[key]);
   assert.deepEqual(columns, [['a', 'd', 'e'], ['b', 'c']]);
   assert.deepEqual(balanceColumns([], () => 10), [[], []]);
+  assert.equal(estimateTaskHeight(withProperty), 84);
   assert.deepEqual(balanceColumns([withProperty, simple, simple], task => estimateTaskHeight(task)).map(column => column.length), [1, 2]);
 });

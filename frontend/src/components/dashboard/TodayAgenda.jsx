@@ -50,7 +50,8 @@ function EventRow({ event, now }) {
 }
 
 // Compromissos de hoje do Google Agenda (os mesmos da tela de Agenda). Some quando a agenda não está configurada.
-export default function TodayAgenda() {
+// `inline`: só a lista do que ainda falta hoje, sem quadro nem avisos (Meu dia, em Tarefas).
+export default function TodayAgenda({ inline = false }) {
   const [agenda, setAgenda] = useState({ status: 'loading', events: [] });
   const [attempt, setAttempt] = useState(0);
 
@@ -72,6 +73,18 @@ export default function TodayAgenda() {
     const end = moment(event.end) || start;
     return start && start < tomorrowStart && end > todayStart;
   });
+  if (inline) {
+    const remaining = agenda.status === 'ready' ? today.filter(event => (moment(event.end) || moment(event.start)) > now) : [];
+    if (!remaining.length) return null;
+    return (
+      <section aria-labelledby="day-agenda">
+        <h3 id="day-agenda" className="mb-2 px-1 text-[13px] font-semibold text-slate-600">Agenda</h3>
+        <div className="divide-y divide-slate-100 rounded-xl border border-slate-200 bg-white">
+          {remaining.map(event => <EventRow key={`${event.id}-${event.start?.dateTime || event.start?.date}`} event={event} now={now} />)}
+        </div>
+      </section>
+    );
+  }
   const next = agenda.events.find(event => moment(event.start) >= tomorrowStart);
   const retry = () => {
     setAgenda({ status: 'loading', events: [] });
