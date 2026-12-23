@@ -12,3 +12,7 @@ export const ACTIVE_CLIENT_STATUSES = CLIENT_STATUS_PHASES.flatMap(phase => phas
 
 // Posição da fase de um status no processo; -1 para os que estão fora dele (assinado, arquivado).
 export const clientPhaseIndex = status => CLIENT_STATUS_PHASES.findIndex(phase => phase.statuses.includes(status));
+
+// Etapas que dependem de uma ação da equipe; quem está em espera fica de fora.
+const ATTENTION_STATUSES = ['Inconforme', 'Aguardando Reserva', 'Aguardando Conformidade'];
+export const clientNeedsAttention = client => !client.emEspera && ATTENTION_STATUSES.includes(client.status);

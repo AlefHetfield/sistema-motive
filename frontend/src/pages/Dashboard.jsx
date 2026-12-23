@@ -25,19 +25,15 @@ import HealthCheck from '../components/HealthCheck';
 import StatusBadge from '../components/ui/StatusBadge';
 import MarketPanel from '../components/dashboard/MarketPanel';
 import TodayAgenda from '../components/dashboard/TodayAgenda';
-import { AVAILABILITY_REVIEW_DAYS } from '../components/properties/propertyConstants';
 import { useAuth } from '../context/AuthContext';
 import { API_BASE_URL } from '../config/api';
 import { fetchClients, fetchProperties, taskApi } from '../services/api';
-import { summarizeClientCommissions } from '../utils/clientCommission';
+import { clientsLink } from '../utils/clientLinks';
+import { clientPriorities, propertiesToReview, summarizeClients } from '../utils/dashboard';
+import { clientPhaseIndex } from '../utils/clientStatus';
 import { formatRelativeTime } from '../utils/relativeTime';
 import { NO_SIGNED_STAGE_LABEL } from '../utils/signedStage';
 import { taskDateLabel } from '../utils/taskDates';
-
-const SIGNED_STATUSES = ['Assinado-Movido', 'Assinado'];
-const FINAL_STATUSES = [...SIGNED_STATUSES, 'Arquivado'];
-const ATTENTION_STATUSES = ['Inconforme', 'Aguardando Reserva'];
-const DAY_IN_MS = 24 * 60 * 60 * 1000;
 
 const QUICK_ACTIONS = [
     { label: 'Novo cliente', description: 'Iniciar atendimento', to: '/clients?new=1', icon: UserPlus, tone: 'bg-primary text-white shadow-primary/20' },
@@ -45,17 +41,6 @@ const QUICK_ACTIONS = [
     { label: 'Gerar contrato', description: 'Criar documento', to: '/contract-generator', icon: FileText, tone: 'bg-violet-50 text-violet-800' },
     { label: 'Mapa de imóveis', description: 'Consultar opções', to: '/properties-map', icon: MapPinned, tone: 'bg-sky-50 text-sky-800' },
 ];
-
-const safeDate = value => {
-    if (!value) return null;
-    const date = new Date(value);
-    return Number.isNaN(date.getTime()) ? null : date;
-};
-
-const daysSince = value => {
-    const date = safeDate(value);
-    return date ? Math.max(0, Math.floor((Date.now() - date.getTime()) / DAY_IN_MS)) : null;
-};
 
 // "Sexta-feira, 04 de dezembro": só a primeira letra em maiúscula.
 const formatLongDate = date => {
@@ -65,16 +50,6 @@ const formatLongDate = date => {
 
 const currency = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 });
 const plural = (count, singular, pluralForm) => `${count} ${count === 1 ? singular : pluralForm}`;
-const monthKey = date => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
-
-// Mês da assinatura ("2026-12"). A data de assinatura é só dia, sem hora: lida como texto, não vira o dia
-// anterior no fuso de Brasília. Sem ela, vale a última atualização do cliente.
-const signatureMonth = client => {
-    if (client.dataAssinaturaContrato) return String(client.dataAssinaturaContrato).slice(0, 7);
-    const fallback = safeDate(client.ultimaAtualizacao || client.updatedAt);
-    return fallback ? monthKey(fallback) : '';
-};
-
 const activityLabel = action => ({
     created: 'cadastrou',
     updated: 'atualizou',
@@ -105,101 +80,70 @@ const MetricCard = props => {
     );
 };
 
+const fetchRecentActivities = async () => {
+    const response = await fetch(`${API_BASE_URL}/api/activities/recent?limit=6`, { credentials: 'include' });
+    if (!response.ok) throw new Error('Falha ao buscar as atividades recentes.');
+    return response.json();
+};
+
 const Dashboard = () => {
     const { user } = useAuth();
-    const [clients, setClients] = useState([]);
-    const [properties, setProperties] = useState([]);
-    const [activities, setActivities] = useState([]);
+    // null = ainda não carregou ou falhou; nunca vira zero na tela.
+    const [clients, setClients] = useState(null);
+    const [properties, setProperties] = useState(null);
+    const [activities, setActivities] = useState(null);
     const [taskDashboard, setTaskDashboard] = useState(null);
     const [taskBusy, setTaskBusy] = useState(null);
     const [isLoading, setIsLoading] = useState(true);
-    const [error, setError] = useState('');
+    const [failed, setFailed] = useState([]);
 
+    // Cada parte carrega por conta própria: se uma falhar, as outras aparecem e a que falhou é avisada.
     const loadDashboardData = async () => {
-        setIsLoading(true);
-        setError('');
-        try {
-            const [clientData, propertyData, activityResponse, taskData] = await Promise.all([
-                fetchClients(),
-                fetchProperties({ view: 'summary' }),
-                fetch(`${API_BASE_URL}/api/activities/recent?limit=6`, { credentials: 'include' }),
-                taskApi('/dashboard').catch(() => null),
-            ]);
-            setClients(Array.isArray(clientData) ? clientData : []);
-            setProperties(Array.isArray(propertyData) ? propertyData : []);
-            if (activityResponse.ok) setActivities(await activityResponse.json());
-            if (taskData) setTaskDashboard(taskData);
-        } catch (loadError) {
-            console.error('Erro ao carregar o dashboard:', loadError);
-            setError('Não foi possível carregar todos os dados do painel.');
-        } finally {
-            setIsLoading(false);
-        }
+        const sources = [
+            ['clientes', fetchClients, setClients],
+            ['imóveis', () => fetchProperties({ view: 'summary' }), setProperties],
+            ['atividades', fetchRecentActivities, setActivities],
+            ['tarefas', () => taskApi('/dashboard'), setTaskDashboard],
+        ];
+        const results = await Promise.all(sources.map(async ([name, load, apply]) => {
+            try {
+                apply(await load());
+                return null;
+            } catch (loadError) {
+                console.error(`Erro ao carregar ${name} no dashboard:`, loadError);
+                return name;
+            }
+        }));
+        setFailed(results.filter(Boolean));
+        setIsLoading(false);
     };
 
     useEffect(() => {
         loadDashboardData();
     }, []);
 
-    const dashboard = useMemo(() => {
-        const active = clients.filter(client => !FINAL_STATUSES.includes(client.status));
-        const operational = active.filter(client => !client.emEspera);
-        const waitingAction = operational.filter(client => ATTENTION_STATUSES.includes(client.status));
-        const stalled = operational.filter(client => {
-            const age = daysSince(client.ultimaAtualizacao || client.updatedAt || client.createdAt);
-            return age !== null && age >= 7;
-        });
-        const today = new Date();
-        const financing = active.reduce((sum, client) => sum + (Number(client.valorFinanciado) || 0), 0);
-        const signed = clients.filter(client => SIGNED_STATUSES.includes(client.status));
-        const signedThisMonth = signed.filter(client => signatureMonth(client) === monthKey(today));
-        const signedLastMonth = signed.filter(client => signatureMonth(client) === monthKey(new Date(today.getFullYear(), today.getMonth() - 1, 1)));
-        // Comissões ainda não pagas das vendas em andamento e das já assinadas (as arquivadas ficam de fora).
-        const commissions = summarizeClientCommissions(clients.filter(client => client.status !== 'Arquivado' && client.venda === true && client.comissaoPaga !== true));
-        const overdueProperties = properties.filter(property => {
-            if (property.status === 'Confirmando disponibilidade') return true;
-            if (property.status !== 'Disponível') return false;
-            const age = daysSince(property.lastAvailabilityCheck);
-            return age === null || age >= AVAILABILITY_REVIEW_DAYS;
-        });
-
-        const stalledIds = new Set(stalled.map(client => client.id));
-        const priorityClients = operational
-            .filter(client => ATTENTION_STATUSES.includes(client.status) || stalledIds.has(client.id))
-            .map(client => ({
+    const summary = useMemo(() => (clients ? summarizeClients(clients) : null), [clients]);
+    const priorities = useMemo(() => [
+        ...clientPriorities(clients || []).map(({ client, signed, days }) => {
+            const status = signed ? client.etapaPosAssinatura : client.status;
+            return {
                 id: `client-${client.id}`,
                 title: client.nome || 'Cliente sem nome',
-                description: client.status === 'Inconforme'
-                    ? 'Pendência de conformidade'
-                    : client.status === 'Aguardando Reserva'
-                        ? 'Aguardando reserva do imóvel'
-                        : `Sem atualização há ${daysSince(client.ultimaAtualizacao || client.updatedAt || client.createdAt)} dias`,
-                status: client.status,
-                kind: client.status === 'Inconforme' ? 'danger' : client.status === 'Aguardando Reserva' ? 'warning' : 'neutral',
+                description: days === null ? 'Tempo nesta etapa não registrado' : days === 0 ? 'Nesta etapa desde hoje' : `Nesta etapa há ${plural(days, 'dia', 'dias')}`,
+                status,
+                kind: ['Inconforme', 'Garantia Inconforme'].includes(status) ? 'danger' : 'warning',
                 to: `/clients?client=${client.id}`,
-                score: client.status === 'Inconforme' ? 3 : client.status === 'Aguardando Reserva' ? 2 : 1,
-            }));
-
-        const priorityProperties = overdueProperties.slice(0, 4).map(property => ({
+            };
+        }),
+        ...propertiesToReview(properties || []).slice(0, 4).map(({ property, confirming, days }) => ({
             id: `property-${property.id}`,
             title: property.title || property.code || 'Imóvel sem título',
-            description: property.status === 'Confirmando disponibilidade'
-                ? 'Disponibilidade precisa ser confirmada'
-                : property.lastAvailabilityCheck
-                    ? `Disponibilidade sem revisão há ${daysSince(property.lastAvailabilityCheck)} dias`
-                    : 'Disponibilidade ainda não revisada',
+            description: confirming ? 'Disponibilidade precisa ser confirmada' : days === null ? 'Disponibilidade ainda não revisada' : `Disponibilidade sem revisão há ${days} dias`,
             status: 'Mapa',
             kind: 'property',
             to: `/properties-map?property=${property.id}`,
-            score: property.status === 'Confirmando disponibilidade' ? 2 : 1,
-        }));
-
-        const priorities = [...priorityClients, ...priorityProperties]
-            .sort((a, b) => b.score - a.score)
-            .slice(0, 8);
-
-        return { active, operational, waitingAction, stalled, financing, commissions, signedThisMonth, signedLastMonth, overdueProperties, priorities };
-    }, [clients, properties]);
+        })),
+    ], [clients, properties]);
 
     if (isLoading) {
         return (
@@ -256,10 +200,10 @@ const Dashboard = () => {
                     </div>
                 </section>
 
-                {error && (
-                    <div className="flex items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
-                        <span className="flex items-center gap-2"><AlertCircle size={17} />{error}</span>
-                        <button type="button" onClick={loadDashboardData} className="inline-flex items-center gap-1.5 font-semibold hover:underline"><RefreshCw size={15} />Tentar novamente</button>
+                {failed.length > 0 && (
+                    <div role="alert" className="flex items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+                        <span className="flex items-center gap-2"><AlertCircle size={17} className="shrink-0" />Não foi possível carregar: {failed.join(', ')}.</span>
+                        <button type="button" onClick={loadDashboardData} className="inline-flex shrink-0 items-center gap-1.5 font-semibold hover:underline"><RefreshCw size={15} />Tentar novamente</button>
                     </div>
                 )}
 
@@ -268,8 +212,8 @@ const Dashboard = () => {
                     <MetricCard
                         className="col-span-2 xl:col-span-1"
                         label="Em financiamento"
-                        value={currency.format(dashboard.financing)}
-                        helper={`${plural(dashboard.active.length, 'cliente ativo', 'clientes ativos')}${dashboard.active.length > dashboard.operational.length ? ` · ${dashboard.active.length - dashboard.operational.length} em espera` : ''}`}
+                        value={summary ? currency.format(summary.financing) : '—'}
+                        helper={summary && `${plural(summary.active.length, 'cliente ativo', 'clientes ativos')}${summary.waiting ? ` · ${summary.waiting} em espera` : ''}`}
                         title="Soma dos valores financiados dos clientes ativos"
                         icon={Banknote}
                         tone="bg-blue-50 text-primary"
@@ -278,26 +222,26 @@ const Dashboard = () => {
                     <MetricCard
                         className="sm:col-span-2 xl:col-span-1"
                         label="Comissões a receber"
-                        value={currency.format(Number(dashboard.commissions.total) || 0)}
-                        helper={dashboard.commissions.count
-                            ? `${plural(dashboard.commissions.count, 'venda', 'vendas')}${dashboard.commissions.missingCount ? ` · ${dashboard.commissions.missingCount} a informar` : ''}${dashboard.commissions.reviewCount ? ` · ${dashboard.commissions.reviewCount} a revisar` : ''}`
-                            : 'Nenhuma comissão pendente'}
+                        value={summary ? currency.format(Number(summary.commissions.total) || 0) : '—'}
+                        helper={summary && (summary.commissions.count
+                            ? `${plural(summary.commissions.count, 'venda', 'vendas')}${summary.commissions.missingCount ? ` · ${summary.commissions.missingCount} a informar` : ''}${summary.commissions.reviewCount ? ` · ${summary.commissions.reviewCount} a revisar` : ''}`
+                            : 'Nenhuma comissão pendente')}
                         title="Vendas em andamento e já assinadas com comissão ainda não paga"
                         icon={HandCoins}
                         tone="bg-violet-50 text-violet-600"
-                        to="/clients"
+                        to={clientsLink({ tab: 'signed', sale: true })}
                     />
                     <MetricCard
                         className="sm:col-span-2 xl:col-span-1"
                         label="Assinados no mês"
-                        value={dashboard.signedThisMonth.length}
-                        helper={`Mês passado: ${dashboard.signedLastMonth.length}`}
+                        value={summary ? summary.signedThisMonth : '—'}
+                        helper={summary && `Mês passado: ${summary.signedLastMonth}`}
                         icon={CheckCircle2}
                         tone="bg-emerald-50 text-emerald-600"
-                        to="/clients"
+                        to={clientsLink({ tab: 'signed', month: summary?.month })}
                     />
-                    <MetricCard className="sm:col-span-3 xl:col-span-1" label="Aguardando ação" value={dashboard.waitingAction.length} helper="Inconformes ou aguardando reserva" icon={AlertTriangle} tone="bg-red-50 text-red-600" to="/clients" />
-                    <MetricCard className="sm:col-span-3 xl:col-span-1" label="Parados há 7+ dias" value={dashboard.stalled.length} helper="Clientes sem atualização recente" icon={Clock3} tone="bg-amber-50 text-amber-600" to="/clients" />
+                    <MetricCard className="sm:col-span-3 xl:col-span-1" label="Aguardando ação" value={summary ? summary.attention.length : '—'} helper="Conformidade ou reserva" icon={AlertTriangle} tone="bg-red-50 text-red-600" to={clientsLink({ phase: clientPhaseIndex('Inconforme') })} />
+                    <MetricCard className="sm:col-span-3 xl:col-span-1" label="Parados há 7+ dias" value={summary ? summary.stalled.length : '—'} helper="Clientes sem mudar de etapa" icon={Clock3} tone="bg-amber-50 text-amber-600" to="/clients" />
                 </section>
 
                 <section className="grid gap-5 xl:grid-cols-3">
@@ -307,11 +251,11 @@ const Dashboard = () => {
                                 <div className="flex items-center gap-2"><Sparkles size={19} className="text-accent" /><h2 className="font-bold text-gray-900">Prioridades de hoje</h2></div>
                                 <p className="mt-1 text-xs text-gray-500">Pendências organizadas por urgência</p>
                             </div>
-                            <span className="rounded-full bg-gray-100 px-2.5 py-1 text-xs font-semibold text-gray-600">{dashboard.priorities.length}</span>
+                            <span className="rounded-full bg-gray-100 px-2.5 py-1 text-xs font-semibold text-gray-600">{priorities.length}</span>
                         </div>
 
                         <div className="divide-y divide-gray-100">
-                            {dashboard.priorities.length > 0 ? dashboard.priorities.map(item => {
+                            {priorities.length > 0 ? priorities.map(item => {
                                 const itemStyle = item.kind === 'danger'
                                     ? { icon: AlertCircle, box: 'bg-red-50 text-red-600', accent: 'bg-red-500' }
                                     : item.kind === 'warning'
@@ -334,7 +278,9 @@ const Dashboard = () => {
                                         <ChevronRight size={16} className="shrink-0 text-gray-300 transition group-hover:translate-x-0.5 group-hover:text-primary" />
                                     </Link>
                                 );
-                            }) : (
+                            }) : failed.includes('clientes') || failed.includes('imóveis') ? (
+                                <p className="px-6 py-14 text-center text-sm text-gray-500">Não foi possível conferir as prioridades agora.</p>
+                            ) : (
                                 <div className="px-6 py-14 text-center">
                                     <CheckCircle2 size={32} className="mx-auto text-emerald-500" />
                                     <p className="mt-3 text-sm font-semibold text-gray-800">Nenhuma prioridade pendente</p>
@@ -343,7 +289,7 @@ const Dashboard = () => {
                             )}
                         </div>
 
-                        {dashboard.priorities.length > 0 && (
+                        {priorities.length > 0 && (
                             <div className="border-t border-gray-100 bg-gray-50/70 px-5 py-3 text-right">
                                 <Link to="/clients" className="inline-flex items-center gap-1.5 text-xs font-semibold text-primary hover:underline">Ver todos os clientes <ArrowRight size={14} /></Link>
                             </div>
@@ -364,7 +310,7 @@ const Dashboard = () => {
                         <div><h2 className="font-bold text-gray-900">Atividade recente</h2><p className="mt-1 text-xs text-gray-500">Últimas movimentações da equipe</p></div>
                         <Clock3 size={18} className="text-gray-400" />
                     </div>
-                    {activities.length > 0 ? (
+                    {activities?.length > 0 ? (
                         <div className="grid divide-y divide-gray-100 md:grid-cols-2 md:divide-x md:divide-y-0 xl:grid-cols-3">
                             {activities.map((activity, index) => (
                                 <Link key={`${activity.id}-${index}`} to={`/clients?client=${activity.clientId}`} className="group flex min-w-0 items-start gap-3 px-5 py-4 transition hover:bg-gray-50">
@@ -376,7 +322,7 @@ const Dashboard = () => {
                                 </Link>
                             ))}
                         </div>
-                    ) : <p className="px-5 py-8 text-center text-sm text-gray-400">Nenhuma atividade recente.</p>}
+                    ) : <p className="px-5 py-8 text-center text-sm text-gray-400">{activities ? 'Nenhuma atividade recente.' : 'As atividades não puderam ser carregadas.'}</p>}
                 </section>
             </div>
         </div>

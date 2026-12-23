@@ -32,3 +32,6 @@ export const signedStageNeedsAttention = client => SIGNED_STAGE_ATTENTION.includ
 
 // Ordem para classificar a lista: sem etapa primeiro, depois a ordem do processo.
 export const signedStageOrder = stage => (stage ? SIGNED_STAGES.indexOf(stage) + 1 : 0);
+
+// Mês da assinatura ("2026-12"). É só uma data, em UTC: no fuso local, o dia 1º cairia no mês anterior.
+export const signatureMonth = client => (client.dataAssinaturaContrato ? new Date(client.dataAssinaturaContrato).toISOString().slice(0, 7) : '');

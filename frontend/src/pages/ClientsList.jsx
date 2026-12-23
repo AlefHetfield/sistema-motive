@@ -27,19 +27,17 @@ import ClientCommissionReport from '../components/ClientCommissionReport';
 import { formatClientCommission, getClientCommissionBreakdown, summarizeClientCommissions } from '../utils/clientCommission';
 import { stalledAlert } from '../utils/clientStatusAge';
 import { formatCPF } from '../utils/cpf';
-import { ACTIVE_CLIENT_STATUSES, CLIENT_STATUS_PHASES, clientPhaseIndex } from '../utils/clientStatus';
-import { NO_SIGNED_STAGE_LABEL, SIGNED_CLIENT_STATUSES, SIGNED_STAGE_IN_PROGRESS, SIGNED_STAGE_STEPS, SIGNED_STAGES, signedStageNeedsAttention, signedStageOrder, signedStepIndex } from '../utils/signedStage';
+import { readClientsLink, withoutClientsLink } from '../utils/clientLinks';
+import { ACTIVE_CLIENT_STATUSES, CLIENT_STATUS_PHASES, clientNeedsAttention, clientPhaseIndex } from '../utils/clientStatus';
+import { NO_SIGNED_STAGE_LABEL, SIGNED_CLIENT_STATUSES, SIGNED_STAGE_IN_PROGRESS, SIGNED_STAGE_STEPS, SIGNED_STAGES, signatureMonth, signedStageNeedsAttention, signedStageOrder, signedStepIndex } from '../utils/signedStage';
 
 // Status dos ativos na ordem do processo (fases compartilhadas com o Kanban).
 const STATUS_OPTIONS = ACTIVE_CLIENT_STATUSES;
 const SIGNED_STATUSES = SIGNED_CLIENT_STATUSES;
 const FINAL_STATUSES = [...SIGNED_STATUSES, "Arquivado"];
 
-// Clientes ativos que dependem de uma ação da equipe (fora de espera): barra âmbar no trilho da linha.
-const ATTENTION_STATUSES = ['Inconforme', 'Aguardando Reserva', 'Aguardando Conformidade'];
-const needsAttention = client => !client.emEspera && ATTENTION_STATUSES.includes(client.status);
 // Barra âmbar no trilho da linha: pendência do processo (ativos) ou do registro e garantia (assinados).
-const rowNeedsAttention = (client, tab) => (tab === 'signed' ? signedStageNeedsAttention(client) : tab === 'active' && needsAttention(client));
+const rowNeedsAttention = (client, tab) => (tab === 'signed' ? signedStageNeedsAttention(client) : tab === 'active' && clientNeedsAttention(client));
 
 // Trilho de cada aba: as fases, em qual delas o cliente está e o aviso em âmbar de cada fase.
 const stagePending = clients => { const count = clients.filter(signedStageNeedsAttention).length; return count ? `${count} com pendência` : null; };
@@ -114,9 +112,6 @@ const getWaitResumeLabel = (dateValue) => {
 
 // Data de retomada vencida ou para hoje.
 const resumeIsDue = dateValue => Boolean(dateValue) && new Date(dateValue).toISOString().slice(0, 10) <= new Date().toISOString().slice(0, 10);
-
-// Mês da assinatura ("2026-12"). É só uma data, em UTC: no fuso local, o dia 1º cairia no mês anterior.
-const signatureMonth = client => (client.dataAssinaturaContrato ? new Date(client.dataAssinaturaContrato).toISOString().slice(0, 7) : '');
 
 // Verifica se o cliente foi criado há menos de 24 horas
 const isNewClient = (creationDate) => {
@@ -423,6 +418,19 @@ const ClientsList = () => {
         loadClients();
     }, []);
 
+    // Atalhos de outras telas (Dashboard) chegam com a aba e os filtros no endereço. Aplica uma vez e
+    // limpa o endereço, para ele não contradizer os filtros que a pessoa mudar depois.
+    useLayoutEffect(() => {
+        const view = readClientsLink(searchParams);
+        if (!view) return;
+        setActiveTab(view.tab);
+        setPhaseFilter(view.phase);
+        setMonthYearFilter(view.month);
+        setQuickFilter('');
+        setFilters({ agencia: '', responsavel: '', status: '', venda: view.sale, modalidade: '' });
+        setSearchParams(withoutClientsLink(searchParams), { replace: true });
+    }, [searchParams, setSearchParams]);
+
     useEffect(() => {
         if (isLoading) return;
         const shouldCreate = searchParams.get('new') === '1';
@@ -693,10 +701,10 @@ const ClientsList = () => {
 
     // Obter meses/anos únicos das datas de assinatura
     const uniqueMonthYears = useMemo(() => {
-        const monthYears = allClients
-            .filter(c => c.dataAssinaturaContrato)
-            .map(c => {
-                const value = signatureMonth(c);
+        // O mês escolhido entra mesmo sem ninguém: um atalho pode pedir um mês ainda sem assinaturas.
+        const monthYears = [...allClients.map(signatureMonth), monthYearFilter]
+            .filter(Boolean)
+            .map(value => {
                 const [year, month] = value.split('-').map(Number);
                 return { year, month: month - 1, value };
             });
@@ -718,7 +726,7 @@ const ClientsList = () => {
             value: item.value,
             label: `${monthNames[item.month]} ${item.year}`
         }));
-    }, [allClients]);
+    }, [allClients, monthYearFilter]);
 
     const handleClearFilters = () => {
         setFilters({ agencia: '', responsavel: '', status: '', venda: '', modalidade: '' });
