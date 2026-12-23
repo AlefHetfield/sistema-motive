@@ -1,45 +1,26 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import {
-    AlertCircle,
-    AlertTriangle,
-    ArrowRight,
-    Banknote,
-    Building2,
-    CalendarDays,
-    CheckCircle2,
-    ChevronRight,
-    Clock3,
-    FileText,
-    HandCoins,
-    Home,
-    MapPinned,
-    ListTodo,
-    RefreshCw,
-    Sparkles,
-    UserPlus,
-    Users,
-} from 'lucide-react';
-import { toast } from 'sonner';
+import { AlertCircle, Calculator, FileText, MapPinned, RefreshCw, UserPlus } from 'lucide-react';
 import HealthCheck from '../components/HealthCheck';
-import StatusBadge from '../components/ui/StatusBadge';
+import ProcessTrack from '../components/ProcessTrack';
+import ClientPriorities from '../components/dashboard/ClientPriorities';
 import MarketPanel from '../components/dashboard/MarketPanel';
+import MyTasks from '../components/dashboard/MyTasks';
+import RecentActivity from '../components/dashboard/RecentActivity';
 import TodayAgenda from '../components/dashboard/TodayAgenda';
 import { useAuth } from '../context/AuthContext';
 import { API_BASE_URL } from '../config/api';
 import { fetchClients, fetchProperties, taskApi } from '../services/api';
 import { clientsLink } from '../utils/clientLinks';
+import { CLIENT_STATUS_PHASES, clientPhaseIndex } from '../utils/clientStatus';
+import { STALLED_CLIENT_DAYS, stalledAlert } from '../utils/clientStatusAge';
 import { clientPriorities, propertiesToReview, summarizeClients } from '../utils/dashboard';
-import { clientPhaseIndex } from '../utils/clientStatus';
-import { formatRelativeTime } from '../utils/relativeTime';
-import { NO_SIGNED_STAGE_LABEL } from '../utils/signedStage';
-import { taskDateLabel } from '../utils/taskDates';
 
-const QUICK_ACTIONS = [
-    { label: 'Novo cliente', description: 'Iniciar atendimento', to: '/clients?new=1', icon: UserPlus, tone: 'bg-primary text-white shadow-primary/20' },
-    { label: 'Simular crédito', description: 'Abrir simulador', to: '/simulador', icon: Building2, tone: 'bg-emerald-50 text-emerald-800' },
-    { label: 'Gerar contrato', description: 'Criar documento', to: '/contract-generator', icon: FileText, tone: 'bg-violet-50 text-violet-800' },
-    { label: 'Mapa de imóveis', description: 'Consultar opções', to: '/properties-map', icon: MapPinned, tone: 'bg-sky-50 text-sky-800' },
+const SHORTCUTS = [
+    { label: 'Novo cliente', to: '/clients?new=1', icon: UserPlus, main: true },
+    { label: 'Simular crédito', to: '/simulador', icon: Calculator },
+    { label: 'Gerar contrato', to: '/contract-generator', icon: FileText },
+    { label: 'Mapa de imóveis', to: '/properties-map', icon: MapPinned },
 ];
 
 // "Sexta-feira, 04 de dezembro": só a primeira letra em maiúscula.
@@ -50,35 +31,8 @@ const formatLongDate = date => {
 
 const currency = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 });
 const plural = (count, singular, pluralForm) => `${count} ${count === 1 ? singular : pluralForm}`;
-const activityLabel = action => ({
-    created: 'cadastrou',
-    updated: 'atualizou',
-    status_changed: 'alterou o status de',
-    stage_changed: 'alterou a etapa de',
-    deleted: 'excluiu',
-}[action] || 'atualizou');
-
-// Ícone ao lado do nome, para o valor (que pode ser em reais) ter a largura toda do cartão.
-const MetricCard = props => {
-    const Icon = props.icon;
-    return (
-    <Link
-        to={props.to}
-        title={props.title}
-        className={`group min-w-0 bg-white p-3 transition-colors hover:bg-slate-50/80 sm:p-5 ${props.className || ''}`}
-    >
-        <div className="flex items-center gap-2.5">
-            <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${props.tone}`}><Icon size={17} /></span>
-            <p className="min-w-0 truncate text-xs font-medium text-gray-500 sm:text-sm">{props.label}</p>
-        </div>
-        <p className="mt-3 truncate text-2xl font-bold tabular-nums tracking-tight text-gray-900 sm:text-[1.75rem] sm:leading-9">{props.value}</p>
-        <div className="mt-2 flex items-center justify-between gap-2">
-            <span className="truncate text-xs text-gray-500">{props.helper}</span>
-            <ChevronRight size={15} className="hidden shrink-0 text-gray-300 transition group-hover:translate-x-0.5 group-hover:text-primary sm:block" />
-        </div>
-    </Link>
-    );
-};
+// "2026-12" -> "dezembro".
+const monthName = month => new Intl.DateTimeFormat('pt-BR', { month: 'long', timeZone: 'UTC' }).format(new Date(`${month}-01T00:00:00Z`));
 
 const fetchRecentActivities = async () => {
     const response = await fetch(`${API_BASE_URL}/api/activities/recent?limit=6`, { credentials: 'include' });
@@ -86,245 +40,159 @@ const fetchRecentActivities = async () => {
     return response.json();
 };
 
+const SOURCES = [
+    ['clients', 'clientes', fetchClients],
+    ['properties', 'imóveis', () => fetchProperties({ view: 'summary' })],
+    ['activities', 'atividades', fetchRecentActivities],
+    ['tasks', 'tarefas', () => taskApi('/dashboard')],
+];
+
+// Cada parte carrega por conta própria: se uma falhar, as outras aparecem e a que falhou é avisada.
+async function loadDashboard() {
+    const results = await Promise.allSettled(SOURCES.map(([, , load]) => load()));
+    const data = {};
+    const failed = [];
+    results.forEach((result, index) => {
+        const [key, name] = SOURCES[index];
+        if (result.status === 'fulfilled') data[key] = result.value;
+        else {
+            console.error(`Erro ao carregar ${name} no dashboard:`, result.reason);
+            failed.push(name);
+        }
+    });
+    return { data, failed };
+}
+
+// Atalhos do topo: botões baixos ao lado da saudação; no celular, quatro ícones numa linha.
+const Shortcuts = () => (
+    <nav aria-label="Atalhos de trabalho" className="order-last grid w-full grid-cols-4 gap-2 sm:flex sm:flex-wrap xl:order-none xl:w-auto">
+        {SHORTCUTS.map(({ label, to, icon, main }) => {
+            const Icon = icon;
+            return (
+                <Link key={to} to={to} className={`flex min-h-10 flex-col items-center justify-start gap-1 rounded-lg px-1 py-2 text-center text-xs font-semibold leading-4 transition-colors sm:flex-row sm:gap-2 sm:px-3 sm:text-[13px] ${main ? 'bg-primary text-white hover:bg-primary/90' : 'border border-gray-200 bg-white text-gray-700 hover:bg-gray-50'}`}>
+                    <Icon size={17} aria-hidden="true" className={`shrink-0 ${main ? '' : 'text-primary'}`} />{label}
+                </Link>
+            );
+        })}
+    </nav>
+);
+
+// Um valor com link para a lista que o explica. No celular, nome à esquerda e valor à direita.
+const Figure = ({ label, value, note, to }) => (
+    <Link to={to} className="group flex items-start justify-between gap-4 px-1 py-2.5 sm:block sm:px-5 sm:py-1 sm:first:pl-1">
+        <span className="text-[13px] text-gray-600 group-hover:text-primary sm:block">{label}</span>
+        <span className="text-right sm:block sm:text-left">
+            <span className="block text-lg font-semibold leading-6 tabular-nums tracking-tight text-gray-900 sm:mt-0.5 sm:text-[22px] sm:leading-7">{value}</span>
+            {note && <span className="block text-xs text-gray-500">{note}</span>}
+        </span>
+    </Link>
+);
+
+// O trilho do processo, igual ao da tela de Clientes: cada fase abre a lista já filtrada nela.
+const ProcessOverview = ({ summary }) => {
+    const { active, waiting, stalled, commissions, signedCommissions } = summary;
+    const steps = CLIENT_STATUS_PHASES.map((phase, index) => {
+        const clients = active.filter(client => clientPhaseIndex(client.status) === index);
+        return { label: phase.label, short: phase.short, count: clients.length, alert: stalledAlert(clients), to: clientsLink({ phase: index }) };
+    });
+    // Sem nenhum valor conhecido, "R$ 0" pareceria "nada a receber".
+    const unknownCommission = Number(commissions.total) === 0 && (commissions.missingCount > 0 || commissions.reviewCount > 0);
+    const commissionNote = [
+        Number(signedCommissions.total) > 0 && `${currency.format(Number(signedCommissions.total))} já assinados`,
+        !unknownCommission && commissions.missingCount > 0 && `${commissions.missingCount} a informar`,
+        commissions.reviewCount > 0 && `${commissions.reviewCount} a revisar`,
+    ].filter(Boolean).join(', ');
+    const signedNote = [
+        `${summary.signedLastMonth} em ${monthName(summary.lastMonth)}`,
+        summary.signedWithoutDate > 0 && `${summary.signedWithoutDate} sem data`,
+    ].filter(Boolean).join(', ');
+
+    return (
+        <section aria-label="Clientes em andamento">
+            <ProcessTrack label="Fases do processo" steps={steps} actionLabel={step => `Ver os clientes em ${step.label}`} />
+            <p className="px-1 pt-2.5 text-[13px] text-gray-600">
+                <span className="font-semibold text-gray-900">{plural(active.length, 'cliente ativo', 'clientes ativos')}</span>
+                {waiting > 0 && `, ${waiting} em espera`}
+                {stalled.length > 0 && <>. <span className="font-semibold text-amber-700">{stalled.length} sem mudar de etapa há {STALLED_CLIENT_DAYS} dias ou mais</span></>}
+            </p>
+            <div className="mt-3 divide-y divide-gray-200 border-t border-gray-200 sm:grid sm:grid-cols-3 sm:divide-x sm:divide-y-0 sm:pt-3">
+                <Figure label="Em financiamento" value={currency.format(summary.financing)} note={waiting > 0 && 'Inclui quem está em espera'} to={clientsLink()} />
+                <Figure label="Comissões a receber" value={unknownCommission ? 'A informar' : currency.format(Number(commissions.total))} note={commissionNote} to={clientsLink({ tab: 'signed', sale: true })} />
+                <Figure label={`Assinados em ${monthName(summary.month)}`} value={summary.signedThisMonth} note={signedNote} to={clientsLink({ tab: 'signed', month: summary.month })} />
+            </div>
+        </section>
+    );
+};
+
+const Skeleton = () => (
+    <div className="mx-auto max-w-[1600px] space-y-5 p-4 sm:px-7 sm:pt-3" aria-busy="true" aria-label="Carregando o dashboard">
+        <div className="h-11 w-56 animate-pulse rounded-lg bg-gray-200" />
+        <div className="h-14 animate-pulse rounded-lg bg-gray-200" />
+        <div className="h-20 animate-pulse rounded-lg bg-gray-200" />
+        <div className="grid gap-5 xl:grid-cols-3">
+            <div className="h-96 animate-pulse rounded-2xl bg-gray-200 xl:col-span-2" />
+            <div className="h-96 animate-pulse rounded-2xl bg-gray-200" />
+        </div>
+    </div>
+);
+
 const Dashboard = () => {
     const { user } = useAuth();
-    // null = ainda não carregou ou falhou; nunca vira zero na tela.
-    const [clients, setClients] = useState(null);
-    const [properties, setProperties] = useState(null);
-    const [activities, setActivities] = useState(null);
-    const [taskDashboard, setTaskDashboard] = useState(null);
-    const [taskBusy, setTaskBusy] = useState(null);
-    const [isLoading, setIsLoading] = useState(true);
+    // O que ainda não carregou, ou falhou, fica sem valor; nunca vira zero na tela.
+    const [{ clients, properties, activities, tasks }, setData] = useState({});
     const [failed, setFailed] = useState([]);
+    const [isLoading, setIsLoading] = useState(true);
 
-    // Cada parte carrega por conta própria: se uma falhar, as outras aparecem e a que falhou é avisada.
-    const loadDashboardData = async () => {
-        const sources = [
-            ['clientes', fetchClients, setClients],
-            ['imóveis', () => fetchProperties({ view: 'summary' }), setProperties],
-            ['atividades', fetchRecentActivities, setActivities],
-            ['tarefas', () => taskApi('/dashboard'), setTaskDashboard],
-        ];
-        const results = await Promise.all(sources.map(async ([name, load, apply]) => {
-            try {
-                apply(await load());
-                return null;
-            } catch (loadError) {
-                console.error(`Erro ao carregar ${name} no dashboard:`, loadError);
-                return name;
-            }
-        }));
-        setFailed(results.filter(Boolean));
+    // Ao tentar de novo, o que já tinha carregado continua na tela.
+    const refresh = () => loadDashboard().then(result => {
+        setData(current => ({ ...current, ...result.data }));
+        setFailed(result.failed);
         setIsLoading(false);
-    };
+    });
 
     useEffect(() => {
-        loadDashboardData();
+        refresh();
     }, []);
 
     const summary = useMemo(() => (clients ? summarizeClients(clients) : null), [clients]);
-    const priorities = useMemo(() => [
-        ...clientPriorities(clients || []).map(({ client, signed, days }) => {
-            const status = signed ? client.etapaPosAssinatura : client.status;
-            return {
-                id: `client-${client.id}`,
-                title: client.nome || 'Cliente sem nome',
-                description: days === null ? 'Tempo nesta etapa não registrado' : days === 0 ? 'Nesta etapa desde hoje' : `Nesta etapa há ${plural(days, 'dia', 'dias')}`,
-                status,
-                kind: ['Inconforme', 'Garantia Inconforme'].includes(status) ? 'danger' : 'warning',
-                to: `/clients?client=${client.id}`,
-            };
-        }),
-        ...propertiesToReview(properties || []).slice(0, 4).map(({ property, confirming, days }) => ({
-            id: `property-${property.id}`,
-            title: property.title || property.code || 'Imóvel sem título',
-            description: confirming ? 'Disponibilidade precisa ser confirmada' : days === null ? 'Disponibilidade ainda não revisada' : `Disponibilidade sem revisão há ${days} dias`,
-            status: 'Mapa',
-            kind: 'property',
-            to: `/properties-map?property=${property.id}`,
-        })),
-    ], [clients, properties]);
+    const priorities = useMemo(() => (clients ? clientPriorities(clients) : null), [clients]);
+    const propertyReviews = useMemo(() => (properties ? propertiesToReview(properties) : null), [properties]);
 
-    if (isLoading) {
-        return (
-            <div className="space-y-5 p-4 sm:p-6">
-                <div className="h-28 animate-pulse rounded-2xl bg-gray-200" />
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-                    {[1, 2, 3, 4].map(item => <div key={item} className="h-36 animate-pulse rounded-2xl bg-gray-200" />)}
-                </div>
-                <div className="grid gap-5 xl:grid-cols-3">
-                    <div className="h-96 animate-pulse rounded-2xl bg-gray-200 xl:col-span-2" />
-                    <div className="h-96 animate-pulse rounded-2xl bg-gray-200" />
-                </div>
-            </div>
-        );
-    }
+    if (isLoading) return <Skeleton />;
 
     const firstName = user?.nome?.trim().split(/\s+/)[0] || 'bem-vindo';
-    const completeTask = async task => {
-        if (taskBusy) return;
-        setTaskBusy(task.id);
-        try {
-            await taskApi(`/${task.id}`, { method: 'PATCH', body: { version: task.version, status: 'DONE' } });
-            setTaskDashboard(await taskApi('/dashboard'));
-            window.dispatchEvent(new Event('motive:task-notifications-changed'));
-            toast.success('Tarefa concluída.');
-        } catch (taskError) { toast.error(taskError.message); }
-        finally { setTaskBusy(null); }
-    };
 
     return (
-        <div className="min-h-full p-4 sm:px-7 sm:pb-7 sm:pt-3">
-            <div className="mx-auto max-w-[1600px] space-y-5">
-                <section className="space-y-4">
-                    <div className="flex items-center justify-between gap-3">
-                        <div className="min-w-0">
-                            <h2 className="text-xl font-bold tracking-tight text-gray-900">Olá, {firstName}.</h2>
-                            <p className="mt-1 text-xs text-gray-500">{formatLongDate(new Date())}</p>
-                        </div>
-                        <HealthCheck />
-                    </div>
-                    <div className="grid grid-cols-2 gap-2 sm:grid-cols-4" aria-label="Atalhos de trabalho">
-                        {QUICK_ACTIONS.map(action => {
-                            const QuickIcon = action.icon;
-                            return (
-                                <Link key={action.label} to={action.to} className="group flex min-w-0 items-center gap-2.5 rounded-xl border border-[#DDE4E8] bg-white px-3 py-2.5 text-secondary shadow-[0_1px_2px_rgba(23,47,67,0.035)] transition hover:border-primary/30 hover:bg-slate-50">
-                                    <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${action.tone}`}><QuickIcon size={16} /></span>
-                                    <span className="min-w-0">
-                                        <span className="block text-sm font-semibold leading-5">{action.label}</span>
-                                        <span className="mt-0.5 hidden text-xs leading-5 text-gray-500 lg:block">{action.description}</span>
-                                    </span>
-                                </Link>
-                            );
-                        })}
-                    </div>
-                </section>
+        <div className="mx-auto min-h-full max-w-[1600px] space-y-5 p-4 sm:px-7 sm:pb-7 sm:pt-3">
+            <header className="flex flex-wrap items-center gap-x-4 gap-y-4">
+                <div className="min-w-0 flex-1">
+                    <h2 className="text-xl font-bold tracking-tight text-gray-900">Olá, {firstName}.</h2>
+                    <p className="mt-0.5 text-[13px] text-gray-500">{formatLongDate(new Date())}</p>
+                </div>
+                <Shortcuts />
+                <HealthCheck />
+            </header>
 
-                {failed.length > 0 && (
-                    <div role="alert" className="flex items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
-                        <span className="flex items-center gap-2"><AlertCircle size={17} className="shrink-0" />Não foi possível carregar: {failed.join(', ')}.</span>
-                        <button type="button" onClick={loadDashboardData} className="inline-flex shrink-0 items-center gap-1.5 font-semibold hover:underline"><RefreshCw size={15} />Tentar novamente</button>
-                    </div>
-                )}
+            {failed.length > 0 && (
+                <div role="alert" className="flex items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+                    <span className="flex items-center gap-2"><AlertCircle size={17} className="shrink-0" />Não foi possível carregar: {failed.join(', ')}.</span>
+                    <button type="button" onClick={refresh} className="inline-flex shrink-0 items-center gap-1.5 font-semibold hover:underline"><RefreshCw size={15} />Tentar novamente</button>
+                </div>
+            )}
 
-                {/* Celular: o primeiro ocupa a linha e os outros vão em pares; tablet: 3 + 2; tela larga: os 5 lado a lado. */}
-                <section className="app-card grid grid-cols-2 gap-px overflow-hidden rounded-2xl border bg-[#E7ECEF] sm:grid-cols-6 xl:grid-cols-5">
-                    <MetricCard
-                        className="col-span-2 xl:col-span-1"
-                        label="Em financiamento"
-                        value={summary ? currency.format(summary.financing) : '—'}
-                        helper={summary && `${plural(summary.active.length, 'cliente ativo', 'clientes ativos')}${summary.waiting ? ` · ${summary.waiting} em espera` : ''}`}
-                        title="Soma dos valores financiados dos clientes ativos"
-                        icon={Banknote}
-                        tone="bg-blue-50 text-primary"
-                        to="/clients"
-                    />
-                    <MetricCard
-                        className="sm:col-span-2 xl:col-span-1"
-                        label="Comissões a receber"
-                        value={summary ? currency.format(Number(summary.commissions.total) || 0) : '—'}
-                        helper={summary && (summary.commissions.count
-                            ? `${plural(summary.commissions.count, 'venda', 'vendas')}${summary.commissions.missingCount ? ` · ${summary.commissions.missingCount} a informar` : ''}${summary.commissions.reviewCount ? ` · ${summary.commissions.reviewCount} a revisar` : ''}`
-                            : 'Nenhuma comissão pendente')}
-                        title="Vendas em andamento e já assinadas com comissão ainda não paga"
-                        icon={HandCoins}
-                        tone="bg-violet-50 text-violet-600"
-                        to={clientsLink({ tab: 'signed', sale: true })}
-                    />
-                    <MetricCard
-                        className="sm:col-span-2 xl:col-span-1"
-                        label="Assinados no mês"
-                        value={summary ? summary.signedThisMonth : '—'}
-                        helper={summary && `Mês passado: ${summary.signedLastMonth}`}
-                        icon={CheckCircle2}
-                        tone="bg-emerald-50 text-emerald-600"
-                        to={clientsLink({ tab: 'signed', month: summary?.month })}
-                    />
-                    <MetricCard className="sm:col-span-3 xl:col-span-1" label="Aguardando ação" value={summary ? summary.attention.length : '—'} helper="Conformidade ou reserva" icon={AlertTriangle} tone="bg-red-50 text-red-600" to={clientsLink({ phase: clientPhaseIndex('Inconforme') })} />
-                    <MetricCard className="sm:col-span-3 xl:col-span-1" label="Parados há 7+ dias" value={summary ? summary.stalled.length : '—'} helper="Clientes sem mudar de etapa" icon={Clock3} tone="bg-amber-50 text-amber-600" to="/clients" />
-                </section>
+            {summary && <ProcessOverview summary={summary} />}
 
-                <section className="grid gap-5 xl:grid-cols-3">
-                    <div className="app-card overflow-hidden rounded-2xl border bg-white xl:col-span-2">
-                        <div className="flex items-center justify-between gap-4 border-b border-gray-100 px-5 py-4">
-                            <div>
-                                <div className="flex items-center gap-2"><Sparkles size={19} className="text-accent" /><h2 className="font-bold text-gray-900">Prioridades de hoje</h2></div>
-                                <p className="mt-1 text-xs text-gray-500">Pendências organizadas por urgência</p>
-                            </div>
-                            <span className="rounded-full bg-gray-100 px-2.5 py-1 text-xs font-semibold text-gray-600">{priorities.length}</span>
-                        </div>
-
-                        <div className="divide-y divide-gray-100">
-                            {priorities.length > 0 ? priorities.map(item => {
-                                const itemStyle = item.kind === 'danger'
-                                    ? { icon: AlertCircle, box: 'bg-red-50 text-red-600', accent: 'bg-red-500' }
-                                    : item.kind === 'warning'
-                                        ? { icon: CalendarDays, box: 'bg-amber-50 text-amber-600', accent: 'bg-amber-500' }
-                                        : item.kind === 'property'
-                                            ? { icon: Home, box: 'bg-violet-50 text-violet-600', accent: 'bg-violet-500' }
-                                            : { icon: Clock3, box: 'bg-slate-100 text-slate-600', accent: 'bg-slate-400' };
-                                const ItemIcon = itemStyle.icon;
-                                return (
-                                    <Link key={item.id} to={item.to} className="group relative flex items-center gap-3 px-5 py-3.5 transition hover:bg-gray-50">
-                                        <span className={`absolute inset-y-3 left-0 w-1 rounded-r-full ${itemStyle.accent}`} />
-                                        <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${itemStyle.box}`}><ItemIcon size={17} /></span>
-                                        <span className="min-w-0 flex-1">
-                                            <span className="block truncate text-sm font-semibold text-gray-900">{item.title}</span>
-                                            <span className="mt-0.5 block truncate text-xs text-gray-500">{item.description}</span>
-                                            {/* No celular o selo vai para baixo e o nome ganha a largura toda. */}
-                                            <StatusBadge status={item.status} size="xs" className="mt-1.5 sm:hidden" />
-                                        </span>
-                                        <StatusBadge status={item.status} size="xs" className="hidden sm:inline-flex" />
-                                        <ChevronRight size={16} className="shrink-0 text-gray-300 transition group-hover:translate-x-0.5 group-hover:text-primary" />
-                                    </Link>
-                                );
-                            }) : failed.includes('clientes') || failed.includes('imóveis') ? (
-                                <p className="px-6 py-14 text-center text-sm text-gray-500">Não foi possível conferir as prioridades agora.</p>
-                            ) : (
-                                <div className="px-6 py-14 text-center">
-                                    <CheckCircle2 size={32} className="mx-auto text-emerald-500" />
-                                    <p className="mt-3 text-sm font-semibold text-gray-800">Nenhuma prioridade pendente</p>
-                                    <p className="mt-1 text-xs text-gray-500">Tudo em dia por aqui.</p>
-                                </div>
-                            )}
-                        </div>
-
-                        {priorities.length > 0 && (
-                            <div className="border-t border-gray-100 bg-gray-50/70 px-5 py-3 text-right">
-                                <Link to="/clients" className="inline-flex items-center gap-1.5 text-xs font-semibold text-primary hover:underline">Ver todos os clientes <ArrowRight size={14} /></Link>
-                            </div>
-                        )}
-                    </div>
-
-                    {/* Coluna da direita: tarefas e, logo abaixo, a agenda do dia. */}
-                    <div className="flex min-w-0 flex-col gap-5">
-                    {taskDashboard&&<div className="app-card overflow-hidden rounded-2xl border bg-white"><div className="flex items-start justify-between gap-3 border-b border-gray-100 px-4 py-4"><div><div className="flex items-center gap-2"><ListTodo size={18} className="text-primary"/><h2 className="font-bold text-gray-900">Minhas tarefas</h2>{taskDashboard.unread>0&&<span className="rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-extrabold uppercase text-sky-700">{taskDashboard.unread} nova{taskDashboard.unread===1?'':'s'}</span>}</div><p className="mt-1 text-xs text-gray-500">{taskDashboard.total} pendentes · {taskDashboard.overdue} atrasadas</p></div><Link to="/tasks" aria-label="Ver todas as tarefas" className="rounded-lg p-1.5 text-primary hover:bg-primary/5"><ArrowRight size={17}/></Link></div><div className="divide-y divide-gray-100">{taskDashboard.tasks.length>0?taskDashboard.tasks.slice(0,4).map(task=>{const overdue=task.dueDate&&task.dueDate.slice(0,10)<new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo'}).format(new Date());return <div key={task.id} className={`flex items-center gap-2.5 px-4 py-3 ${task.isNew?'bg-sky-50/40':''}`}><button type="button" disabled={taskBusy===task.id} onClick={()=>completeTask(task)} aria-label={`Concluir ${task.title}`} className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border-2 border-slate-300 text-transparent hover:border-emerald-500 hover:text-emerald-600 disabled:opacity-40"><CheckCircle2 size={16}/></button><Link to={`/tasks?task=${task.id}`} className="min-w-0 flex-1"><span className="flex items-center gap-1.5"><span className="truncate text-sm font-semibold text-slate-900">{task.title}</span>{task.isNew&&<span className="shrink-0 rounded-full bg-sky-100 px-1.5 py-0.5 text-[9px] font-extrabold uppercase text-sky-700">Nova</span>}</span><span className={`mt-0.5 block truncate text-[11px] ${overdue?'font-semibold text-red-600':'text-slate-500'}`}>{overdue?'Atrasada':task.status==='WAITING'?'Aguardando retorno':task.dueDate?taskDateLabel(task.dueDate):task.delegatedBy?`Por ${task.delegatedBy.nome}`:'Sem prazo'}</span></Link><ChevronRight size={15} className="shrink-0 text-slate-300"/></div>}) : <div className="px-5 py-10 text-center"><CheckCircle2 size={28} className="mx-auto text-emerald-500"/><p className="mt-2 text-sm font-semibold text-slate-800">Tudo em dia por aqui</p></div>}</div><div className="grid grid-cols-3 gap-px border-t bg-slate-100 text-center"><Link to="/tasks?view=day" className="bg-white px-2 py-3 hover:bg-slate-50"><strong className="block text-base text-sky-700">{taskDashboard.dueToday}</strong><span className="text-[10px] text-slate-500">Hoje</span></Link><Link to="/tasks?view=overdue" className="bg-white px-2 py-3 hover:bg-slate-50"><strong className="block text-base text-red-600">{taskDashboard.overdue}</strong><span className="text-[10px] text-slate-500">Atrasadas</span></Link><Link to="/tasks?view=waiting" className="bg-white px-2 py-3 hover:bg-slate-50"><strong className="block text-base text-amber-600">{taskDashboard.waiting}</strong><span className="text-[10px] text-slate-500">Aguardando</span></Link></div></div>}
+            {/* Agenda e tarefas vêm antes no celular; na tela larga ficam na coluna da direita. */}
+            <div className="grid items-start gap-5 xl:grid-cols-3">
+                <div className="grid min-w-0 items-start gap-5 md:grid-cols-2 xl:col-start-3 xl:row-start-1 xl:grid-cols-1">
                     <TodayAgenda />
-                    </div>
-                </section>
-
-                <MarketPanel />
-
-                <section className="app-card rounded-2xl border bg-white">
-                    <div className="flex items-center justify-between border-b border-gray-100 px-5 py-4">
-                        <div><h2 className="font-bold text-gray-900">Atividade recente</h2><p className="mt-1 text-xs text-gray-500">Últimas movimentações da equipe</p></div>
-                        <Clock3 size={18} className="text-gray-400" />
-                    </div>
-                    {activities?.length > 0 ? (
-                        <div className="grid divide-y divide-gray-100 md:grid-cols-2 md:divide-x md:divide-y-0 xl:grid-cols-3">
-                            {activities.map((activity, index) => (
-                                <Link key={`${activity.id}-${index}`} to={`/clients?client=${activity.clientId}`} className="group flex min-w-0 items-start gap-3 px-5 py-4 transition hover:bg-gray-50">
-                                    <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary"><Users size={15} /></span>
-                                    <span className="min-w-0 flex-1">
-                                        <span className="block truncate text-sm text-gray-700"><strong className="font-semibold text-gray-900">{activity.userName}</strong> {activityLabel(activity.action)} <strong className="font-semibold text-gray-900">{activity.clientNome}</strong></span>
-                                        <span className="mt-1 block truncate text-xs text-gray-400">{activity.action === 'status_changed' ? `${activity.statusAntes || 'Sem status'} → ${activity.statusDepois || 'Sem status'} · ` : ''}{activity.action === 'stage_changed' ? `${activity.etapaAntes || NO_SIGNED_STAGE_LABEL} → ${activity.etapaDepois || NO_SIGNED_STAGE_LABEL} · ` : ''}{formatRelativeTime(activity.createdAt)}</span>
-                                    </span>
-                                </Link>
-                            ))}
-                        </div>
-                    ) : <p className="px-5 py-8 text-center text-sm text-gray-400">{activities ? 'Nenhuma atividade recente.' : 'As atividades não puderam ser carregadas.'}</p>}
-                </section>
+                    {tasks && <MyTasks data={tasks} onChange={next => setData(current => ({ ...current, tasks: next }))} />}
+                </div>
+                <ClientPriorities clients={priorities} properties={propertyReviews} className="min-w-0 xl:col-span-2 xl:col-start-1 xl:row-start-1" />
             </div>
+
+            <MarketPanel />
+            <RecentActivity activities={activities} />
         </div>
     );
 };

@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
-import { ExternalLink, Landmark, Newspaper, RefreshCw, TrendingUp } from 'lucide-react';
+import { RefreshCw } from 'lucide-react';
 import { fetchMarketOverview } from '../../services/api';
 import { formatRelativeTime } from '../../utils/relativeTime';
 
 const MONTHS = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+const VISIBLE_NEWS = 3;
 // TR e poupança são taxas pequenas, publicadas com quatro casas.
 const DETAILED = new Set(['tr', 'poupanca']);
 const percent = (id, value) => new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: DETAILED.has(id) ? 4 : 2 }).format(value);
@@ -18,32 +19,27 @@ const referenceLabel = indicator => {
   return indicator.unit.includes('12 meses') ? `até ${label}` : label;
 };
 
-function IndicatorRow({ indicator }) {
-  const caption = indicator.unit.replace('% ', '');
+function Indicator({ indicator }) {
   return (
-    <div className="flex items-center justify-between gap-3 px-5 py-3">
-      <div className="min-w-0">
-        <p className="text-sm font-semibold text-gray-900">{indicator.label}</p>
-        <p className="mt-0.5 truncate text-[11px] text-gray-500">{indicator.hint}</p>
-      </div>
-      <div className="shrink-0 text-right">
-        <p className="text-sm font-bold tabular-nums text-gray-900">{percent(indicator.id, indicator.value)}% <span className="text-[11px] font-medium text-gray-500">{caption}</span></p>
-        <p className="mt-0.5 text-[11px] tabular-nums text-gray-400">{referenceLabel(indicator)}</p>
-      </div>
+    <div className="min-w-0" title={indicator.hint}>
+      <dt className="text-[13px] text-gray-600">{indicator.label}</dt>
+      <dd className="mt-0.5">
+        <span className="text-base font-semibold tabular-nums text-gray-900">{percent(indicator.id, indicator.value)}%</span>
+        <span className="block text-xs text-gray-500">{indicator.unit.replace('% ', '')}, {referenceLabel(indicator)}</span>
+      </dd>
     </div>
   );
 }
 
-function NewsRow({ news }) {
+function NewsItem({ news }) {
   return (
-    <a href={news.url} target="_blank" rel="noopener noreferrer" className="group flex items-start gap-3 px-5 py-3 transition hover:bg-gray-50">
-      <span className="min-w-0 flex-1">
+    <li className="min-w-0">
+      <a href={news.url} target="_blank" rel="noopener noreferrer" className="group block rounded-lg px-2 py-2.5 transition-colors hover:bg-gray-50">
         <span className="line-clamp-2 text-sm font-semibold leading-5 text-gray-900 group-hover:text-primary">{news.title}</span>
-        <span className="mt-1 block truncate text-xs text-gray-500">{news.source} · {formatRelativeTime(news.publishedAt)}</span>
-      </span>
-      <ExternalLink size={14} aria-hidden="true" className="mt-1 shrink-0 text-gray-300 group-hover:text-primary" />
-      <span className="sr-only"> (abre em nova aba)</span>
-    </a>
+        <span className="mt-1 block truncate text-xs text-gray-500">{news.source}, {formatRelativeTime(news.publishedAt)}</span>
+        <span className="sr-only"> (abre em nova aba)</span>
+      </a>
+    </li>
   );
 }
 
@@ -73,18 +69,15 @@ export default function MarketPanel() {
 
   return (
     <section className="app-card overflow-hidden rounded-2xl border bg-white" aria-labelledby="market-title">
-      <div className="flex items-center justify-between gap-4 border-b border-gray-100 px-5 py-4">
-        <div>
-          <div className="flex items-center gap-2"><TrendingUp size={19} className="text-primary" /><h2 id="market-title" className="font-bold text-gray-900">Mercado</h2></div>
-          <p className="mt-1 text-xs text-gray-500">Indicadores do Banco Central e notícias de crédito imobiliário</p>
-        </div>
-        {market.updatedAt && <span className="shrink-0 text-[11px] text-gray-400">Atualizado às {clock.format(new Date(market.updatedAt))}</span>}
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-4 pt-4">
+        <h2 id="market-title" className="font-bold text-gray-900">Mercado</h2>
+        <p className="text-xs text-gray-500">Banco Central, Google Notícias e Agência Brasil{market.updatedAt && `, atualizado às ${clock.format(new Date(market.updatedAt))}`}</p>
       </div>
 
       {market.status === 'loading' && (
-        <div className="grid gap-px bg-gray-100 xl:grid-cols-3" aria-busy="true">
-          <div className="space-y-3 bg-white p-5">{[1, 2, 3, 4, 5].map(item => <div key={item} className="h-9 animate-pulse rounded-lg bg-gray-100" />)}</div>
-          <div className="space-y-3 bg-white p-5 xl:col-span-2">{[1, 2, 3, 4].map(item => <div key={item} className="h-11 animate-pulse rounded-lg bg-gray-100" />)}</div>
+        <div className="space-y-4 p-4" aria-busy="true">
+          <div className="h-12 animate-pulse rounded-lg bg-gray-100" />
+          <div className="h-14 animate-pulse rounded-lg bg-gray-100" />
         </div>
       )}
 
@@ -96,24 +89,17 @@ export default function MarketPanel() {
       )}
 
       {market.status === 'ready' && (
-        <div className="grid xl:grid-cols-3">
+        <>
           {market.indicators.length > 0 && (
-            <div className="border-b border-gray-100 xl:border-b-0 xl:border-r">
-              <p className="flex items-center gap-1.5 px-5 pb-1 pt-4 text-[11px] font-bold uppercase tracking-wide text-gray-500"><Landmark size={13} />Indicadores</p>
-              <div className="divide-y divide-gray-100">{market.indicators.map(indicator => <IndicatorRow key={indicator.id} indicator={indicator} />)}</div>
-            </div>
+            <dl className="grid grid-cols-2 gap-x-4 gap-y-4 px-4 py-4 sm:grid-cols-3 lg:grid-cols-5">
+              {market.indicators.map(indicator => <Indicator key={indicator.id} indicator={indicator} />)}
+            </dl>
           )}
-          <div className={market.indicators.length > 0 ? 'xl:col-span-2' : 'xl:col-span-3'}>
-            <p className="flex items-center gap-1.5 px-5 pb-1 pt-4 text-[11px] font-bold uppercase tracking-wide text-gray-500"><Newspaper size={13} />Notícias da semana</p>
-            {market.news.length > 0 ? (
-              <div className="grid divide-y divide-gray-100 lg:grid-cols-2 lg:divide-y-0">
-                {market.news.map(news => <NewsRow key={news.url} news={news} />)}
-              </div>
-            ) : <p className="px-5 py-6 text-sm text-gray-500">Nenhuma notícia de crédito imobiliário nos últimos dias.</p>}
-          </div>
-        </div>
+          {market.news.length > 0
+            ? <ul className="mx-2 grid gap-x-4 border-t border-gray-100 py-2 lg:grid-cols-3">{market.news.slice(0, VISIBLE_NEWS).map(news => <NewsItem key={news.url} news={news} />)}</ul>
+            : <p className="mx-4 border-t border-gray-100 py-4 text-sm text-gray-500">Nenhuma notícia de crédito imobiliário nos últimos dias.</p>}
+        </>
       )}
-      {market.status === 'ready' && <p className="border-t border-gray-100 bg-gray-50/70 px-5 py-2.5 text-[11px] text-gray-400">Fontes: Banco Central (SGS), Google Notícias e Agência Brasil. As notícias abrem no site de cada jornal.</p>}
     </section>
   );
 }
