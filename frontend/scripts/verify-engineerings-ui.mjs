@@ -8,16 +8,20 @@ import React, { act } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 
 const dom = new JSDOM('<!doctype html><html><body><div id="root"></div></body></html>', { url: 'http://localhost:5173/engineerings', pretendToBeVisual: true });
-dom.window.confirm = () => true;
 const descriptors = new Map();
 const requests = [];
+const lookups = [];
+let actives = [];
 let respond = async () => { throw Error('Falha de rede de teste'); };
 const property = { id: 43, code: 'AP0196', title: 'Jardim Recanto dos Sonhos', city: 'Sumaré', price: 222000.90, ownerName: 'Maria de Teste', photoUrl: 'https://example.test/foto-imovel.jpg' };
 const globals = {
   window: dom.window, document: dom.window.document, navigator: dom.window.navigator, HTMLElement: dom.window.HTMLElement,
   IS_REACT_ACT_ENVIRONMENT: true, __engineeringProperty: property,
   fetch: () => { throw Error('Nenhuma requisição externa é permitida neste teste'); },
-  __engineeringRequest: async (path, options) => { requests.push({ path, ...options }); return respond(path, options); },
+  __engineeringRequest: async (path, options) => {
+    if (!options?.method) { lookups.push(path); return { items: actives }; }
+    requests.push({ path, ...options }); return respond(path, options);
+  },
 };
 for (const [name, value] of Object.entries(globals)) {
   descriptors.set(name, Object.getOwnPropertyDescriptor(globalThis, name));
@@ -28,7 +32,7 @@ const bundlePath = fileURLToPath(new URL(`../.verify-engineerings-ui-${randomUUI
 let root;
 try {
   const output = await build({
-    absWorkingDir: frontend, stdin: { contents: 'export { default as EngineeringModal } from "./src/components/engineering/EngineeringModal.jsx"; export { default as EngineeringValidity } from "./src/components/engineering/EngineeringValidity.jsx"; export * from "./src/components/engineering/engineeringForm.js"; export * from "./src/utils/engineeringEntry.js";', resolveDir: frontend },
+    absWorkingDir: frontend, stdin: { contents: 'export { default as EngineeringModal } from "./src/components/engineering/EngineeringModal.jsx"; export { default as EngineeringSituation } from "./src/components/engineering/EngineeringSituation.jsx"; export * from "./src/components/engineering/engineeringForm.js"; export * from "./src/utils/engineeringEntry.js";', resolveDir: frontend },
     bundle: true, write: false, platform: 'node', format: 'esm', packages: 'external', jsx: 'automatic',
     plugins: [{ name: 'engineering-fixtures', setup(builder) {
       builder.onResolve({ filter: /^react(?:\/.*)?$/ }, args => ({ path: args.path, external: true }));
@@ -40,7 +44,7 @@ try {
     } }],
   });
   await writeFile(bundlePath, output.outputFiles[0].text);
-  const { EngineeringModal, EngineeringValidity, parseEngineeringMoney, moneyInput, maskEngineeringMoney, engineeringDate, emptyEngineeringForm, calculateEngineeringFinancing, calculateEngineeringEntry, getEngineeringEntry } = await import(pathToFileURL(bundlePath).href);
+  const { EngineeringModal, EngineeringSituation, parseEngineeringMoney, moneyInput, maskEngineeringMoney, engineeringDate, emptyEngineeringForm, calculateEngineeringFinancing, calculateEngineeringEntry, getEngineeringEntry } = await import(pathToFileURL(bundlePath).href);
   for (const [appraisedValue, financed] of [
     ['300000.00', '240000.00'], ['370000.00', '296000.00'], ['100.01', '80.01'],
     ['0.00', '0.00'], ['9999999999999.99', '7999999999999.99'], [null, null], ['', null],
@@ -60,18 +64,18 @@ try {
   assert.equal(getEngineeringEntry({ valorImovel: '326000.00', valorAvaliado: '370000.00', valorEntradaManual: '25000.90' }), '25000.90');
   assert.equal(getEngineeringEntry({ valorImovel: '326000.00', valorAvaliado: '370000.00', valorEntradaManual: '0.00' }), '0.00', 'Entrada manual zero não volta ao cálculo automático');
   for (const [today, label, tone] of [
-    ['2026-05-30', 'Faltam 31 dias', 'emerald'],
-    ['2026-05-31', 'Faltam 30 dias', 'amber'],
+    ['2026-05-30', 'Vence em 31 dias', 'slate'],
+    ['2026-05-31', 'Vence em 30 dias', 'amber'],
     ['2026-06-30', 'Vence hoje', 'amber'],
     ['2026-07-01', 'Vencida há 1 dia', 'red'],
   ]) {
-    const markup = renderToStaticMarkup(React.createElement(EngineeringValidity, { date: '2026-01-01', today }));
+    const markup = renderToStaticMarkup(React.createElement(EngineeringSituation, { item: { dataPedido: '2026-01-01', valorAvaliado: '1.00' }, today }));
     assert.ok(markup.includes(label), `Aviso apresenta o prazo em dias: ${label}`);
-    assert.ok(markup.includes(`bg-${tone}-50`), 'Cor do aviso acompanha o prazo');
+    assert.ok(markup.includes(`text-${tone}-`), 'Cor do aviso acompanha o prazo');
     assert.ok(markup.includes('30/06/2026'), 'Listagem mostra a data de vencimento');
   }
-  const missingExpiry = renderToStaticMarkup(React.createElement(EngineeringValidity, { date: null, today: '2026-06-30' }));
-  assert.ok(missingExpiry.includes('Vencimento não definido'));
+  const missingExpiry = renderToStaticMarkup(React.createElement(EngineeringSituation, { item: { dataPedido: null, valorAvaliado: '1.00' }, today: '2026-06-30' }));
+  assert.ok(missingExpiry.includes('Sem vencimento'));
   assert.ok(!missingExpiry.includes('<time'), 'Sem pedido não inventa uma data de vencimento');
   for (const [input, expected] of [['250.000,90', '250000.90'], ['250000,9', '250000.90'], ['R$ 250.000,90', '250000.90'], ['0', '0.00'], ['0,00', '0.00'], ['', null], ['  ', null], ['9.999.999.999.999,99', '9999999999999.99']]) assert.equal(parseEngineeringMoney(input), expected);
   for (const input of ['-1', '250000.90', '1,234', '1.00,00', 'abc', 'Infinity', '1e3', '10.000.000.000.000,00']) assert.throws(() => parseEngineeringMoney(input), undefined, `Valor inválido: ${input}`);
@@ -87,8 +91,8 @@ try {
 
   const { createRoot } = await import('react-dom/client');
   root = createRoot(document.getElementById('root'));
-  let sequence = 0, closes = 0, saved = null;
-  const mount = async (item, props = {}) => act(async () => root.render(React.createElement(EngineeringModal, { key: ++sequence, item, ...props, onClose: () => { closes++; }, onSaved: value => { saved = value; } })));
+  let sequence = 0, closes = 0, saved = null, opened = null;
+  const mount = async (item, props = {}) => act(async () => root.render(React.createElement(EngineeringModal, { key: ++sequence, item, ...props, onClose: () => { closes++; }, onSaved: value => { saved = value; }, onOpenExisting: value => { opened = value; } })));
   const input = name => document.querySelector(`[id$="-${name}"]`);
   const button = text => [...document.querySelectorAll('button')].find(element => element.textContent.trim() === text);
   const fill = async (name, value, cursor) => {
@@ -343,10 +347,45 @@ try {
   await mount();
   await fill('imovel', 'Rascunho para cancelar');
   const beforeCancel = requests.length;
+  const escape = async () => act(async () => document.activeElement.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })));
+  const question = () => document.querySelector('[role="alertdialog"]');
+  await act(async () => input('imovel').focus());
+  await escape();
+  assert.equal(closes, 0, 'Esc não descarta o que foi digitado');
+  assert.match(question().textContent, /Descartar alterações/);
+  await click(button('Continuar preenchendo'));
+  assert.equal(question(), null);
+  assert.equal(input('imovel').value, 'Rascunho para cancelar', 'Voltar mantém o texto');
   await click(button('Cancelar'));
+  assert.equal(closes, 0, 'Cancelar também pergunta antes');
+  await click(button('Descartar alterações'));
   assert.equal(closes, 1);
   assert.equal(requests.length, beforeCancel, 'Cancelar não grava dados');
-  console.log('Engenharias UI validada: cadastro pelo mapa com vínculo inicial e nome manual; entrada automática não negativa com centavos exatos e opção manual; nome preservado ao vincular/trocar/remover imóvel; payloads, vencimento, máscara e submissão única.');
+  await mount({ id: 12, imovel: 'Sem alterações', valorImovel: '100.00' });
+  await click(button('Cancelar'));
+  assert.equal(closes, 2, 'Sem alterações fecha direto');
+  assert.equal(question(), null);
+
+  const settle = () => act(async () => { await new Promise(resolve => setTimeout(resolve, 450)); });
+  actives = [{ id: 31, imovel: 'Casa já cadastrada', matricula: '45.210', cidade: 'Sumaré', dataPedido: null, valorAvaliado: null }];
+  await mount(undefined, { initialProperty: property });
+  await settle();
+  assert.ok(lookups.some(path => path.includes(`propertyId=${property.id}`)));
+  assert.match(document.body.textContent, /Este imóvel já tem uma engenharia ativa/);
+  await click(button('Abrir a que já existe'));
+  assert.equal(opened?.id, 31, 'Sem nada digitado, abre a existente direto');
+  await mount();
+  await fill('matricula', '45210');
+  await settle();
+  assert.match(document.body.textContent, /Casa já cadastrada/, 'Matrícula sem ponto encontra a cadastrada com ponto');
+  await fill('cidade', 'Hortolândia');
+  await settle();
+  assert.doesNotMatch(document.body.textContent, /Casa já cadastrada/, 'Mesma matrícula em outra cidade é outro imóvel');
+  await mount({ ...actives[0] });
+  await settle();
+  assert.doesNotMatch(document.body.textContent, /já tem uma engenharia ativa/, 'A engenharia não acusa a si mesma');
+  actives = [];
+  console.log('Engenharias UI validada: cadastro pelo mapa com vínculo inicial e nome manual; entrada automática não negativa com centavos exatos e opção manual; nome preservado ao vincular/trocar/remover imóvel; payloads, vencimento, máscara e submissão única; descarte só com confirmação e aviso de engenharia repetida.');
 } finally {
   if (root) await act(async () => root.unmount());
   await unlink(bundlePath).catch(() => {});

@@ -4,9 +4,9 @@ import { test } from 'node:test';
 import { randomUUID } from 'node:crypto';
 import express from 'express';
 import { PrismaClient } from '@prisma/client';
-import { engineeringData, engineeringFilters, createEngineeringRouter } from '../api/engineeringRoutes.js';
-import { addEngineeringDays, engineeringToday, engineeringValidity } from '../frontend/src/utils/engineeringValidity.js';
-import { calculateEngineeringFinancing, calculateEngineeringEntry, getEngineeringEntry } from '../frontend/src/utils/engineeringEntry.js';
+import { engineeringData, engineeringFilters, createEngineeringRouter, sortByUrgency, uniqueCities } from '../api/engineeringRoutes.js';
+import { addEngineeringDays, engineeringSituation, engineeringToday, engineeringValidity } from '../frontend/src/utils/engineeringValidity.js';
+import { appraisalShortfall, calculateEngineeringFinancing, calculateEngineeringEntry, getEngineeringEntry } from '../frontend/src/utils/engineeringEntry.js';
 
 test('engenharias: entrada usa 80% da avaliação, preserva centavos e permite substituição manual', () => {
   assert.equal(calculateEngineeringFinancing('300000.00'), '240000.00');
@@ -41,6 +41,42 @@ test('engenharias: vencimento soma 180 dias corridos e usa calendário de São P
     assert.deepEqual(engineeringValidity(requested, today), { expiresOn: addEngineeringDays(today, remaining), daysRemaining: remaining, state });
   }
   assert.deepEqual(engineeringValidity(null, today), { expiresOn: null, daysRemaining: null, state: 'undefined' });
+});
+
+test('engenharias: situação mostra a espera de quem não tem avaliação e o vencimento de quem tem', () => {
+  const today = '2026-12-23';
+  const situation = (daysAgo, valorAvaliado, more = {}) => engineeringSituation({ dataPedido: daysAgo === null ? null : addEngineeringDays(today, -daysAgo), valorAvaliado, ...more }, today);
+  for (const [daysAgo, value, tone, label] of [
+    [0, null, 'neutral', 'Pedida hoje'], [1, null, 'neutral', 'Aguardando há 1 dia'], [14, '', 'neutral', 'Aguardando há 14 dias'],
+    [15, null, 'attention', 'Aguardando há 15 dias'], [27, null, 'attention', 'Aguardando há 27 dias'], [181, null, 'expired', 'Vencida há 1 dia'],
+    [-2, null, 'neutral', 'Pedido ainda não feito'], [61, '1.00', 'neutral', 'Vence em 119 dias'], [150, '1.00', 'attention', 'Vence em 30 dias'],
+    [179, '1.00', 'attention', 'Vence amanhã'], [180, '0.00', 'attention', 'Vence hoje'], [203, '1.00', 'expired', 'Vencida há 23 dias'],
+    [null, null, 'muted', 'Aguardando avaliação'], [null, '1.00', 'muted', 'Sem vencimento'],
+  ]) {
+    const result = situation(daysAgo, value);
+    assert.deepEqual([result.tone, result.label], [tone, label], `Pedido há ${daysAgo} dias, avaliação ${value}`);
+  }
+  assert.equal(situation(158, null).detail, 'Vence em 22 dias,', 'Pendente perto do prazo também avisa o vencimento.');
+  assert.equal(situation(300, null, { archivedAt: '2026-12-01' }).label, 'Arquivada', 'Arquivada não cobra prazo.');
+});
+
+test('engenharias: avaliação abaixo do valor final informa a diferença exata', () => {
+  assert.equal(appraisalShortfall({ valorImovel: '410000.00', valorAvaliado: '380000.10' }), '29999.90');
+  for (const item of [{ valorImovel: '100.00', valorAvaliado: '100.00' }, { valorImovel: '100.00', valorAvaliado: '200.00' }, { valorImovel: null, valorAvaliado: '1.00' }, { valorImovel: '1.00', valorAvaliado: null }]) {
+    assert.equal(appraisalShortfall(item), null);
+  }
+});
+
+test('engenharias: cidade repetida só na caixa das letras aparece uma vez', () => {
+  assert.deepEqual(uniqueCities(['sumaré', 'SUMARÉ', 'Sumaré', 'hortolândia', 'Americana']), ['Americana', 'hortolândia', 'Sumaré']);
+  assert.deepEqual(uniqueCities([]), []);
+});
+
+test('engenharias: ordem de urgência deixa vencidas antigas no fim', () => {
+  const today = '2026-12-23';
+  const row = (id, daysAgo) => ({ id, dataPedido: daysAgo === null ? null : new Date(`${addEngineeringDays(today, -daysAgo)}T00:00:00Z`) });
+  const rows = [row(1, 4), row(2, null), row(3, 400), row(4, 171), row(5, 181), row(6, 180), row(7, 171)];
+  assert.deepEqual(sortByUrgency(rows, today).map(item => item.id), [6, 7, 4, 1, 2, 5, 3]);
 });
 
 test('engenharias: filtros de validade incluem limites antes de paginar e combinam com avaliação', () => {
@@ -111,6 +147,7 @@ function fixture() {
     const value = row[key];
     if (filter === null) return value === null;
     if (typeof filter === 'object') {
+      if ('in' in filter) return filter.in.includes(value);
       if ('gte' in filter || 'lte' in filter || 'lt' in filter) return value !== null && value !== undefined
         && (!('gte' in filter) || value >= filter.gte) && (!('lte' in filter) || value <= filter.lte) && (!('lt' in filter) || value < filter.lt);
       if ('not' in filter) return value !== filter.not;
@@ -141,6 +178,7 @@ function fixture() {
       findMany: async ({ where, include, orderBy, skip = 0, take, distinct, select }) => {
         let rows = [...records.values()].filter(item => matches(item, where));
         if (distinct) return [...new Set(rows.map(item => item.cidade))].sort().map(cidade => ({ cidade }));
+        if (!orderBy) return rows.reverse().map(item => select ? { id: item.id, dataPedido: item.dataPedido } : present(item, include));
         const direction = orderBy.find(sort => sort.dataPedido).dataPedido.sort === 'desc' ? -1 : 1;
         rows.sort((a, b) => {
           if (orderBy[0].archivedAt) {
@@ -359,6 +397,14 @@ test('API: validade filtra todas as páginas e distingue vencida, hoje, 30 e 31 
   assert.equal((await get('validade=proximas&avaliacao=avaliada&cidade=Sumar%C3%A9&q=Prazo')).items[0].id, ids.get(0));
   assert.equal((await get('validade=proximas&avaliacao=pendente')).items[0].id, ids.get(30));
   assert.equal((await get('')).total, 5, 'Sem data continua no filtro Todas.');
+  await prisma.engineering.create({ data: { imovel: 'Outra', cidade: 'sumaré', archivedAt: new Date() } });
+  await prisma.engineering.create({ data: { imovel: 'Longe', cidade: 'Americana' } });
+  assert.deepEqual((await get('')).tabs, { all: 6, pending: 2, appraised: 4, expiring: 2, expired: 1, archived: 1 });
+  assert.deepEqual((await get('q=Prazo&situacao=arquivadas')).tabs, { all: 5, pending: 1, appraised: 4, expiring: 2, expired: 1, archived: 0 }, 'As abas contam a busca inteira, não a aba aberta.');
+  assert.equal((await get('propertyId=10')).tabs, undefined, 'O cartão do imóvel não pede contagem de abas.');
+  const urgent = ['1', '2', '3'].map(page => get(`q=Prazo&ordem=urgentes&pageSize=2&page=${page}`));
+  assert.deepEqual((await Promise.all(urgent)).flatMap(data => data.items.map(item => item.id)), [0, 30, 31, null, -1].map(days => ids.get(days)), 'A urgência vale para todas as páginas.');
+  assert.equal((await fetch(`${base}?ordem=unknown`)).status, 400);
   assert.equal((await fetch(`${base}?validade=unknown`)).status, 400);
 });
 
@@ -421,6 +467,10 @@ test('PostgreSQL local: arquivamento preserva o imóvel e a engenharia vinculada
     assert.equal(expiring.items[0].id, expiryIds.get(30));
     assert.equal((await request(`?${expiryQuery}&validade=proximas&pageSize=1&page=2`)).data.items[0].id, expiryIds.get(0));
     assert.equal((await request(`?${expiryQuery}&validade=validas`)).data.total, 3);
+    const urgent = (await request(`?${expiryQuery}&ordem=urgentes&pageSize=4`)).data;
+    assert.deepEqual(urgent.items.map(item => item.id), [0, 30, 31, null].map(days => expiryIds.get(days)));
+    assert.equal((await request(`?${expiryQuery}&ordem=urgentes&pageSize=4&page=2`)).data.items[0].id, expiryIds.get(-1));
+    assert.deepEqual(urgent.tabs, { all: 5, pending: 1, appraised: 4, expiring: 2, expired: 1, archived: 0 });
     assert.deepEqual((await request(`?${expiryQuery}&validade=vencidas`)).data.items.map(item => item.id), [expiryIds.get(-1)]);
     assert.equal((await request(`?${expiryQuery}&validade=proximas&avaliacao=avaliada&cidade=Sumar%C3%A9`)).data.items[0].id, expiryIds.get(0));
     await request(`/${expiryIds.get(-1)}`, 'PATCH', { dataPedido: today });

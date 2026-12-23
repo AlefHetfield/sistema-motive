@@ -11,6 +11,7 @@ RUN npx prisma generate
 COPY --chown=node:node api ./api
 COPY --chown=node:node frontend/src/utils/engineeringValidity.js ./frontend/src/utils/engineeringValidity.js
 COPY --chown=node:node frontend/src/utils/engineeringEntry.js ./frontend/src/utils/engineeringEntry.js
+COPY --chown=node:node frontend/src/utils/engineeringTabs.js ./frontend/src/utils/engineeringTabs.js
 COPY --chown=node:node frontend/src/utils/clientCommission.js ./frontend/src/utils/clientCommission.js
 COPY --chown=node:node frontend/src/utils/signedStage.js ./frontend/src/utils/signedStage.js
 COPY --chown=node:node frontend/src/utils/noteContent.js ./frontend/src/utils/noteContent.js

@@ -33,3 +33,10 @@ export function getEngineeringEntry(item) {
   const manual = cents(item.valorEntradaManual);
   return manual === null ? null : amount(manual);
 }
+
+// Quanto a avaliação ficou abaixo do valor final do imóvel; null quando não ficou ou quando falta um dos valores.
+export function appraisalShortfall(item) {
+  const price = cents(item.valorImovel);
+  const appraisal = cents(item.valorAvaliado);
+  return price === null || appraisal === null || appraisal >= price ? null : amount(price - appraisal);
+}

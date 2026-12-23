@@ -1,6 +1,7 @@
 import express from 'express';
 import { addEngineeringDays, engineeringToday } from '../frontend/src/utils/engineeringValidity.js';
 import { calculateEngineeringFinancing, getEngineeringEntry } from '../frontend/src/utils/engineeringEntry.js';
+import { ENGINEERING_TABS } from '../frontend/src/utils/engineeringTabs.js';
 
 const fail = (message, status = 400) => Object.assign(new Error(message), { status });
 const positiveId = value => {
@@ -66,6 +67,30 @@ function lookupPrice(query) {
   return /^\d{1,13}(?:\.\d{1,2})?$/.test(raw) && Number.isFinite(Number(raw)) ? Number(raw) : null;
 }
 
+// "Sumaré" e "sumaré" são a mesma cidade para o filtro: fica uma só, de preferência a escrita com maiúsculas e minúsculas.
+export function uniqueCities(names) {
+  const cities = new Map();
+  const wellWritten = name => name !== name.toLocaleLowerCase('pt-BR') && name !== name.toLocaleUpperCase('pt-BR');
+  for (const name of names) {
+    const key = name.toLocaleLowerCase('pt-BR');
+    if (!cities.has(key) || (wellWritten(name) && !wellWritten(cities.get(key)))) cities.set(key, name);
+  }
+  return [...cities.values()].sort((a, b) => a.localeCompare(b, 'pt-BR'));
+}
+
+// Mais urgentes primeiro: dentro do prazo, do pedido mais antigo ao mais novo; depois sem data; por fim as vencidas,
+// das mais recentes às mais antigas, para as esquecidas não tomarem o topo da lista.
+export function sortByUrgency(rows, today = engineeringToday()) {
+  const limit = date(addEngineeringDays(today, -180)).getTime();
+  const group = row => !row.dataPedido ? 1 : row.dataPedido.getTime() < limit ? 2 : 0;
+  return [...rows].sort((a, b) => {
+    const order = group(a);
+    if (order !== group(b)) return order - group(b);
+    const days = order === 1 ? 0 : a.dataPedido.getTime() - b.dataPedido.getTime();
+    return (order === 2 ? -days : days) || b.id - a.id;
+  });
+}
+
 export function engineeringFilters(query, today = engineeringToday()) {
   const value = key => {
     if (query[key] === undefined) return '';
@@ -81,7 +106,8 @@ export function engineeringFilters(query, today = engineeringToday()) {
   const validade = value('validade');
   const sort = value('sort') || 'recentes';
   const situacao = value('situacao') || 'ativas';
-  if (q.length > 200 || cidade.length > 150 || !['', 'pendente', 'avaliada'].includes(avaliacao) || !['', 'validas', 'proximas', 'vencidas'].includes(validade) || !['recentes', 'antigos'].includes(sort)) throw fail('Filtro inválido.');
+  const ordem = value('ordem');
+  if (q.length > 200 || cidade.length > 150 || !['', 'pendente', 'avaliada'].includes(avaliacao) || !['', 'validas', 'proximas', 'vencidas'].includes(validade) || !['recentes', 'antigos'].includes(sort) || !['', 'urgentes'].includes(ordem)) throw fail('Filtro inválido.');
   if (!['ativas', 'arquivadas', 'historico'].includes(situacao) || (situacao === 'historico' && query.propertyId === undefined)) throw fail('Filtro de arquivo inválido.');
   const where = {};
   if (situacao !== 'historico') where.archivedAt = situacao === 'arquivadas' ? { not: null } : null;
@@ -101,7 +127,7 @@ export function engineeringFilters(query, today = engineeringToday()) {
   const direction = sort === 'recentes' ? 'desc' : 'asc';
   const orderBy = [{ dataPedido: { sort: direction, nulls: 'last' } }, { id: direction }];
   if (situacao === 'historico') orderBy.unshift({ archivedAt: { sort: 'desc', nulls: 'first' } });
-  return { page, pageSize, where, orderBy };
+  return { page, pageSize, where, orderBy, ...(ordem ? { urgent: true } : {}) };
 }
 
 export function createEngineeringRouter(prisma, requireAuth) {
@@ -122,17 +148,33 @@ export function createEngineeringRouter(prisma, requireAuth) {
     if (data.propertyId && !await prisma.property.findUnique({ where: { id: data.propertyId }, select: { id: true } })) throw fail('O imóvel vinculado não foi encontrado.', 404);
   };
 
+  const listPage = async ({ page, pageSize, where, orderBy, urgent }) => {
+    const skip = (page - 1) * pageSize;
+    if (!urgent) return prisma.engineering.findMany({ where, include, orderBy, skip, take: pageSize });
+    const rows = await prisma.engineering.findMany({ where, select: { id: true, dataPedido: true } });
+    const ids = sortByUrgency(rows).slice(skip, skip + pageSize).map(row => row.id);
+    if (!ids.length) return [];
+    const items = await prisma.engineering.findMany({ where: { id: { in: ids } }, include });
+    return items.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id));
+  };
+  // Os números das abas seguem a busca e a cidade, para mostrar em qual aba está o que se procura.
+  const countTabs = async ({ q, cidade }) => Object.fromEntries(await Promise.all(ENGINEERING_TABS.map(async tab => [
+    tab.key, await prisma.engineering.count({ where: engineeringFilters({ q, cidade, ...tab.filters }).where }),
+  ])));
+
   router.get('/', async (req, res) => {
-    const { page, pageSize, where, orderBy } = engineeringFilters(req.query);
+    const filters = engineeringFilters(req.query);
+    const { page, pageSize, where } = filters;
     const scope = where.archivedAt === undefined ? { propertyId: where.propertyId } : { archivedAt: where.archivedAt };
-    const [items, total, cities, all, pendentes] = await Promise.all([
-      prisma.engineering.findMany({ where, include, orderBy, skip: (page - 1) * pageSize, take: pageSize }),
+    const [items, total, cities, all, pendentes, tabs] = await Promise.all([
+      listPage(filters),
       prisma.engineering.count({ where }),
       prisma.engineering.findMany({ where: { ...scope, cidade: { not: null } }, select: { cidade: true }, distinct: ['cidade'], orderBy: { cidade: 'asc' } }),
       prisma.engineering.count({ where: scope }),
       prisma.engineering.count({ where: { ...scope, valorAvaliado: null } }),
+      where.propertyId === undefined ? countTabs(req.query) : undefined,
     ]);
-    res.json({ items: items.map(present), total, page, pageSize, cidades: cities.map(item => item.cidade), summary: { total: all, pendentes, avaliadas: all - pendentes } });
+    res.json({ items: items.map(present), total, page, pageSize, cidades: uniqueCities(cities.map(item => item.cidade)), summary: { total: all, pendentes, avaliadas: all - pendentes }, tabs });
   });
   router.get('/properties', async (req, res) => {
     if (req.query.id !== undefined) {

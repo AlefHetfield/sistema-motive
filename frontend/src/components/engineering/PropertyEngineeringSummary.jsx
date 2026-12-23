@@ -5,7 +5,7 @@ import useEngineeringToday from '../../hooks/useEngineeringToday';
 import { engineeringApi } from '../../services/engineeringApi';
 import { getEngineeringEntry } from '../../utils/engineeringEntry';
 import { engineeringMoney } from './engineeringForm';
-import EngineeringValidity from './EngineeringValidity';
+import EngineeringSituation from './EngineeringSituation';
 
 export default function PropertyEngineeringSummary({ property, onOpen, onCreate, revision = 0, active = true }) {
   const propertyId = property?.id;
@@ -75,8 +75,8 @@ export default function PropertyEngineeringSummary({ property, onOpen, onCreate,
           <dd className="mt-1.5 break-words font-semibold leading-5 text-slate-700">{engineeringMoney(item.valorAvaliado)}</dd>
         </div>
         <div className="min-w-0">
-          <dt className="mb-1.5 text-slate-500">Vencimento</dt>
-          <dd><EngineeringValidity date={item.dataPedido} today={today} /></dd>
+          <dt className="mb-1 text-slate-500">Situação</dt>
+          <dd><EngineeringSituation item={item} today={today} /></dd>
         </div>
       </dl>
       <div className="space-y-2">
