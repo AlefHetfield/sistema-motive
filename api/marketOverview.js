@@ -30,8 +30,13 @@ const daysBefore = (isoDate, days) => new Date(Date.parse(`${isoDate}T12:00:00Z`
 // Pede por período, até hoje: a Selic já traz os próximos dias, e "últimos N" podia vir só com datas futuras.
 const sgsUrl = (series, today, days) => `https://api.bcb.gov.br/dados/serie/bcdata.sgs.${series}/dados?formato=json&dataInicial=${brFromIso(daysBefore(today, days))}&dataFinal=${brFromIso(today)}`;
 
-// Manchetes: duas buscas no Google Notícias (a ordem do feed é a de relevância, então só as primeiras
-// entram) e o feed de economia da Agência Brasil, filtrado pelos assuntos que interessam ao financiamento.
+// Manchetes: a seleção diária da Abecip (com foto), duas buscas no Google Notícias (a ordem do feed é a de
+// relevância, então só as primeiras entram) e o feed de economia da Agência Brasil, filtrado pelos assuntos
+// que interessam ao financiamento.
+// A Abecip não tem RSS: a página de notícias traz título e foto; o mapa do site traz a data de cada uma.
+const ABECIP_SITE = 'https://abecip.org.br';
+const ABECIP_NEWS = `${ABECIP_SITE}/t/noticias`;
+const ABECIP_SITEMAP = `${ABECIP_SITE}/sitemaps/noticias.xml`;
 const GOOGLE_NEWS_QUERIES = [
   '"financiamento imobiliário" OR "crédito imobiliário" when:7d',
   '"Minha Casa Minha Vida" (Caixa OR financiamento OR faixa OR regras OR juros) when:7d',
@@ -123,6 +128,12 @@ const safeUrl = value => {
   }
 };
 
+// Só https: a foto é carregada pelo navegador dentro do sistema.
+const safeImage = value => {
+  const url = safeUrl(value);
+  return url.startsWith('https:') ? url : '';
+};
+
 // Lê os <item> de um RSS. `source` é usado quando o item não diz de onde veio.
 export function parseFeed(xml, { source = '' } = {}) {
   const items = [];
@@ -141,9 +152,36 @@ export function parseFeed(xml, { source = '' } = {}) {
     const url = safeUrl(textOf(tagContent(block, 'link')));
     const published = Date.parse(textOf(tagContent(block, 'pubDate')));
     if (!title || !url || !Number.isFinite(published)) continue;
-    items.push({ title, url, source: itemSource, publishedAt: new Date(published).toISOString() });
+    // A Agência Brasil manda a foto da matéria nesta tag; o Google Notícias não manda foto.
+    const image = safeImage(textOf(tagContent(block, 'imagem-destaque')));
+    items.push({ title, url, source: itemSource, publishedAt: new Date(published).toISOString(), ...(image && { image }) });
   }
   return items;
+}
+
+// A Abecip republica matérias dos jornais e põe o nome do jornal no fim do título ("Manchete - Valor Econômico").
+const splitSource = title => {
+  const [, headline, source] = title.match(/^(.+)\s[-\u2013\u2014]\s(.{2,40})$/) || [];
+  return source && /^[\p{Lu}\d]/u.test(source) ? { title: headline.trim(), source: source.trim(), via: 'Abecip' } : { title, source: 'Abecip' };
+};
+
+// Notícias da Abecip: os cartões da página (link, foto e título) com a data que está no mapa do site.
+export function parseAbecipNews(html, sitemap) {
+  const dates = new Map();
+  for (const [, block] of sitemap.matchAll(/<url>([\s\S]*?)<\/url>/g)) dates.set(textOf(tagContent(block, 'loc')), Date.parse(textOf(tagContent(block, 'lastmod'))));
+  const posts = new Map();
+  for (const [, path, content] of html.matchAll(/<a\s[^>]*?href="(\/p\/[^"]+)"[^>]*>([\s\S]*?)<\/a>/g)) {
+    const post = posts.get(path) || { title: '', image: '' };
+    post.title ||= textOf(content);
+    post.image ||= safeImage(decodeEntities(content.match(/<img\s[^>]*?\bsrc="([^"]+)"/)?.[1] || ''));
+    posts.set(path, post);
+  }
+  return [...posts].flatMap(([path, { title, image }]) => {
+    const url = safeUrl(ABECIP_SITE + decodeEntities(path));
+    const published = dates.get(url);
+    if (!title || !url || !Number.isFinite(published)) return [];
+    return [{ ...splitSource(title), url, publishedAt: new Date(published).toISOString(), ...(image && { image }) }];
+  });
 }
 
 export const isHousingTopic = title => {
@@ -161,11 +199,14 @@ export const isExplainer = title => {
 // Escolhe as manchetes alternando entre os feeds, cada um na sua ordem (a de relevância, no Google Notícias):
 // só da última semana, sem repetir a mesma manchete e com no máximo duas por jornal. Ordenar tudo só por data
 // deixava jornais locais na frente das notícias de alcance nacional. Na tela, saem da mais nova para a mais antiga.
+// Quando a mesma manchete está em mais de um feed, vale a que tem foto.
 export function pickNews(feeds, { now = Date.now(), limit = 6, perSource = 2, maxAgeDays = 7 } = {}) {
   const queues = feeds.map(items => items.filter(item => {
     const age = now - Date.parse(item.publishedAt);
     return age >= -HOUR && age <= maxAgeDays * DAY;
   }));
+  const titleKeyOf = item => plain(item.title).slice(0, 70);
+  const withImage = new Map(queues.flat().filter(item => item.image).map(item => [titleKeyOf(item), item]));
   const seenTitles = new Set();
   const bySource = new Map();
   const picked = [];
@@ -173,8 +214,9 @@ export function pickNews(feeds, { now = Date.now(), limit = 6, perSource = 2, ma
     for (const queue of queues) {
       if (picked.length === limit) break;
       while (queue.length) {
-        const item = queue.shift();
-        const titleKey = plain(item.title).slice(0, 70);
+        const next = queue.shift();
+        const titleKey = titleKeyOf(next);
+        const item = next.image ? next : withImage.get(titleKey) || next;
         const sourceKey = plain(item.source);
         if (seenTitles.has(titleKey) || (bySource.get(sourceKey) || 0) >= perSource) continue;
         seenTitles.add(titleKey);
@@ -230,6 +272,12 @@ export function createMarketOverview({ fetchImpl = fetch, now = () => Date.now()
 
   const loadNews = async () => {
     const feeds = [
+      Promise.all([fetchText(ABECIP_NEWS), fetchText(ABECIP_SITEMAP)]).then(([html, sitemap]) => {
+        const items = parseAbecipNews(html, sitemap);
+        // Se o site mudar de formato, o registro avisa em vez de a fonte sumir em silêncio.
+        if (!items.length) throw new Error('nenhuma notícia reconhecida na página da Abecip');
+        return items;
+      }),
       ...GOOGLE_NEWS_QUERIES.map(query => fetchText(googleNewsUrl(query)).then(xml => parseFeed(xml).slice(0, GOOGLE_NEWS_TOP))),
       fetchText(AGENCIA_BRASIL_FEED).then(xml => parseFeed(xml, { source: 'Agência Brasil' }).filter(item => isHousingTopic(item.title))),
     ];

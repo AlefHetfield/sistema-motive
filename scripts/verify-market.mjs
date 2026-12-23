@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createMarketOverview, decodeEntities, indicatorValue, INDICATORS, isExplainer, isHousingTopic, parseFeed, parseSeries, pickNews } from '../api/marketOverview.js';
+import { createMarketOverview, decodeEntities, indicatorValue, INDICATORS, isExplainer, isHousingTopic, parseAbecipNews, parseFeed, parseSeries, pickNews } from '../api/marketOverview.js';
 
 const NOW = Date.parse('2026-12-04T15:00:00-03:00');
 const hoursAgo = hours => new Date(NOW - hours * 3600 * 1000).toUTCString();
@@ -53,6 +53,31 @@ test('manchetes: mais recentes da semana, sem repetição e no máximo duas por 
   assert.equal(mixed.filter(news => news.title.includes('nacional')).length, 3);
 });
 
+const abecipCard = (slug, title, image) => `<div><a href="/p/${slug}" class="linkCustom">${image ? `<img width="530" src="${image}" alt="${title}" loading="lazy">` : ''}<div class="overlay"></div></a><div><a href="/p/${slug}" class="linkCustom">${title}</a></div></div>`;
+const abecipMap = (...rows) => `<urlset>${rows.map(([slug, date]) => `<url><loc>https://abecip.org.br/p/${slug}</loc><lastmod>${date}</lastmod><image:image><image:loc>https://x.com/y.jpg</image:loc></image:image></url>`).join('')}</urlset>`;
+
+test('Abecip: junta página e mapa do site, separa o jornal do título e só aceita foto https', () => {
+  const dash = String.fromCharCode(8211);
+  const html = '<a href="/s/a-abecip">Sobre</a>'
+    + abecipCard('a', 'Setor defende faixa 5 - Valor Econômico', 'https://fotos.com/a.jpg?x=1&amp;y=2')
+    + abecipCard('b', `STJ &amp; aluguel ${dash} Folha de São Paulo`, 'http://fotos.com/b.jpg')
+    + abecipCard('c', 'Poupança em novembro - veja os números', '')
+    + abecipCard('sem-data', 'Fora do mapa - Exame', 'https://fotos.com/d.jpg');
+  const items = parseAbecipNews(html, abecipMap(['a', '2026-12-04T13:00:00+00:00'], ['b', '2026-12-04T10:00:00-03:00'], ['c', '2026-12-03T13:00:00+00:00']));
+  assert.deepEqual(items, [
+    { title: 'Setor defende faixa 5', source: 'Valor Econômico', via: 'Abecip', url: 'https://abecip.org.br/p/a', publishedAt: '2026-12-04T13:00:00.000Z', image: 'https://fotos.com/a.jpg?x=1&y=2' },
+    { title: 'STJ & aluguel', source: 'Folha de São Paulo', via: 'Abecip', url: 'https://abecip.org.br/p/b', publishedAt: '2026-12-04T13:00:00.000Z' },
+    { title: 'Poupança em novembro - veja os números', source: 'Abecip', url: 'https://abecip.org.br/p/c', publishedAt: '2026-12-03T13:00:00.000Z' },
+  ]);
+  assert.deepEqual(parseAbecipNews('<html></html>', ''), []);
+});
+
+test('manchetes: a mesma notícia em dois feeds fica com a versão que tem foto', () => {
+  const base = { title: 'Regras adiadas', source: 'Valor', publishedAt: new Date(NOW - 3600000).toISOString() };
+  const picked = pickNews([[{ ...base, url: 'https://google/1' }], [{ ...base, url: 'https://abecip/1', image: 'https://f/1.jpg' }]], { now: NOW });
+  assert.deepEqual(picked.map(item => item.url), ['https://abecip/1']);
+});
+
 test('indicadores: ignora dias futuros da Selic e acumula 12 meses do INCC', () => {
   const selic = parseSeries(JSON.stringify([{ data: '05/12/2026', valor: '13.75' }, { data: '03/12/2026', valor: '14.25' }, { data: '04/12/2026', valor: '13.75' }]));
   assert.deepEqual(indicatorValue(INDICATORS[0], selic, '2026-12-03'), { value: 14.25, date: '2026-12-03' });
@@ -89,6 +114,8 @@ test('quadro: busca uma vez, guarda por uma hora, repete a série que veio vazia
     ['sgs.13522/', sgs([{ data: '01/10/2026', valor: '4.63' }])],
     ['sgs.192/', sgs(monthly(0.4))],
     ['news.google.com', feed(googleItem('Crédito imobiliário cresce', 'Valor Econômico', 2))],
+    ['abecip.org.br/t/noticias', { status: 200, body: abecipCard('a', 'Setor defende faixa 5 - Valor Econômico', 'https://fotos.com/a.jpg') }],
+    ['abecip.org.br/sitemaps', { status: 200, body: abecipMap(['a', new Date(NOW - 3 * 3600000).toISOString()]) }],
     ['agenciabrasil', feed(`<item><title>Copom mantém Selic</title><link>https://agenciabrasil.ebc.com.br/a</link><pubDate>${hoursAgo(1)}</pubDate></item>`, `<item><title>Balança comercial</title><link>https://agenciabrasil.ebc.com.br/b</link><pubDate>${hoursAgo(1)}</pubDate></item>`)],
   ];
   const { fetchImpl, calls } = fakeFetch(routes);
@@ -97,7 +124,8 @@ test('quadro: busca uma vez, guarda por uma hora, repete a série que veio vazia
   const first = await getOverview();
   assert.deepEqual(first.indicators.map(indicator => [indicator.id, indicator.value]), [['selic', 13.75], ['tr', 0.1705], ['poupanca', 0.6395], ['ipca', 4.63], ['incc', 4.91]]);
   assert.equal(first.indicators[0].date, '2026-12-04');
-  assert.deepEqual(first.news.map(news => [news.title, news.source]), [['Copom mantém Selic', 'Agência Brasil'], ['Crédito imobiliário cresce', 'Valor Econômico']]);
+  assert.deepEqual(first.news.map(news => [news.title, news.source]), [['Copom mantém Selic', 'Agência Brasil'], ['Crédito imobiliário cresce', 'Valor Econômico'], ['Setor defende faixa 5', 'Valor Econômico']]);
+  assert.equal(first.news[2].image, 'https://fotos.com/a.jpg');
   assert.equal(calls.filter(url => url.includes('sgs.432/')).length, 2, 'a Selic vazia é pedida de novo');
   const callsAfterFirst = calls.length;
 
@@ -108,14 +136,14 @@ test('quadro: busca uma vez, guarda por uma hora, repete a série que veio vazia
   // Depois de uma hora: responde na hora com o que tinha e atualiza por trás; a Selic falha e fica a anterior.
   clock += 31 * 60 * 1000;
   routes[5][1] = { status: 503, body: '' };
-  routes[6][1] = { status: 503, body: '' };
+  for (const index of [6, 7, 8]) routes[index][1] = { status: 503, body: '' };
   const served = await getOverview();
   assert.equal(served.updatedAt, first.updatedAt);
   await new Promise(resolve => setTimeout(resolve, 20));
   const refreshed = await getOverview();
   assert.notEqual(refreshed.updatedAt, first.updatedAt);
   assert.equal(refreshed.indicators.find(indicator => indicator.id === 'selic').value, 13.75, 'mantém o último valor bom');
-  assert.equal(refreshed.news.length, 2, 'sem nenhum feed, mantém as manchetes anteriores');
+  assert.equal(refreshed.news.length, 3, 'sem nenhum feed, mantém as manchetes anteriores');
 });
 
 test('quadro: sem nada carregado, devolve vazio e só tenta de novo depois de 10 minutos', async () => {
