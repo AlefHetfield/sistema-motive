@@ -195,11 +195,11 @@ try {
   assert.match(document.body.textContent, /Nenhuma favorita nesta seleção/);
   await click(button('Favoritas'));
   assert.equal(star().getAttribute('aria-pressed'), 'false');
+  dom.window.HTMLElement.prototype.scrollIntoView = () => {}; // o jsdom não rola a tela
   const changeStage = async value => {
-    await act(async () => {
-      input('stage').value = value;
-      input('stage').dispatchEvent(new dom.window.Event('change', { bubbles: true }));
-    });
+    const label = { SEARCHING: 'Buscar proprietário', CAPTURED: 'Captado' }[value];
+    await click(document.querySelector('button[aria-label="Etapa da captação"]'));
+    await click([...document.querySelectorAll('[role="listbox"][aria-label="Etapa da captação"] [role="option"]')].find(option => option.textContent === label));
   };
   await click(button('Editar'));
   await changeStage('CAPTURED');

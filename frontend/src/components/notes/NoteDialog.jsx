@@ -16,6 +16,8 @@ export default function NoteDialog({ children, titleId, onClose, compact = false
     const keydown = event => {
       const dialogs = [...document.querySelectorAll('[data-note-dialog]')];
       if (dialogs.at(-1) !== ref.current) return;
+      // Com uma lista aberta, o Esc fecha só a lista.
+      if (event.key === 'Escape' && ref.current.querySelector('[role="listbox"]')) return;
       if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); closeRef.current?.(); }
       if (event.key !== 'Tab') return;
       const elements = [...ref.current.querySelectorAll('button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [tabindex="0"]')].filter(item => item.getClientRects().length);

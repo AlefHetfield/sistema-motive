@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { CheckCircle2, ChevronLeft, ChevronRight, FileSearch, MapPin, Save, X } from 'lucide-react';
+import FancySelect from '../FancySelect';
 import Button from '../ui/Button';
 import ConfirmModal from '../ConfirmModal';
 import MatriculaStreetInput from '../MatriculaStreetInput';
@@ -173,10 +174,8 @@ export default function ProspectModal({ item, focusContact = false, onClose, onS
               <div className="grid gap-4 sm:grid-cols-2">{field('ownerName', 'Nome do proprietário', 160, { placeholder: 'Preencher quando localizar' })}{field('ownerPhone', 'Telefone / WhatsApp', 30, { placeholder: '(19) 99999-9999', type: 'tel', autoComplete: 'off' })}</div>
               <div>
                 <label className={formLabelClass} htmlFor={`${formId}-stage`}>Etapa da captação</label>
-                <select id={`${formId}-stage`} className={controlClass} value={form.stage} onChange={event => change('stage', event.target.value)}
-                  aria-describedby={form.stage === 'CAPTURED' ? `${formId}-archive-hint` : undefined}>
-                  {prospectStages.map(stage => <option key={stage.value} value={stage.value}>{stage.label}</option>)}
-                </select>
+                <FancySelect id={`${formId}-stage`} ariaLabel="Etapa da captação" value={form.stage} onChange={value => change('stage', value)}
+                  describedBy={form.stage === 'CAPTURED' ? `${formId}-archive-hint` : ''} options={prospectStages.map(({ value, label }) => ({ value, label }))} />
                 {form.stage === 'CAPTURED' && <p id={`${formId}-archive-hint`} className="mt-2 text-xs text-slate-500">Captações concluídas ficam disponíveis em Arquivadas.</p>}
               </div>
             </section>

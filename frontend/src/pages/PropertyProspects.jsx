@@ -2,6 +2,7 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Camera, ChevronLeft, ChevronRight, ClipboardList, FilePenLine, MapPin, Phone, Plus, Search, Star, Trash2, UserRound, X } from 'lucide-react';
 import { toast } from 'sonner';
+import FancySelect from '../components/FancySelect';
 import Button from '../components/ui/Button';
 import { controlClass } from '../components/ui/styles';
 import ProspectModal from '../components/prospects/ProspectModal';
@@ -127,8 +128,8 @@ export default function PropertyProspects({ active = true, toolbarTarget }) {
     </div>
     <section aria-label="Filtros de captação" className="app-card grid grid-cols-2 gap-3 rounded-2xl border border-slate-200 bg-white p-3 sm:grid-cols-[minmax(0,1fr)_200px_180px]">
       <label className="relative col-span-2 min-w-0 sm:col-span-1"><span className="sr-only">Pesquisar captações</span><Search size={17} className="absolute left-3 top-3 text-slate-400" aria-hidden="true" /><input className={`${controlClass} !pl-10`} value={query} onChange={event => setQuery(event.target.value)} placeholder="Buscar endereço, CEP, matrícula ou proprietário…" maxLength={200} /></label>
-      <label className="min-w-0"><span className="sr-only">Etapa das captações</span><select className={controlClass} value={stage} onChange={event => { setStage(event.target.value); setPage(1); }}><option value="active">Ativas</option>{prospectStages.map(option => <option value={option.value} key={option.value}>{filterLabels[option.value]}</option>)}<option value="all">Todas as etapas</option></select></label>
-      <label><span className="sr-only">Cidade das captações</span><select className={controlClass} value={city} onChange={event => { setCity(event.target.value); setPage(1); }}><option value="">Todas as cidades</option>{response.cities.map(value => <option key={value}>{value}</option>)}</select></label>
+      <FancySelect className="min-w-0" ariaLabel="Etapa das captações" value={stage} onChange={value => { setStage(value); setPage(1); }} options={[{ value: 'active', label: 'Ativas' }, ...prospectStages.map(option => ({ value: option.value, label: filterLabels[option.value] })), { value: 'all', label: 'Todas as etapas' }]} />
+      <FancySelect className="min-w-0" ariaLabel="Cidade das captações" value={city} onChange={value => { setCity(value); setPage(1); }} options={[{ value: '', label: 'Todas as cidades' }, ...response.cities.map(value => ({ value, label: value }))]} />
     </section>
     {error && <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700"><p>{error}</p><Button size="sm" variant="secondary" onClick={() => setRevision(value => value + 1)}>Tentar novamente</Button></div>}
     <section aria-label="Lista de captações" aria-busy={loading}>

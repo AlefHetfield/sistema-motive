@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, useMemo } from 'react';
+import { useState, useRef, useEffect, useId, useMemo } from 'react';
 import { ChevronDown, Check, Search } from 'lucide-react';
 
 function normalizeTypeahead(value) {
@@ -22,7 +22,11 @@ export default function FancySelect({
   searchable = false,
   searchPlaceholder = 'Buscar opção...',
   inlineMenu = false,
+  id,
+  describedBy = '',
 }) {
+  // O leitor de tela lê o rótulo (ariaLabel) e, em seguida, a opção escolhida.
+  const valueId = useId();
   const [open, setOpen] = useState(false);
   const [dropUp, setDropUp] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -115,6 +119,8 @@ export default function FancySelect({
     <div ref={containerRef} className={`relative ${className}`}>
       <button
         type="button"
+        id={id}
+        aria-describedby={`${valueId} ${describedBy}`.trim()}
         disabled={disabled}
         onClick={toggleOpen}
         onKeyDown={(event) => {
@@ -131,10 +137,11 @@ export default function FancySelect({
         aria-expanded={open}
         className={`ui-select-trigger flex w-full items-center justify-between rounded-xl border border-[#DDE4E8] bg-white text-sm shadow-[0_1px_2px_rgba(23,47,67,0.04)] outline-none transition-all focus:border-primary focus:ring-4 focus:ring-primary/10 ${size === 'compact' ? 'h-10 px-3' : 'h-11 px-3.5'} ${disabled ? 'cursor-not-allowed bg-gray-100 text-gray-400 opacity-70' : 'cursor-pointer hover:border-[#BAC9D2] hover:bg-slate-50/60'}`}
       >
-        <span className={`truncate ${selected ? 'text-gray-800' : 'text-gray-500'}`}>
-          {selected ? selected.label : placeholder}
+        <span id={valueId} className={`flex min-w-0 items-center gap-2 ${selected ? 'text-gray-800' : 'text-gray-500'}`}>
+          {selected?.icon}
+          <span className="truncate">{selected ? selected.label : placeholder}</span>
         </span>
-        <ChevronDown size={16} className={`text-gray-500 transition-transform ${open ? 'rotate-180' : ''}`} />
+        <ChevronDown size={16} className={`shrink-0 text-gray-500 transition-transform ${open ? 'rotate-180' : ''}`} />
       </button>
 
       {open && (
@@ -185,7 +192,8 @@ export default function FancySelect({
                     }}
                     className={`ui-select-option flex min-h-10 w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-sm transition-all ${option.disabled ? 'cursor-not-allowed text-gray-300' : isSelected ? 'bg-primary/10 font-semibold text-primary' : 'text-gray-800 hover:bg-slate-50'}`}
                   >
-                    {isSelected ? <Check size={16} className="text-primary" /> : <span className="w-4" />}
+                    {isSelected ? <Check size={16} className="shrink-0 text-primary" /> : <span className="w-4 shrink-0" />}
+                    {option.icon}
                     <span className="truncate">{option.label}</span>
                   </button>
                 );

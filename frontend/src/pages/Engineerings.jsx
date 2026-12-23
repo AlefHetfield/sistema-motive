@@ -5,7 +5,8 @@ import { Archive, CheckCircle2, ChevronLeft, ChevronRight, Clock3, Eye, FilePenL
 import { toast } from 'sonner';
 import Button from '../components/ui/Button';
 import { EmptyState, LoadingState } from '../components/ui/FeedbackState';
-import { controlClass, formLabelClass } from '../components/ui/styles';
+import { formLabelClass } from '../components/ui/styles';
+import FancySelect from '../components/FancySelect';
 import SearchInput from '../components/SearchInput';
 import ConfirmModal from '../components/ConfirmModal';
 import PropertyDetailsModal from '../components/properties/PropertyDetailsModal';
@@ -84,6 +85,10 @@ function EngineeringTableRow({ item, today, onEdit, onArchive, onPreview }) {
     <td className="px-2 py-3"><RowActions item={item} onEdit={onEdit} onArchive={onArchive} onPreview={onPreview} /></td>
   </tr>;
 }
+
+const appraisalOptions = [{ value: '', label: 'Todas as avaliações' }, { value: 'pendente', label: 'Aguardando avaliação' }, { value: 'avaliada', label: 'Avaliadas' }];
+const validityOptions = [{ value: '', label: 'Todas as validades' }, { value: 'validas', label: 'Válidas' }, { value: 'proximas', label: 'Próximas do vencimento' }, { value: 'vencidas', label: 'Vencidas' }];
+const sortOptions = [{ value: 'recentes', label: 'Mais recentes' }, { value: 'antigos', label: 'Mais antigas' }];
 
 export default function Engineerings({ active = true, onChanged, toolbarTarget }) {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -174,7 +179,7 @@ export default function Engineerings({ active = true, onChanged, toolbarTarget }
   const filterCount = Number(Boolean(city)) + Number(Boolean(appraisal)) + Number(Boolean(validity)) + Number(sort !== 'recentes');
   const pages = Math.max(1, Math.ceil(response.total / (response.pageSize || 20)));
   const clearFilters = () => { setQuery(''); setSearch(''); setCity(''); setAppraisal(''); setValidity(''); setSort('recentes'); setPage(1); };
-  const changeFilter = setter => event => { setter(event.target.value); setPage(1); };
+  const changeFilter = setter => value => { setter(value); setPage(1); };
   const edit = item => setEditor({ item });
   const saved = item => {
     toast.success(editor?.item ? 'Engenharia atualizada.' : 'Engenharia cadastrada.');
@@ -219,10 +224,10 @@ export default function Engineerings({ active = true, onChanged, toolbarTarget }
       <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-[minmax(180px,1fr)_180px_180px_220px_140px]">
         <div className="flex items-end gap-2 md:contents"><div className="min-w-0 flex-1"><label htmlFor="engineering-search" className={formLabelClass}>Pesquisar</label><SearchInput id="engineering-search" label="Pesquisar engenharias" placeholder="Buscar imóvel…" value={query} onChange={setQuery} onClear={() => { setQuery(''); setSearch(''); setPage(1); }} onSubmit={() => { setSearch(query.trim()); setPage(1); }} /></div><Button variant="secondary" className="h-11 px-3 md:hidden" aria-expanded={filtersOpen} aria-controls="engineering-filters" onClick={() => setFiltersOpen(value => !value)}><Filter size={16} aria-hidden="true" />Filtros{filterCount > 0 && <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-primary/10 px-1 text-[10px] text-primary">{filterCount}</span>}</Button></div>
         <div id="engineering-filters" className={`${filtersOpen ? 'grid' : 'hidden'} gap-3 border-t border-slate-100 pt-3 md:contents`}>
-        <div><label htmlFor="engineering-city" className={formLabelClass}>Cidade</label><select id="engineering-city" value={city} onChange={changeFilter(setCity)} className={controlClass}><option value="">Todas as cidades</option>{[...new Set([...(response.cidades || []), ...(city ? [city] : [])])].map(name => <option key={name} value={name}>{name}</option>)}</select></div>
-        <div><label htmlFor="engineering-appraisal" className={formLabelClass}>Avaliação</label><select id="engineering-appraisal" value={appraisal} onChange={changeFilter(setAppraisal)} className={controlClass}><option value="">Todas as avaliações</option><option value="pendente">Aguardando avaliação</option><option value="avaliada">Avaliadas</option></select></div>
-        <div><label htmlFor="engineering-validity" className={formLabelClass}>Validade</label><select id="engineering-validity" value={validity} onChange={changeFilter(setValidity)} className={controlClass}><option value="">Todas as validades</option><option value="validas">Válidas</option><option value="proximas">Próximas do vencimento</option><option value="vencidas">Vencidas</option></select></div>
-        <div><label htmlFor="engineering-sort" className={formLabelClass}>Data do pedido</label><select id="engineering-sort" value={sort} onChange={changeFilter(setSort)} className={controlClass}><option value="recentes">Mais recentes</option><option value="antigos">Mais antigas</option></select></div>
+        <div><label htmlFor="engineering-city" className={formLabelClass}>Cidade</label><FancySelect id="engineering-city" ariaLabel="Cidade" value={city} onChange={changeFilter(setCity)} options={[{ value: '', label: 'Todas as cidades' }, ...[...new Set([...(response.cidades || []), ...(city ? [city] : [])])].map(name => ({ value: name, label: name }))]} /></div>
+        <div><label htmlFor="engineering-appraisal" className={formLabelClass}>Avaliação</label><FancySelect id="engineering-appraisal" ariaLabel="Avaliação" value={appraisal} onChange={changeFilter(setAppraisal)} options={appraisalOptions} /></div>
+        <div><label htmlFor="engineering-validity" className={formLabelClass}>Validade</label><FancySelect id="engineering-validity" ariaLabel="Validade" value={validity} onChange={changeFilter(setValidity)} options={validityOptions} /></div>
+        <div><label htmlFor="engineering-sort" className={formLabelClass}>Data do pedido</label><FancySelect id="engineering-sort" ariaLabel="Data do pedido" value={sort} onChange={changeFilter(setSort)} options={sortOptions} /></div>
         </div>
       </div>
       {hasFilters && <div className="mt-3 flex items-center justify-between gap-3 border-t border-slate-100 pt-3"><p className="text-xs text-slate-500" role="status">{loading ? 'Buscando…' : `${response.total} resultado(s)`}</p><button type="button" onClick={clearFilters} className="inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2 text-xs font-semibold text-primary hover:bg-primary/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"><X size={14} aria-hidden="true" />Limpar filtros</button></div>}
