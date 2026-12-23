@@ -31,7 +31,7 @@ export default function Tasks() {
   const mobile = useMobileLayout();
   const isManager = user?.role === 'ADM';
   const tabsRef = useRef(null);
-  const [taskLayout, setTaskLayout] = useState(() => typeof window !== 'undefined' && window.localStorage.getItem('motive-task-layout') === 'grid' ? 'grid' : 'list');
+  const [taskLayout, setTaskLayout] = useState(() => typeof window !== 'undefined' && window.localStorage.getItem('motive-task-layout') === 'list' ? 'list' : 'grid');
   const [openActionTaskId, setOpenActionTaskId] = useState(null);
   useEffect(() => {
     if (openActionTaskId == null) return undefined;
