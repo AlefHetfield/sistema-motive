@@ -97,6 +97,8 @@ a {
 
 /* Focus visible para accessibility */
 :focus-visible {
+  /* Transparente: evita o contorno do navegador por cima do anel, sem sumir no alto contraste. */
+  outline: 2px solid transparent;
   @apply ring-2 ring-primary ring-offset-2;
 }
 

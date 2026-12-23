@@ -1,0 +1,73 @@
+/* Avisos rápidos (sonner): superfície do sistema, com cor só no ícone que diz o tipo. */
+[data-sonner-toaster] [data-sonner-toast][data-styled='true'] {
+    --toast-tone: var(--color-link);
+    gap: 12px;
+    padding: 12px 46px 12px 12px;
+    border: 1px solid var(--color-border);
+    border-radius: 12px;
+    background: var(--color-surface-raised);
+    color: var(--color-text-primary);
+    box-shadow: 0 2px 4px rgba(11, 26, 38, .08), 0 14px 32px rgba(11, 26, 38, .16);
+    font-family: 'Geist Variable', -apple-system, BlinkMacSystemFont, sans-serif;
+    font-size: 14px;
+    line-height: 20px;
+}
+
+:root[data-theme="dark"] [data-sonner-toaster] [data-sonner-toast][data-styled='true'] {
+    box-shadow: 0 2px 4px rgba(0, 0, 0, .3), 0 14px 32px rgba(0, 0, 0, .42);
+}
+
+[data-sonner-toaster] [data-sonner-toast][data-styled='true'][data-type='success'] { --toast-tone: #0f8a5f; }
+[data-sonner-toaster] [data-sonner-toast][data-styled='true'][data-type='error'] { --toast-tone: #c93636; }
+[data-sonner-toaster] [data-sonner-toast][data-styled='true'][data-type='warning'] { --toast-tone: #b8700f; }
+:root[data-theme="dark"] [data-sonner-toaster] [data-sonner-toast][data-styled='true'][data-type='success'] { --toast-tone: #58c79a; }
+:root[data-theme="dark"] [data-sonner-toaster] [data-sonner-toast][data-styled='true'][data-type='error'] { --toast-tone: #f28b85; }
+:root[data-theme="dark"] [data-sonner-toaster] [data-sonner-toast][data-styled='true'][data-type='warning'] { --toast-tone: #e9a53f; }
+
+[data-sonner-toaster] [data-sonner-toast][data-styled='true'] [data-icon] {
+    width: 32px;
+    height: 32px;
+    margin: 0;
+    justify-content: center;
+    border-radius: 8px;
+    background: color-mix(in srgb, var(--toast-tone) 14%, transparent);
+    color: var(--toast-tone);
+}
+[data-sonner-toaster] [data-sonner-toast][data-styled='true'] [data-icon] > svg { margin: 0; }
+[data-sonner-toaster] [data-sonner-toast][data-styled='true'] [data-title] { font-weight: 600; line-height: 20px; overflow-wrap: anywhere; }
+[data-sonner-toaster] [data-sonner-toast][data-styled='true'] [data-description] { color: var(--color-text-secondary); font-size: 13px; line-height: 18px; }
+
+[data-sonner-toaster] [data-sonner-toast][data-styled='true'] [data-button] {
+    height: 32px;
+    padding-inline: 10px;
+    border-radius: 8px;
+    background: color-mix(in srgb, var(--color-link) 14%, transparent);
+    color: var(--color-link);
+    font-size: 13px;
+    font-weight: 600;
+}
+[data-sonner-toaster] [data-sonner-toast][data-styled='true'] [data-button]:hover { background: color-mix(in srgb, var(--color-link) 24%, transparent); }
+
+/* Fechar fica dentro do aviso, à direita, em vez de solto no canto. */
+[data-sonner-toaster] [data-sonner-toast][data-styled='true'] [data-close-button][data-close-button] {
+    top: 50%;
+    right: 8px;
+    left: auto;
+    width: 32px;
+    height: 32px;
+    transform: translateY(-50%);
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--color-text-muted);
+}
+[data-sonner-toaster] [data-sonner-toast][data-styled='true'] [data-close-button][data-close-button]:hover {
+    background: color-mix(in srgb, var(--color-text-muted) 16%, transparent);
+    color: var(--color-text-primary);
+}
+[data-sonner-toaster] [data-sonner-toast][data-styled='true'] [data-close-button][data-close-button] svg { width: 15px; height: 15px; }
+
+/* No celular o aviso ocupa a largura toda, entre as margens do contêiner. */
+@media (max-width: 600px) {
+    [data-sonner-toaster] [data-sonner-toast][data-styled='true'] { left: 0; right: 0; width: 100%; }
+}

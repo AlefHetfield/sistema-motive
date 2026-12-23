@@ -1,21 +1,64 @@
 import { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { Bell, X, ArrowRight, ListTodo } from 'lucide-react';
+import { Bell, X, ArrowRight, Check, CheckCheck, CheckCircle2, ListTodo, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { taskApi } from '../services/api';
 import { taskDateLabel } from '../utils/taskDates';
+
+const TIME_ZONE = 'America/Sao_Paulo';
+const dayKey = value => new Date(value).toLocaleDateString('en-CA', { timeZone: TIME_ZONE });
+const timeLabel = value => new Date(value).toLocaleTimeString('pt-BR', { timeZone: TIME_ZONE, hour: '2-digit', minute: '2-digit' });
+const dayLabel = key => {
+  const now = new Date();
+  if (key === dayKey(now)) return 'Hoje';
+  if (key === dayKey(now.getTime() - 86400000)) return 'Ontem';
+  const year = key.slice(0, 4) === dayKey(now).slice(0, 4) ? undefined : 'numeric';
+  return new Date(`${key}T12:00:00Z`).toLocaleDateString('pt-BR', { timeZone: 'UTC', day: 'numeric', month: 'long', year });
+};
+// Os avisos já chegam do mais novo para o mais antigo.
+const groupByDay = items => items.reduce((groups, item) => {
+  const key = dayKey(item.createdAt);
+  if (groups.at(-1)?.key === key) groups.at(-1).items.push(item);
+  else groups.push({ key, items: [item] });
+  return groups;
+}, []);
+
+function NotificationRow({ item, history, disabled, onOpen, onDismiss }) {
+  const completed = item.kind === 'COMPLETED';
+  const Icon = completed ? CheckCircle2 : ListTodo;
+  const DismissIcon = history ? X : Check;
+  const dismissLabel = history ? 'Remover do histórico' : 'Marcar como lida';
+  const details = [
+    item.task.client && `Cliente: ${item.task.client.nome}`,
+    item.task.dueDate && `Prazo: ${taskDateLabel(item.task.dueDate)}`,
+    !completed && item.task.status === 'DONE' && 'Tarefa já concluída',
+  ].filter(Boolean);
+  return <li className="flex items-start gap-1 pr-2 transition-colors hover:bg-gray-50">
+    <button type="button" disabled={disabled} onClick={() => onOpen(item)} className="flex min-w-0 flex-1 items-start gap-3 py-3 pl-4 pr-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/50 disabled:opacity-50">
+      <Icon size={18} aria-hidden="true" className={`mt-px shrink-0 ${history ? 'text-gray-400' : completed ? 'text-emerald-600' : 'text-primary'}`} />
+      <span className="min-w-0 flex-1">
+        <span className={`block break-words text-sm leading-5 ${history ? 'font-medium text-gray-700' : 'font-semibold text-gray-900'}`}>{item.task.title}</span>
+        <span className="mt-0.5 block text-xs leading-4 text-gray-500">{completed ? 'Concluída' : 'Atribuída'} por {item.actorName} às <time dateTime={item.createdAt}>{timeLabel(item.createdAt)}</time></span>
+        {details.map(detail => <span key={detail} className="mt-0.5 block break-words text-xs leading-4 text-gray-500">{detail}</span>)}
+      </span>
+    </button>
+    <button type="button" disabled={disabled} onClick={() => onDismiss(item)} title={dismissLabel} aria-label={`${dismissLabel}: ${item.task.title}`} className="mt-1.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-gray-400 transition-colors hover:bg-primary/10 hover:text-primary disabled:opacity-50"><DismissIcon size={17} aria-hidden="true" /></button>
+  </li>;
+}
 
 export default function TaskNotifications({ userId, suppressPrompts = false }) {
   const navigate = useNavigate();
   const location = useLocation();
   const rootRef = useRef(null);
   const buttonRef = useRef(null);
+  const panelRef = useRef(null);
   const [open, setOpen] = useState(false);
   const [data, setData] = useState(null);
   const [view, setView] = useState('new');
   const [history, setHistory] = useState(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [confirmingClear, setConfirmingClear] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [revision, setRevision] = useState(0);
   const [loginPrompt, setLoginPrompt] = useState(null);
@@ -109,6 +152,7 @@ export default function TaskNotifications({ userId, suppressPrompts = false }) {
     return () => { document.removeEventListener('pointerdown', outside); document.removeEventListener('keydown', escape); };
   }, [open]);
   useEffect(() => { setOpen(false); }, [location.pathname, location.search]);
+  useEffect(() => { setConfirmingClear(false); }, [open, view]);
 
   const read = async item => {
     if (busy) return;
@@ -123,6 +167,28 @@ export default function TaskNotifications({ userId, suppressPrompts = false }) {
     setBusy(true);
     try { await taskApi('/notifications/read-all', { method: 'PATCH', body: { through: data.items[0].id } }); refresh(); }
     catch (err) { toast.error(err.message); } finally { setBusy(false); }
+  };
+  // Tira das novas sem abrir a tarefa; no histórico, apaga o aviso.
+  const dismiss = async item => {
+    if (busy) return;
+    const fromHistory = view === 'history';
+    const without = current => current && ({ ...current, items: current.items.filter(other => other.id !== item.id) });
+    setBusy(true);
+    try {
+      await taskApi(fromHistory ? `/notifications/${item.id}` : `/notifications/${item.id}/read`, { method: fromHistory ? 'DELETE' : 'PATCH' });
+      if (fromHistory) setHistory(without);
+      else { setData(without); refresh(); }
+      panelRef.current?.focus();
+    } catch (err) { toast.error(err.message); refresh(); } finally { setBusy(false); }
+  };
+  const clearHistory = async () => {
+    if (!history?.items.length || busy) return;
+    setBusy(true);
+    try {
+      await taskApi('/notifications/history', { method: 'DELETE', body: { through: history.items[0].id } });
+      setHistory(current => ({ ...current, items: [], nextCursor: null }));
+      panelRef.current?.focus();
+    } catch (err) { toast.error(err.message); refresh(); } finally { setBusy(false); setConfirmingClear(false); }
   };
   const more = async () => {
     const currentPage = view === 'history' ? history : data;
@@ -145,25 +211,35 @@ export default function TaskNotifications({ userId, suppressPrompts = false }) {
       {loginPrompt.items.length>0&&<div className="divide-y divide-slate-100">{loginPrompt.items.map(item=><button key={item.id} type="button" onClick={()=>read(item)} className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-slate-50"><span className="h-2 w-2 shrink-0 rounded-full bg-sky-500"/><span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold text-slate-800">{item.task.title}</span><span className="mt-0.5 block text-xs text-slate-500">Delegada por {item.actorName}{item.task.dueDate?` · ${taskDateLabel(item.task.dueDate)}`:''}</span></span><ArrowRight size={16} className="shrink-0 text-slate-300"/></button>)}</div>}
       <div className="flex items-center justify-between border-t border-slate-100 bg-slate-50/70 px-4 py-3"><button type="button" onClick={()=>setLoginPrompt(null)} className="text-xs font-semibold text-slate-500">Agora não</button><button type="button" onClick={()=>{setLoginPrompt(null);navigate('/tasks');}} className="inline-flex items-center gap-1.5 text-xs font-bold text-primary">Ver minhas tarefas <ArrowRight size={14}/></button></div>
     </section>}
-    {open && !suppressPrompts && <section id="task-notifications" aria-label="Notificações" className="fixed right-3 top-[72px] z-[90] w-[min(20rem,calc(100vw-1.5rem))] overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-xl lg:right-5">
-      <header className="flex items-center justify-between border-b px-4 py-3"><h2 className="font-semibold text-gray-800">Notificações</h2><button type="button" aria-label="Fechar notificações" onClick={() => { setOpen(false); buttonRef.current?.focus(); }} className="rounded-lg p-1 text-gray-400"><X size={18} /></button></header>
-      <div className="flex gap-1 border-b px-4 py-2" aria-label="Visualização das notificações">{[['new', 'Novas'], ['history', 'Histórico']].map(([key, label]) => <button key={key} type="button" aria-pressed={view === key} onClick={() => { setView(key); setError(''); }} className={`rounded-lg px-3 py-2 text-xs font-semibold ${view === key ? 'bg-primary/10 text-primary' : 'text-gray-500 hover:bg-gray-50'}`}>{label}{key === 'new' && data?.unreadCount > 0 ? ` (${data.unreadCount})` : ''}</button>)}</div>
-      <p className="px-4 py-3 text-xs text-gray-500">Ler um aviso não conclui a tarefa. Ao concluir, o aviso de atribuição vai para o histórico.</p>
-      {view === 'new' && data?.unreadCount > 0 && <button type="button" disabled={busy} onClick={readAll} className="px-4 py-2 text-xs font-semibold text-primary disabled:opacity-50">Marcar todas como lidas</button>}
+    {open && !suppressPrompts && <section ref={panelRef} tabIndex={-1} id="task-notifications" aria-label="Notificações" className="fixed right-3 top-[72px] z-[90] flex max-h-[min(38rem,calc(100dvh-5.5rem))] w-[min(24rem,calc(100vw-1.5rem))] flex-col overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-xl outline-none focus-visible:ring-0 lg:right-5">
+      <header className="flex items-center justify-between pb-1 pl-4 pr-2 pt-2"><h2 className="font-semibold text-gray-900">Notificações</h2><button type="button" aria-label="Fechar notificações" onClick={() => { setOpen(false); buttonRef.current?.focus(); }} className="flex h-9 w-9 items-center justify-center rounded-lg text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-700"><X size={18} /></button></header>
+      <div className="flex gap-5 border-b border-gray-200 px-4" role="group" aria-label="Visualização das notificações">{[['new', 'Novas'], ['history', 'Histórico']].map(([key, label]) => <button key={key} type="button" aria-pressed={view === key} onClick={() => { setView(key); setError(''); }} className={`-mb-px border-b-2 py-2.5 text-sm font-semibold transition-colors ${view === key ? 'border-primary text-gray-900' : 'border-transparent text-gray-500 hover:text-gray-800'}`}>{label}{key === 'new' && data?.unreadCount > 0 && <span className="ml-1.5 font-normal tabular-nums text-gray-500">{data.unreadCount}</span>}</button>)}</div>
       {error && <p role="alert" className="px-4 py-3 text-sm text-red-600">{error} <button type="button" onClick={refresh} className="underline">Tentar novamente</button></p>}
-      <div className="max-h-[52vh] overflow-y-auto">
-        {!page && !error && <p role="status" className="p-5 text-sm text-gray-500">Carregando…</p>}
-        {page && !page.items.length && <p className="p-5 text-sm text-gray-500">{view === 'new' ? 'Tudo em dia. Nenhum aviso novo.' : 'Nenhuma notificação no histórico por enquanto.'}</p>}
-        {page?.items.map(item => <button key={item.id} type="button" disabled={busy} onClick={() => read(item)} className={`block w-full border-t border-gray-100 px-4 py-3 text-left hover:bg-gray-50 disabled:opacity-50 ${!item.readAt ? 'bg-primary/5' : ''}`}>
-          <span className={`block text-xs font-semibold ${!item.readAt ? 'text-primary' : 'text-gray-500'}`}>{item.kind === 'COMPLETED' ? 'Tarefa concluída' : 'Tarefa atribuída'} · {item.kind === 'ASSIGNED' && item.task.status === 'DONE' ? 'Resolvida' : item.readAt ? 'Lida' : '● Não lida'}</span>
-          <span className="mt-1 block break-words text-sm font-semibold text-gray-800">{item.task.title}</span>
-          <span className="mt-1 block text-xs text-gray-500">{item.kind === 'COMPLETED' ? 'Concluída' : 'Atribuída'} por {item.actorName}</span>
-          {item.task.client && <span className="mt-1 block break-words text-xs text-gray-500">Cliente: {item.task.client.nome}</span>}
-          {item.task.dueDate && <span className="mt-1 block text-xs text-gray-500">Prazo: {taskDateLabel(item.task.dueDate)}</span>}
-          <time dateTime={item.createdAt} className="mt-2 block text-[11px] text-gray-400">{new Date(item.createdAt).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short' })}</time>
-        </button>)}
-        {page?.nextCursor && <button type="button" disabled={loadingMore} onClick={more} className="w-full p-3 text-sm text-primary">{loadingMore ? 'Carregando…' : 'Ver anteriores'}</button>}
+      <div className="thin-scrollbar min-h-0 flex-1 overflow-y-auto overscroll-contain">
+        {!page && !error && <p role="status" className="px-4 py-8 text-center text-sm text-gray-500">Carregando…</p>}
+        {page && !page.items.length && !page.nextCursor && <div className="px-6 py-9 text-center">
+          <p className="text-sm font-semibold text-gray-800">{view === 'new' ? 'Tudo em dia' : 'Histórico vazio'}</p>
+          <p className="mt-1 text-xs leading-5 text-gray-500">{view === 'new' ? 'Quando alguém atribuir uma tarefa a você, o aviso aparece aqui.' : 'Os avisos que você já leu ficam guardados aqui.'}</p>
+        </div>}
+        {page && groupByDay(page.items).map(group => <section key={group.key} aria-label={dayLabel(group.key)}>
+          <h3 className="px-4 pb-1 pt-3 text-xs font-medium text-gray-500">{dayLabel(group.key)}</h3>
+          <ul>{group.items.map(item => <NotificationRow key={item.id} item={item} history={view === 'history'} disabled={busy} onOpen={read} onDismiss={dismiss} />)}</ul>
+        </section>)}
+        {page?.nextCursor && <button type="button" disabled={loadingMore} onClick={more} className="w-full p-3 text-sm font-semibold text-primary hover:bg-gray-50">{loadingMore ? 'Carregando…' : 'Ver anteriores'}</button>}
       </div>
+      {view === 'new' && data?.unreadCount > 0 && <footer className="border-t border-gray-200 p-2">
+        <button type="button" disabled={busy} onClick={readAll} className="flex min-h-10 w-full items-center justify-center gap-2 rounded-lg text-sm font-semibold text-primary transition-colors hover:bg-primary/10 disabled:opacity-50"><CheckCheck size={17} aria-hidden="true" />Marcar todas como lidas</button>
+      </footer>}
+      {view === 'history' && history?.items.length > 0 && <footer className="border-t border-gray-200 p-2">
+        {confirmingClear ? <div role="group" aria-label="Confirmar limpeza do histórico" className="px-2 pb-1 pt-1.5">
+          <p className="text-sm font-semibold text-gray-900">Limpar todo o histórico?</p>
+          <p className="mt-0.5 text-xs leading-5 text-gray-500">Só os avisos são apagados. As tarefas continuam na sua lista.</p>
+          <div className="mt-2.5 flex justify-end gap-2">
+            <button type="button" autoFocus disabled={busy} onClick={() => setConfirmingClear(false)} className="min-h-10 rounded-lg px-3 text-sm font-semibold text-gray-600 transition-colors hover:bg-gray-100">Cancelar</button>
+            <button type="button" disabled={busy} onClick={clearHistory} className="min-h-10 rounded-lg bg-red-600 px-3 text-sm font-semibold text-white transition-colors hover:bg-red-700 disabled:opacity-50">{busy ? 'Limpando…' : 'Limpar histórico'}</button>
+          </div>
+        </div> : <button type="button" onClick={() => setConfirmingClear(true)} className="flex min-h-10 w-full items-center justify-center gap-2 rounded-lg text-sm font-semibold text-gray-600 transition-colors hover:bg-gray-100 hover:text-gray-900"><Trash2 size={16} aria-hidden="true" />Limpar histórico</button>}
+      </footer>}
     </section>}
   </div>;
 }

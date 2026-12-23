@@ -1,6 +1,7 @@
 import { lazy, Suspense } from 'react';
 import { createBrowserRouter, createRoutesFromElements, RouterProvider, Route, Navigate, useLocation } from 'react-router-dom';
 import { Toaster } from 'sonner';
+import './toasts.css';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { ThemeProvider, useTheme } from './context/ThemeContext';
 
@@ -77,12 +78,12 @@ function AppContent() {
   return (
     <AuthProvider>
         <Toaster 
-          position={mobile ? 'top-center' : 'top-right'}
+          position={mobile ? 'top-center' : 'bottom-center'}
           theme={resolvedTheme}
-          richColors
           expand={true}
           closeButton
-          duration={3000}
+          duration={3500}
+          toastOptions={{ closeButtonAriaLabel: 'Fechar aviso' }}
         />
         <Suspense fallback={<LoadingAnimation fullScreen message="Carregando página..." />}>
           <NoteSyncBoundary><RouterProvider router={router} /></NoteSyncBoundary>

@@ -1150,12 +1150,12 @@ const ClientsList = () => {
             const savedClient = await saveClient({ id: clientId, status: newStatus });
             setAllClients(list => list.map(c => c.id === clientId ? savedClient : c));
             logActivity && logActivity(`Status do cliente ${clientId} alterado para ${newStatus}`);
-            toast.success('Status atualizado com sucesso.');
+            toast.success(`${savedClient.nome || 'Cliente'}: etapa alterada para ${newStatus}`);
         } catch (error) {
             // reverte para o estado anterior em caso de falha
             console.error('Erro ao atualizar status:', error);
             setAllClients(list => list.map(c => c.id === clientId ? { ...c, status: prevStatus, statusSince: prevClient?.statusSince } : c));
-            toast.error('Erro ao atualizar status.');
+            toast.error(`Não foi possível alterar a etapa de ${prevClient?.nome || 'este cliente'}. Ela continua em ${prevStatus}.`);
         } finally {
             setUpdatingStatusMap(m => {
                 const copy = { ...m };

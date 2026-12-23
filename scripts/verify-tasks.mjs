@@ -205,6 +205,19 @@ test('API com PostgreSQL: isolamento por perfil, clientes, listas, versões e de
     await prisma.taskNotification.create({ data: { taskId: foreign.id, recipientId: other.id, actorName: 'Admin' } });
     assert.equal((await request(other, '/notifications/read-all', 'PATCH', { through: notices.items[0].id })).status, 200);
     assert.equal((await request(other, '/notifications')).data.unreadCount, 1);
+    // Limpar: só avisos lidos, só do próprio usuário e só até o que a tela mostrou.
+    const unreadOne = (await request(other, '/notifications?view=new')).data.items[0];
+    const cleared = (await request(other, '/notifications?view=history')).data;
+    assert.equal((await request(other, `/notifications/${unreadOne.id}`, 'DELETE')).status, 404);
+    assert.equal((await request(vanessa, `/notifications/${cleared.items[0].id}`, 'DELETE')).status, 404);
+    assert.equal((await request(other, `/notifications/${cleared.items[0].id}`, 'DELETE')).status, 200);
+    assert.equal((await request(other, '/notifications/history', 'DELETE')).status, 400);
+    const foreignCount = await prisma.taskNotification.count({ where: { recipientId: { not: other.id } } });
+    assert.equal((await request(other, '/notifications/history', 'DELETE', { through: cleared.items[5].id })).status, 200);
+    assert.deepEqual((await request(other, '/notifications?view=history')).data.items.map(item => item.id), cleared.items.slice(1, 5).map(item => item.id));
+    assert.equal((await request(other, '/notifications?view=new')).data.items[0].id, unreadOne.id);
+    assert.equal(await prisma.taskNotification.count({ where: { recipientId: { not: other.id } } }), foreignCount);
+    assert.ok(await prisma.task.findUnique({ where: { id: foreign.id } }));
     const afterReadingAll = (await request(other, `/${foreign.id}`)).data;
     assert.equal(afterReadingAll.status, 'TODO');
     assert.equal(afterReadingAll.completedAt, null);

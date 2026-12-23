@@ -43,6 +43,10 @@ body { overflow-x: hidden; }
         padding-bottom: max(.75rem, env(safe-area-inset-bottom));
         padding-left: max(.75rem, env(safe-area-inset-left));
     }
+}
+
+/* Até 600px o aviso vai de margem a margem; acima disso o próprio sonner centraliza. */
+@media (max-width: 600px) {
     [data-sonner-toaster] {
         left: max(.75rem, env(safe-area-inset-left)) !important;
         right: max(.75rem, env(safe-area-inset-right)) !important;

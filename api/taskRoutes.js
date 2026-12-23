@@ -113,6 +113,17 @@ export function createTaskRouter(prisma, requireAuth) {
     await prisma.taskNotification.updateMany({ where: { ...notificationScope(req.taskUser), id: { lte: through }, readAt: null }, data: { readAt: new Date() } });
     res.json({ ok: true });
   });
+  // Limpar o histórico apaga só avisos já lidos; as tarefas não mudam. "through" poupa o que chegou depois da tela.
+  router.delete('/notifications/history', async (req, res) => {
+    const through = id(req.body?.through);
+    await prisma.taskNotification.deleteMany({ where: { ...notificationScope(req.taskUser), id: { lte: through }, readAt: { not: null } } });
+    res.json({ ok: true });
+  });
+  router.delete('/notifications/:id', async (req, res) => {
+    const result = await prisma.taskNotification.deleteMany({ where: { id: id(req.params.id), ...notificationScope(req.taskUser), readAt: { not: null } } });
+    if (!result.count) throw fail('Notificação não encontrada no histórico.', 404);
+    res.json({ ok: true });
+  });
   router.patch('/notifications/:id/read', async (req, res) => {
     const result = await prisma.taskNotification.updateMany({ where: { id: id(req.params.id), ...notificationScope(req.taskUser) }, data: { readAt: new Date() } });
     if (!result.count) throw fail('Notificação não encontrada.', 404);
