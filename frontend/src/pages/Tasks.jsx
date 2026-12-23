@@ -397,8 +397,8 @@ export default function Tasks() {
   // Um grupo só dispensa título, menos quando ele diz algo que a aba não diz ("Atrasadas", "Aguardando retorno").
   const showGroupTitles = taskGroups.length > 1 || (view !== quickFilter && ['overdue', 'waiting'].includes(taskGroups[0]?.key));
   const grid = taskLayout === 'grid' && !mobile;
-  // Na grade, cada grupo vira duas colunas equilibradas pela altura estimada; no celular a ordem original volta pelo "order".
-  const groupColumns = items => balanceColumns(items.map((item, position) => ({ ...item, position })), item => estimateTaskHeight(item.task, { userId: options?.userId }));
+  // Na grade, cada grupo vira duas colunas equilibradas pela altura estimada. No celular não há grade: é sempre lista.
+  const groupColumns = items => balanceColumns(items, item => estimateTaskHeight(item.task, { userId: options?.userId }));
   // O campo rápido só aparece onde a tarefa nova faz sentido.
   const canQuickAdd = !['done', 'overdue', 'delegated'].includes(view) && !(view === 'social' && socialDone);
   const quickAddPlaceholder = view === 'social' ? 'Adicionar publicação' : activeList ? `Adicionar tarefa em ${activeList.name}` : view === 'day' ? 'Adicionar tarefa para hoje' : view === 'important' ? 'Adicionar tarefa importante' : view === 'waiting' ? 'Adicionar tarefa aguardando retorno' : 'Adicionar tarefa';
@@ -416,12 +416,12 @@ export default function Tasks() {
     catch (err) { toast.error(err.message); }
     finally { setBusy(false); reload(); }
   };
-  const renderTask = ({ task: originalTask, position }, groupKey) => {
+  const renderTask = ({ task: originalTask }, groupKey) => {
     const patch = optimisticChanges.get(originalTask.id);
     const leavingTask = leaving.get(originalTask.id);
     const task = { ...originalTask, ...leavingTask, ...patch };
     const reorderBlocked = busy || optimisticChanges.size > 0;
-    return <TaskItem key={task.id} task={task} position={position} today={currentDay} wide={!grid && !mobile} card={grid}
+    return <TaskItem key={task.id} task={task} today={currentDay} wide={!grid && !mobile} card={grid}
       busy={busy || Boolean(patch) || Boolean(leavingTask)} saving={Boolean(patch)} leaving={Boolean(leavingTask)}
       justCompleted={task.status === 'DONE' && (patch?.status === 'DONE' || Boolean(leavingTask))}
       showAssignee={Boolean(task.assignee) && (task.assigneeId ?? task.assignee.id) !== options?.userId}
@@ -494,7 +494,7 @@ export default function Tasks() {
       </div>
       {!mobile && <div className="flex shrink-0 items-center gap-2">
         <div role="group" aria-label="Modo de visualização" className="flex items-center rounded-lg border border-gray-200 bg-gray-50 p-1">
-          {[['list', 'Lista', List], ['grid', 'Grade', LayoutGrid]].map(([key, label, icon]) => { const Icon = icon; return <button key={key} type="button" aria-pressed={taskLayout === key} onClick={() => changeTaskLayout(key)} className={`flex items-center gap-2 rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${taskLayout === key ? 'bg-white text-primary shadow-sm' : 'text-gray-500 hover:text-gray-800'}`}><Icon size={16} aria-hidden="true" />{label}</button>; })}
+          {[['list', 'Lista', List], ['grid', 'Grade', LayoutGrid]].map(([key, label, icon]) => { const Icon = icon; return <button key={key} type="button" title={label} aria-pressed={taskLayout === key} onClick={() => changeTaskLayout(key)} className={`flex items-center gap-2 rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${taskLayout === key ? 'bg-white text-primary shadow-sm' : 'text-gray-500 hover:text-gray-800'}`}><Icon size={16} aria-hidden="true" /><span className="sr-only xl:not-sr-only">{label}</span></button>; })}
         </div>
         {newTaskButton}
       </div>}
@@ -543,8 +543,8 @@ export default function Tasks() {
           {/* Com mais de uma página, a contagem do grupo seria só a desta página: fica de fora. */}
           {showGroupTitles && <h3 id={`task-group-${group.key}`} className={`mb-2 flex items-baseline gap-1.5 px-1 text-[13px] font-semibold ${groupTitleClass[group.tone] || 'text-slate-600'}`}>{group.label}{!(data?.pages > 1) && <span className="font-normal tabular-nums">{group.items.length}</span>}</h3>}
           {grid
-            ? <div className="flex flex-col gap-2 xl:grid xl:grid-cols-2 xl:items-start xl:gap-3">{groupColumns(group.items).map((column, index) => <div key={index} className="contents xl:block xl:space-y-3">{column.map(item => renderTask(item, group.key))}</div>)}</div>
-            : <div className="divide-y divide-slate-100 rounded-xl border border-slate-200 bg-white">{group.items.map((item, position) => renderTask({ ...item, position }, group.key))}</div>}
+            ? <div className="grid grid-cols-2 items-start gap-3">{groupColumns(group.items).map((column, index) => <div key={index} className="min-w-0 space-y-3">{column.map(item => renderTask(item, group.key))}</div>)}</div>
+            : <div className="divide-y divide-slate-100 rounded-xl border border-slate-200 bg-white">{group.items.map(item => renderTask(item, group.key))}</div>}
         </section>)}
         {data && !data.tasks.length && !error && <div className="px-6 py-12 text-center">
           <EmptyIcon size={26} aria-hidden="true" className={`mx-auto mb-3 ${empty.success ? 'text-emerald-600' : 'text-primary'}`} />

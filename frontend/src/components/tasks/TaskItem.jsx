@@ -19,7 +19,7 @@ function StepFeedback({ state }) {
  * `card`: com moldura própria (grade); senão, faz parte do painel da lista.
  * No celular a estrela só ocupa espaço quando marcada; marcar e desmarcar também fica no menu "…".
  */
-export default function TaskItem({ task, position, today, wide, card, busy, saving, leaving, justCompleted, showAssignee, showWaiting, stepFeedback, reorder, menuOpen, onMenu, onOpen, onChange }) {
+export default function TaskItem({ task, today, wide, card, busy, saving, leaving, justCompleted, showAssignee, showWaiting, stepFeedback, reorder, menuOpen, onMenu, onOpen, onChange }) {
   const [stepsOpen, setStepsOpen] = useState(false);
   const compact = !wide && !card;
   const done = task.status === 'DONE';
@@ -57,7 +57,7 @@ export default function TaskItem({ task, position, today, wide, card, busy, savi
     {showAssignee && <span className="min-w-0 truncate" title={`Responsável: ${task.assignee.nome}`}><span className="sr-only">Responsável: </span>{task.assignee.nome}</span>}
   </div>;
 
-  return <article style={card ? { order: position } : undefined} aria-busy={saving} className={`task-card relative flex items-start gap-3 px-3 sm:px-4 ${card ? 'rounded-xl border border-slate-200 bg-white py-1.5' : 'py-1 first:rounded-t-xl last:rounded-b-xl hover:bg-slate-50/70'} ${leaving ? 'task-leaving' : ''}`}>
+  return <article aria-busy={saving} className={`task-card relative flex items-start gap-3 px-3 sm:px-4 ${card ? 'rounded-xl border border-slate-200 bg-white py-1.5' : 'py-1 first:rounded-t-xl last:rounded-b-xl hover:bg-slate-50/70'} ${leaving ? 'task-leaving' : ''}`}>
     <span role="status" aria-live="polite" className="sr-only">{saving && stepFeedback !== 'saving' ? `${task.title}: salvando…` : ''}</span>
     {/* O círculo tem 22px, mas a área de toque chega a 44px. */}
     <button type="button" data-task-meta disabled={busy} aria-label={done ? `Reabrir ${task.title}` : `Concluir ${task.title}`} onClick={() => onChange(task, { status: done ? 'TODO' : 'DONE' }, !done)} className="group/check relative mt-[9px] flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full before:absolute before:-inset-[11px] before:content-[''] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30">
