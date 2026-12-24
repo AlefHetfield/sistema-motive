@@ -1,3 +1,4 @@
+import { NOT_IN_TRASH } from './clientTrash.js';
 import { formatClientCommission, getClientCommissionBreakdown, summarizeClientCommissions } from '../frontend/src/utils/clientCommission.js';
 
 const fail = (message, status = 400, code) => Object.assign(new Error(message), { status, code });
@@ -19,6 +20,9 @@ export function clientWriteData(body, user, current = {}) {
     throw fail('Atualize os vínculos pelos campos de identificação.');
   }
   const data = { ...body };
+  // Só a exclusão e a restauração mexem na lixeira; uma tela pode mandar o cadastro inteiro de volta ao salvar.
+  delete data.excluidoEm;
+  delete data.excluidoPor;
   if (Object.hasOwn(data, 'venda') && typeof data.venda !== 'boolean') throw fail('Informe se o processo é uma venda.');
   if (Object.hasOwn(data, 'corretor') && data.corretor !== null && typeof data.corretor !== 'string') throw fail('Informe um nome de corretor válido.');
   if (user.role !== 'ADM' && privateFields.some(key => Object.hasOwn(data, key))) {
@@ -128,7 +132,7 @@ export function createCommissionReportHandler(prisma, now = () => new Date()) {
     try {
       const selection = commissionReportInput(req.body);
       const clients = selection.ids.length ? await prisma.client.findMany({
-        where: { id: { in: selection.ids }, venda: true },
+        where: { id: { in: selection.ids }, venda: true, ...NOT_IN_TRASH },
         select: { id: true, nome: true, imovel: true, status: true, emEspera: true, observacoes: true, venda: true, corretor: true, comissaoEstimada: true, visitaDiego: true, reservaAnuncios: true, descontosComissao: true, property: { select: { code: true, title: true } } },
       }) : [];
       const byId = new Map(clients.map(client => [client.id, client]));

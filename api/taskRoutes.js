@@ -1,4 +1,5 @@
 import express from 'express';
+import { NOT_IN_TRASH } from './clientTrash.js';
 
 export const managesTasks = user => user.role === 'ADM';
 // Administrators can manage team tasks, but personal tasks stay with their creator.
@@ -144,16 +145,18 @@ export function createTaskRouter(prisma, requireAuth) {
     const listId = data.listId === undefined ? previous?.listId : data.listId;
     const validateAssignee = !previous || data.assigneeId !== undefined;
     const validateList = Boolean(listId && (!previous || data.listId !== undefined || data.assigneeId !== undefined));
+    // The editor always resends the client; one already linked stays valid even in the trash.
+    const newClientId = data.clientId && data.clientId !== previous?.clientId ? data.clientId : null;
     // Independent validations can share a round trip window without skipping permissions.
     const [assignee, property, client, list] = await Promise.all([
       validateAssignee ? prisma.user.findUnique({ where: { id: assigneeId }, select: { isActive: true } }) : null,
       data.propertyId ? prisma.property.findUnique({ where: { id: data.propertyId }, select: { id: true } }) : null,
-      data.clientId ? prisma.client.findUnique({ where: { id: data.clientId }, select: { id: true } }) : null,
+      newClientId ? prisma.client.findUnique({ where: { id: newClientId, ...NOT_IN_TRASH }, select: { id: true } }) : null,
       validateList ? prisma.taskList.findFirst({ where: { id: listId, ...listScope(user) } }) : null,
     ]);
     if (data.propertyId && !property) throw fail('Imóvel não encontrado.');
     if (validateAssignee && (!assignee || (!assignee.isActive && (!previous || assigneeId !== previous.assigneeId)))) throw fail('Selecione um responsável ativo.');
-    if (data.clientId && !client) throw fail('Cliente não encontrado.');
+    if (newClientId && !client) throw fail('Cliente não encontrado.');
     if (validateList && (!list || (!list.shared && list.ownerId !== assigneeId))) throw fail('Use uma lista compartilhada ou pertencente ao responsável.');
     return assigneeId;
   }
@@ -168,7 +171,7 @@ export function createTaskRouter(prisma, requireAuth) {
   router.get('/clients', async (req, res) => {
     if (!canReadClients(req.taskUser)) throw fail('Acesso negado.', 403);
     const q = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 100) : '';
-    res.json(await prisma.client.findMany({ where: req.query.id ? { id: id(req.query.id) } : q ? { nome: { contains: q, mode: 'insensitive' } } : {}, select: { id: true, nome: true }, orderBy: { nome: 'asc' }, take: 30 }));
+    res.json(await prisma.client.findMany({ where: { ...NOT_IN_TRASH, ...(req.query.id ? { id: id(req.query.id) } : q ? { nome: { contains: q, mode: 'insensitive' } } : {}) }, select: { id: true, nome: true }, orderBy: { nome: 'asc' }, take: 30 }));
   });
   router.get('/properties', async (req, res) => {
     const q = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 100) : '';

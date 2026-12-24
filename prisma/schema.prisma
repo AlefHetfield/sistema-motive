@@ -43,6 +43,9 @@ model Client {
   dataRetomada           DateTime?           @db.Date
   pausadoEm              DateTime?
   pausadoPor             String?
+  // Lixeira: preenchidos quando o cliente é excluído. Consultas de clientes usam NOT_IN_TRASH (api/clientTrash.js).
+  excluidoEm             DateTime?
+  excluidoPor            String?
   simulacoes             HousingSimulation[]
   contratos              Contract[]
   tasks                  Task[]
@@ -100,7 +103,7 @@ model ActivityLog {
   id           Int      @id @default(autoincrement())
   clientId     Int
   clientNome   String
-  action       String // "created", "updated", "status_changed", "stage_changed", "deleted"
+  action       String // "created", "updated", "status_changed", "stage_changed", "deleted", "restored", "purged"
   statusAntes  String?
   statusDepois String?
   etapaAntes   String?

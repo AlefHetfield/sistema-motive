@@ -20,7 +20,8 @@ import { createEngineeringRouter } from './engineeringRoutes.js';
 import { createReleaseRouter } from './releaseRoutes.js';
 import { createMarketRouter } from './marketOverview.js';
 import { lookupReceiptCompany } from './receiptCompany.js';
-import { encodeSession, decodeSession } from './session.js';
+import { createAuth, createSession, destroySession } from './auth.js';
+import { createClientTrashRouter, NOT_IN_TRASH, purgeExpiredClients, reportClients } from './clientTrash.js';
 import { withClientStatusSince } from './clientStatusAge.js';
 import { clientWriteData, presentClient, currentClientUser, createCommissionReportHandler, canAccessClients, requireClientAccess } from './clientCommission.js';
 import { withSignedStage } from './clientSignedStage.js';
@@ -57,68 +58,7 @@ app.use(cookieParser());
 
 // ========== AUTENTICAÇÃO E AUTORIZAÇÃO ==========
 
-// Helpers de sessão via cookies
-const SESSION_COOKIE = 'motive_session';
-
-function createSession(res, payload) {
-  const value = encodeSession(payload);
-  res.cookie(SESSION_COOKIE, value, {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === 'production',
-    sameSite: process.env.NODE_ENV === 'production' ? 'none' : 'lax',
-    maxAge: 8 * 60 * 60 * 1000, // 8 horas
-  });
-}
-
-function destroySession(res) {
-  res.clearCookie(SESSION_COOKIE, {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === 'production',
-    sameSite: process.env.NODE_ENV === 'production' ? 'none' : 'lax',
-    path: '/',
-  });
-}
-
-function readSession(req) {
-  const raw = req.cookies?.[SESSION_COOKIE];
-  if (!raw) return null;
-  try {
-    return decodeSession(raw);
-  } catch {
-    return null;
-  }
-}
-
-// Middleware de autenticação
-function requireAuth(req, res, next) {
-  const session = readSession(req);
-  if (!session) {
-    console.log('[AUTH] Sessão não encontrada - cookies recebidos:', Object.keys(req.cookies || {}));
-    return res.status(401).json({ error: 'Não autenticado' });
-  }
-  req.user = session;
-  next();
-}
-
-function requireRole(...allowedRoles) {
-  return async (req, res, next) => {
-    const session = readSession(req);
-    if (!session) {
-      console.log('[AUTH] Sessão não encontrada - cookies recebidos:', Object.keys(req.cookies || {}));
-      return res.status(401).json({ error: 'Não autenticado' });
-    }
-    let currentUser;
-    try {
-      currentUser = await prisma.user.findUnique({ where: { id: session.id }, select: { id: true, nome: true, role: true, isActive: true } });
-    } catch { return res.status(503).json({ error: 'Não foi possível verificar seu acesso.' }); }
-    if (!currentUser?.isActive || !allowedRoles.includes(currentUser.role)) {
-      console.log('[AUTH] Acesso negado - role:', session.role, 'permitidos:', allowedRoles);
-      return res.status(403).json({ error: 'Acesso negado' });
-    }
-    req.user = currentUser;
-    next();
-  };
-}
+const { requireAuth, requireRole } = createAuth(prisma);
 
 app.use('/api/properties', createPropertyRouter(prisma, requireAuth));
 app.use('/api/matriculas', createMatriculaRouter(requireAuth));
@@ -141,6 +81,8 @@ app.post('/api/receipts/company', requireAuth, async (req, res) => {
 const resolveClientUser = currentClientUser(prisma);
 // Todas as rotas /api/clients/* (dados, contratos, simulações e histórico) ficam fora do alcance do corretor.
 app.use('/api/clients', requireAuth, resolveClientUser, requireClientAccess);
+// Lixeira: exclusão, restauração e o bloqueio das rotas /api/clients/:id de quem está nela.
+app.use('/api/clients', createClientTrashRouter(prisma));
 
 async function getUsersTableColumns() {
   const rows = await prisma.$queryRaw`
@@ -725,11 +667,15 @@ app.post('/api/contracts/from-new-client', requireAuth, resolveClientUser, requi
     const cpfFormatted = cpfDigits.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, '$1.$2.$3-$4');
     const existingClient = await prisma.client.findFirst({
       where: { cpf: { in: [buyer.cpf, cpfDigits, cpfFormatted] } },
-      select: { id: true, nome: true },
+      orderBy: { excluidoEm: { sort: 'asc', nulls: 'first' } },
+      select: { id: true, nome: true, excluidoEm: true },
     });
     if (existingClient) {
+      const name = existingClient.nome || `#${existingClient.id}`;
       return res.status(409).json({
-        error: `O CPF informado já pertence ao cliente ${existingClient.nome || `#${existingClient.id}`}. Selecione o cadastro existente no início do gerador.`,
+        error: existingClient.excluidoEm
+          ? `O CPF informado pertence ao cliente ${name}, que está na lixeira. Restaure o cadastro em Clientes para usá-lo.`
+          : `O CPF informado já pertence ao cliente ${name}. Selecione o cadastro existente no início do gerador.`,
       });
     }
 
@@ -829,8 +775,8 @@ app.get('/api/contracts/:id/download', requireAuth, resolveClientUser, async (re
   if (!contractId) return res.status(400).json({ error: 'ID do contrato inválido.' });
 
   try {
-    const contract = await prisma.contract.findUnique({ where: { id: contractId } });
-    if (!contract) return res.status(404).json({ error: 'Contrato não encontrado.' });
+    const contract = await prisma.contract.findUnique({ where: { id: contractId }, include: { client: { select: { excluidoEm: true } } } });
+    if (!contract || contract.client?.excluidoEm) return res.status(404).json({ error: 'Contrato não encontrado.' });
     if (contract.clientId !== null && !canAccessClients(req.user)) {
       return res.status(403).json({ error: 'Seu perfil não tem acesso aos clientes.' });
     }
@@ -857,9 +803,9 @@ app.delete('/api/contracts/:id', requireAuth, resolveClientUser, async (req, res
   try {
     const contract = await prisma.contract.findUnique({
       where: { id: contractId },
-      include: { client: { select: { nome: true } } },
+      include: { client: { select: { nome: true, excluidoEm: true } } },
     });
-    if (!contract) return res.status(404).json({ error: 'Contrato não encontrado.' });
+    if (!contract || contract.client?.excluidoEm) return res.status(404).json({ error: 'Contrato não encontrado.' });
     if (contract.clientId !== null && !canAccessClients(req.user)) {
       return res.status(403).json({ error: 'Seu perfil não tem acesso aos clientes.' });
     }
@@ -894,6 +840,7 @@ app.post('/api/clients/commission-report', createCommissionReportHandler(prisma)
 app.get('/api/clients', async (req, res) => {
   try {
     const clients = await prisma.client.findMany({
+      where: NOT_IN_TRASH,
       orderBy: {
         createdAt: 'desc', // Ordena os mais recentes primeiro
       },
@@ -909,7 +856,7 @@ app.get('/api/clients/:id', async (req, res) => {
   const { id } = req.params;
   try {
     const client = await prisma.client.findUnique({
-      where: { id: parseInt(id) },
+      where: { id: parseInt(id), ...NOT_IN_TRASH },
     });
     if (!client) {
       return res.status(404).json({ error: 'Cliente não encontrado.' });
@@ -982,7 +929,7 @@ app.put('/api/clients/:id', async (req, res) => {
     const updatedClient = await prisma.$transaction(async tx => {
       // Serialize changes so broker and private commission edits validate the same record.
       await tx.$queryRaw`SELECT "id" FROM "clients" WHERE "id" = ${parseInt(id)} FOR UPDATE`;
-      const clienteAntes = await tx.client.findUnique({ where: { id: parseInt(id) } });
+      const clienteAntes = await tx.client.findUnique({ where: { id: parseInt(id), ...NOT_IN_TRASH } });
       if (!clienteAntes) throw Object.assign(new Error('Cliente não encontrado.'), { status: 404 });
       const { data: clientData, stageChange } = withSignedStage(clientWriteData(req.body, req.user, clienteAntes), clienteAntes);
       const updateData = {
@@ -1043,19 +990,6 @@ app.put('/api/clients/:id', async (req, res) => {
   }
 });
 
-// [DELETE] Deletar um cliente por ID
-app.delete('/api/clients/:id', async (req, res) => {
-  const { id } = req.params;
-  try {
-    await prisma.client.delete({
-      where: { id: parseInt(id) },
-    });
-    res.status(204).send(); // 204 No Content - sucesso, sem corpo na resposta
-  } catch (error) {
-    res.status(500).json({ error: 'Não foi possível deletar o cliente.' });
-  }
-});
-
 // --- RELATÓRIO MENSAL ---
 // Endpoint manual para gerar e enviar (ou salvar) relatório do mês especificado
 // GET /api/reports/monthly/run?month=11&year=2025
@@ -1064,7 +998,7 @@ app.get('/api/reports/monthly/run', requireRole('ADM'), async (req, res) => {
     const now = new Date();
     const month = parseInt(req.query.month) || (now.getMonth() + 1);
     const year = parseInt(req.query.year) || now.getFullYear();
-    const clients = await prisma.client.findMany();
+    const clients = await reportClients(prisma);
     const { workbook, metrics } = buildMonthlyReport(clients, month, year);
     const fileName = buildFileName(month, year);
     const result = await dispatchReport({ workbook, fileName, metrics });
@@ -1088,7 +1022,7 @@ function scheduleReportCron(expression, task, options) {
 scheduleReportCron('0 9 1 * *', async () => {
   try {
     const { month, year } = previousReportMonth();
-    const clients = await prisma.client.findMany();
+    const clients = await reportClients(prisma);
     const { workbook, metrics } = buildMonthlyReport(clients, month, year);
     const fileName = buildFileName(month, year);
     const result = await dispatchReport({ workbook, fileName, metrics });
@@ -1100,13 +1034,25 @@ scheduleReportCron('0 9 1 * *', async () => {
   timezone: process.env.TZ || 'America/Sao_Paulo'
 });
 
+// Lixeira de clientes: todo dia às 03:30, apaga de vez quem passou do prazo.
+cron.schedule('30 3 * * *', async () => {
+  try {
+    const purged = await purgeExpiredClients(prisma);
+    if (purged) console.log(`Lixeira de clientes: ${purged} apagado(s) por prazo`);
+  } catch (err) {
+    console.error('Erro na limpeza da lixeira de clientes:', err.code || err.name);
+  }
+}, {
+  timezone: process.env.TZ || 'America/Sao_Paulo'
+});
+
 // --- RELATÓRIO SEMANAL ---
 // Endpoint manual: /api/reports/weekly/run?start=2025-11-17&end=2025-11-24
 app.get('/api/reports/weekly/run', requireRole('ADM'), async (req, res) => {
   try {
     const end = req.query.end ? new Date(req.query.end) : new Date();
     const start = req.query.start ? new Date(req.query.start) : new Date(end.getTime() - 7*24*60*60*1000);
-    const clients = await prisma.client.findMany();
+    const clients = await reportClients(prisma);
     const { workbook, metrics, newClients } = buildWeeklyReport(clients, start, end);
     const fileName = buildWeeklyFileName(end);
     const result = await dispatchReport({ workbook, fileName, metrics, type: 'weekly', newClients });
@@ -1122,7 +1068,7 @@ scheduleReportCron('5 9 * * 1', async () => {
   try {
     const end = new Date();
     const start = new Date(end.getTime() - 7*24*60*60*1000);
-    const clients = await prisma.client.findMany();
+    const clients = await reportClients(prisma);
     const { workbook, metrics, newClients } = buildWeeklyReport(clients, start, end);
     const fileName = buildWeeklyFileName(end);
     const result = await dispatchReport({ workbook, fileName, metrics, type: 'weekly', newClients });
