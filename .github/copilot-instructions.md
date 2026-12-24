@@ -10,28 +10,20 @@ Este é um CRM imobiliário full-stack com:
 
 ### Principais Modelos de Dados
 - `Client`: Clientes com corretor, responsável, status, processo/venda/remuneração flags
-- `User`: Sistema de autenticação com roles `ADM` e `CORRETOR`
+- `User`: Sistema de autenticação com roles `ADM`, `ASSISTENTE` e `CORRETOR` (o corretor não acessa clientes, agenda nem captação)
 - `ActivityLog`: Histórico de alterações em clientes
 
 ## Autenticação (Cookie-Based)
 
 **Sistema de sessão sem JWT:**
-- Login em `/api/auth/login` retorna cookie `motive_session` (base64 payload)
+- Login em `/api/auth/login` retorna cookie `motive_session` (payload em base64url, assinado com HMAC e válido por 8 horas)
 - Middleware `requireAuth` e `requireRole(...roles)` validam rotas protegidas
-- Frontend usa `AuthContext` com cache localStorage (30 min TTL) para evitar cold starts
-- Keep-alive a cada 10 min mantém o backend acordado (Vercel serverless)
+- Frontend usa `AuthContext`; a API (`/api/auth/me`) é a única fonte de verdade da sessão, sem cache local
 
 **Convenção**: Sempre use `credentials: 'include'` em `fetch()` no frontend.
 
 **Validação de sessão:**
-```javascript
-// Backend: api/server.js
-function readSession(req) {
-  const raw = req.cookies?.[SESSION_COOKIE];
-  if (!raw) return null;
-  return JSON.parse(Buffer.from(raw, 'base64').toString('utf8'));
-}
-```
+`readSession` em [server.js](api/server.js) usa `decodeSession` de [session.js](api/session.js), que confere a assinatura e o prazo. Nunca leia o cookie sem essa checagem.
 
 ## Fluxo de Dados Cliente
 
@@ -73,24 +65,16 @@ notify.error('Falha ao excluir');
 notify.promise(promise, { loading: 'Salvando...', success: 'Pronto!', error: 'Erro' });
 ```
 
-Configuração global em [App.jsx](frontend/src/App.jsx):
-```jsx
-<Toaster position="top-right" theme="light" richColors duration={3000} />
-```
+A configuração global (`<Toaster>`) fica em [App.jsx](frontend/src/App.jsx).
 
 ## Otimizações de Performance
-
-### Cache de Sessão (Frontend)
-- `SESSION_CACHE_KEY` em localStorage com TTL de 30 min
-- Evita cold start de 20s do Vercel em cada validação
-- Implementado em [AuthContext.jsx](frontend/src/context/AuthContext.jsx)
 
 ### Compressão (Backend)
 - Middleware `compression` ativo (nível 6, threshold 1KB)
 - Reduz payloads JSON em até 70%
 
 ### Prisma Connection Pooling
-- `PrismaClient` configurado para pool de conexões serverless
+- A `DATABASE_URL` de produção usa o endereço com pool do Neon
 - Log de queries em desenvolvimento, apenas errors em produção
 
 ## Comandos de Desenvolvimento
@@ -144,11 +128,12 @@ await prisma.activityLog.create({
 
 ## Estrutura de Páginas
 
-- **PDF Editor** (`/pdf-editor`): Rota inicial padrão após login
+- **Tela inicial**: depende do perfil (`HOME_BY_ROLE` em [App.jsx](frontend/src/App.jsx)): ADM no Dashboard, ASSISTENTE em Clientes, CORRETOR no Simulador
+- **Editor de PDF** (`/pdf-editor`)
 - **Dashboard** (`/dashboard`): Métricas, gráficos (apenas ADM)
-- **Clientes** (`/clientes`): Lista CRUD com filtros por status, responsável, flags
-- **Usuários** (`/usuarios`): Gerenciamento ADM/CORRETOR (apenas ADM)
-- **Configurações** (`/configuracoes`): Troca senha, preferências
+- **Clientes** (`/clients`): Lista CRUD com filtros por status, responsável, flags
+- **Usuários** (`/settings?tab=users`): Gerenciamento de perfis (apenas ADM)
+- **Configurações** (`/settings`): Troca senha, preferências
 
 ## Problemas Conhecidos
 
@@ -159,6 +144,7 @@ await prisma.activityLog.create({
 
 - [Schema Prisma](prisma/schema.prisma): Modelos completos
 - [API Routes](api/server.js): Todos os endpoints REST
-- [Auth Flow](frontend/src/context/AuthContext.jsx): Lógica de sessão e cache
+- [Auth Flow](frontend/src/context/AuthContext.jsx): Lógica de sessão
 - [Toast System](frontend/src/hooks/useToast.js): Exemplos de uso
-- [Architecture Diagram](ARCHITECTURE_DIAGRAM.md): Fluxo de otimizações
+- [README](README.md): Como rodar, testar e onde fica cada documento
+- `docs/historico/`: guias antigos; não use como referência

@@ -106,4 +106,4 @@ curl https://sistema-motive.vercel.app/api/health   # consulta o banco uma vez
 
 ## Documentos antigos
 
-`TROUBLESHOOT_RENDER.md`, `TEST_API_RENDER.md`, `HIBERNATION_FIX.md` e outros guias da raiz são da época do Render e da Vercel, e ficaram só como histórico.
+Os guias da época do Render e da Vercel ficam em [docs/historico](docs/historico/README.md), só para consulta.

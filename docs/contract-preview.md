@@ -11,17 +11,11 @@ Instale LibreOffice, ou extraia uma distribuição oficial em
 `.local/tools/libreoffice` (com `program/soffice.exe`). Alternativamente configure
 `LIBREOFFICE_PATH` com o caminho absoluto do executável e reinicie a API.
 
-## Hospedagem Render
+## Produção
 
-O runtime Node atual não fornece LibreOffice. O Dockerfile na raiz inclui o
-conversor e fontes de substituição compatíveis. Antes de publicar esta função,
-mude o runtime do serviço existente para Docker, usando esse Dockerfile.
-Preserve todas as variáveis de ambiente existentes; não crie um banco novo.
-A migração do runtime e o deploy precisam ser feitos no Render, não ocorrem
-apenas por adicionar o Dockerfile ao repositório. O render.yaml foi mantido
-inalterado para não migrar a infraestrutura implicitamente.
-
-Referência: https://render.com/docs/native-runtimes
+A API roda em Docker no AWS Lightsail. O [Dockerfile](../Dockerfile) já inclui o
+LibreOffice e fontes de substituição compatíveis. A publicação está descrita no
+[guia de publicação](../BACKEND_DEPLOY.md).
 
 ## Limites e validação
 

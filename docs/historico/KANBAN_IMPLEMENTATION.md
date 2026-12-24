@@ -276,7 +276,7 @@ transition={{ delay: index * 0.01 }} // reduzir de 0.05
 
 - [dnd-kit Documentation](https://docs.dndkit.com/)
 - [Framer Motion API](https://www.framer.com/motion/)
-- [Sistema Motive - Instruções Copilot](.github/copilot-instructions.md)
+- [Sistema Motive - Instruções Copilot](../../.github/copilot-instructions.md)
 
 ---
 

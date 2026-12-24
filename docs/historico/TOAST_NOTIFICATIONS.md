@@ -292,5 +292,5 @@ Integrar toast notifications em:
 ## Referências
 
 - [Documentação Sonner](https://sonner.emilkowal.ski/)
-- [useToast Hook](./frontend/src/hooks/useToast.js)
-- [Configuração Toaster](./frontend/src/App.jsx)
+- [useToast Hook](../../frontend/src/hooks/useToast.js)
+- [Configuração Toaster](../../frontend/src/App.jsx)

@@ -36,7 +36,7 @@ Acesse `http://localhost:5173/login` e use as credenciais do administrador:
 
 ```
 📧 Email: admin@motive.com
-🔑 Senha: admin123
+🔑 Senha: (removida deste documento)
 ```
 
 ⚠️ **IMPORTANTE**: Troque a senha após o primeiro login!
@@ -151,7 +151,7 @@ Como admin, você pode:
 
 ### "Credenciais inválidas"
 - Verifique email e senha
-- Use `admin@motive.com` / `admin123` para o admin inicial
+- Use `admin@motive.com` / `(removida deste documento)` para o admin inicial
 - Senha é case-sensitive
 
 ### "Acesso negado"

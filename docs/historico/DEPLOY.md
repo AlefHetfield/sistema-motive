@@ -191,4 +191,4 @@ Seu sistema está no ar em: `https://seu-projeto.vercel.app`
 
 **Credenciais padrão (TROQUE IMEDIATAMENTE):**
 - Email: admin@motive.com
-- Senha: admin123
+- Senha: (removida deste documento)
