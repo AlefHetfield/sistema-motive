@@ -142,7 +142,7 @@ function CityChips({ chips, activeCity, onToggle, className }) {
     {chips.map(({ city, count, color }) => {
       const active = activeCity === city;
       return <button key={city} type="button" aria-pressed={active} onClick={() => onToggle(city)} title={active ? 'Mostrar todas as cidades' : `Mostrar só ${city}`}
-        className={`inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 text-[11px] font-bold shadow-sm backdrop-blur transition ${active
+        className={`inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 compact:px-2 text-[11px] font-bold shadow-sm backdrop-blur transition ${active
           ? 'border-primary bg-primary text-white'
           : `border-gray-200 bg-white/95 text-gray-700 hover:border-primary/30 hover:text-primary ${activeCity ? 'opacity-75 hover:opacity-100' : ''}`}`}>
         <span className="h-2.5 w-2.5 shrink-0 rounded-full ring-2 ring-white" style={{ backgroundColor: color }} aria-hidden="true" />
@@ -291,7 +291,7 @@ function PropertyDetail({ property, onClose, onEdit, onDelete, onToggleFavorite,
     <aside ref={panelRef} role={expanded ? 'dialog' : undefined} aria-modal={expanded || undefined} aria-labelledby={titleId}
       className={`fixed flex min-h-0 flex-col overflow-hidden border border-slate-200 bg-white shadow-2xl ${expanded ? 'z-[90]' : mapExpanded ? 'z-[84]' : 'z-[60]'} ${mobile
         ? `inset-x-0 bottom-0 rounded-t-2xl ${expanded ? 'h-[90dvh]' : 'max-h-[65dvh]'}`
-        : expanded ? 'inset-x-4 inset-y-4 mx-auto max-w-3xl rounded-2xl' : `bottom-3 right-4 w-[390px] rounded-2xl ${mapExpanded ? 'top-3' : 'top-[148px]'}`}`}>
+        : expanded ? 'inset-x-4 inset-y-4 mx-auto max-w-3xl rounded-2xl' : `bottom-3 right-4 w-[390px] rounded-2xl ${mapExpanded ? 'top-3' : 'top-[148px] compact:top-[116px]'}`}`}>
       {summary ? <div className="mobile-safe-bottom overflow-y-auto p-4">
         <div className="flex items-start gap-3">
           <div className="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-slate-100">
@@ -839,7 +839,7 @@ export default function PropertiesMap({ active = true, onOpenEngineering, onCrea
             )}
           </div>
           {/* Acima do logo do Google (que não pode ficar coberto) e longe dos botões do mapa, à direita. */}
-          {!mobile && <CityChips chips={cityChips} activeCity={filters.city} onToggle={toggleCityFilter} className="absolute bottom-8 left-3 z-10 flex max-w-[calc(100%-80px)] flex-wrap gap-1.5" />}
+          {!mobile && <CityChips chips={cityChips} activeCity={filters.city} onToggle={toggleCityFilter} className="no-scrollbar absolute bottom-8 left-3 z-10 flex max-w-[calc(100%-80px)] flex-wrap gap-1.5 compact:flex-nowrap compact:gap-1 compact:overflow-x-auto" />}
         </main>
       </div>
 

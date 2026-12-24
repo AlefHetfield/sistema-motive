@@ -335,7 +335,7 @@ export default function KanbanBoard({ clients, brokerSuggestions = [], onUpdate,
       >
         <div ref={boardRef} onScroll={trackVisiblePhase} className="kanban-scroll flex w-full gap-3 overflow-x-auto pb-4 lg:snap-x lg:snap-mandatory">
           {STATUS_OPTIONS.filter((status) => !mobile || status === mobileStatus).map((status) => (
-            <div key={status} data-kanban-status={status} className={`w-full flex-shrink-0 lg:snap-start ${clientsByStatus[status].length ? 'lg:w-[300px]' : 'lg:w-[76px]'}`}>
+            <div key={status} data-kanban-status={status} className={`w-full flex-shrink-0 lg:snap-start ${clientsByStatus[status].length ? 'lg:w-[300px] compact:w-[264px]' : 'lg:w-[76px] compact:w-[64px]'}`}>
               <KanbanColumn
                 status={status}
                 compact={!mobile && clientsByStatus[status].length === 0}

@@ -34,6 +34,17 @@
         document.querySelector('meta[name="theme-color"]').content = theme === 'dark' ? '#101820' : '#F6F8F9';
       })();
     </script>
+    <script>
+      // Mesma regra de src/utils/interfaceSize.js, antes de desenhar a página.
+      (() => {
+        let size = null;
+        try { size = localStorage.getItem('motive-interface-size'); } catch { /* Automático sem armazenamento. */ }
+        let small = false;
+        try { small = matchMedia('(min-width: 1024px) and (max-width: 1399px), (min-width: 1024px) and (max-height: 759px)').matches; } catch { /* Tamanho normal. */ }
+        const compact = size === 'compact' || (size !== 'comfortable' && small);
+        document.documentElement.dataset.density = compact ? 'compact' : 'comfortable';
+      })();
+    </script>
     
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Sistema Motive | CRM</title>

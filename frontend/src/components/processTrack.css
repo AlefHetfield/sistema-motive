@@ -97,6 +97,15 @@
     .process-track-label-short { display: block; }
 }
 
+/* Interface compacta: trilho mais baixo, para a lista de clientes começar mais cedo. */
+@media (min-width: 1024px) {
+    html[data-density="compact"] .process-track-step { height: 40px; gap: 9px; padding-inline: 18px 10px; }
+    html[data-density="compact"] .process-track-count { font-size: 19px; }
+    html[data-density="compact"] .process-track-text { gap: 1px; }
+    html[data-density="compact"] .process-track-label { font-size: 12px; line-height: 14px; }
+    html[data-density="compact"] .process-track-alert { font-size: 11px; line-height: 12px; }
+}
+
 .process-steps { display: inline-flex; flex-shrink: 0; gap: 3px; padding-inline: 2px; }
 .process-steps > [data-state] { width: 5px; height: 15px; border-radius: 1px; transform: skewX(-16deg); background: var(--step-next); }
 .process-steps > [data-state="done"] { background: var(--step-done); }

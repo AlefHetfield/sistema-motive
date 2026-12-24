@@ -8,13 +8,33 @@ import { downloadPropertiesBackup, fetchCalendarStatus } from '../services/api';
 
 import { API_BASE_URL } from '../config/api';
 import { useTheme } from '../context/ThemeContext';
-import { Palette, Sun, Moon, Monitor } from 'lucide-react';
+import { Palette, Sun, Moon, Monitor, Rows2, Rows4 } from 'lucide-react';
+import { useInterfaceSize } from '../utils/interfaceSize';
 import { controlClass } from '../components/ui/styles';
 
 const UserManagement = lazy(() => import('./UserManagement'));
 
+function ChoiceCards({ label, name, choices, value, onChange }) {
+    return <div role="radiogroup" aria-label={label} className="mt-5 grid gap-3 sm:grid-cols-3">
+            {choices.map(choice => {
+                const Icon = choice.icon;
+                const selected = value === choice.value;
+                return <label key={choice.value} className={`flex cursor-pointer flex-col gap-3 rounded-xl border p-4 transition hover:border-primary/40 ${selected ? 'border-primary bg-primary/5 ring-1 ring-primary/20' : 'border-slate-200 bg-white'}`}>
+                    <span className="flex items-center justify-between"><Icon size={22} aria-hidden="true" className={selected ? 'text-primary' : 'text-slate-500'} /><input type="radio" name={name} aria-label={choice.label} value={choice.value} checked={selected} onChange={() => onChange(choice.value)} className="h-4 w-4 accent-primary" /></span>
+                    <span><span className="block text-sm font-semibold text-slate-800">{choice.label}</span><span className="mt-1 block text-xs leading-5 text-slate-500">{choice.description}</span></span>
+                </label>;
+            })}
+        </div>;
+}
+
 function AppearanceSettings() {
     const { theme, resolvedTheme, setTheme } = useTheme();
+    const { size, compact, setSize } = useInterfaceSize();
+    const sizes = [
+        { value: 'compact', label: 'Compacto', description: 'Letras e botões menores: cabe mais na tela.', icon: Rows4 },
+        { value: 'comfortable', label: 'Confortável', description: 'Tamanho normal, com mais espaço.', icon: Rows2 },
+        { value: 'auto', label: 'Automático', description: 'Compacto em telas pequenas, normal nas grandes.', icon: Monitor },
+    ];
     const choices = [
         { value: 'light', label: 'Claro', description: 'Fundos claros e contraste suave.', icon: Sun },
         { value: 'dark', label: 'Escuro', description: 'Fundos escuros para trabalhar com menos luminosidade.', icon: Moon },
@@ -23,16 +43,14 @@ function AppearanceSettings() {
     return <section className="max-w-3xl">
         <h2 className="text-lg font-semibold text-gray-900">Aparência</h2>
         <p className="mt-1 text-sm leading-6 text-gray-500">Escolha como prefere visualizar o sistema. A preferência fica salva neste navegador.</p>
-        <div role="radiogroup" aria-label="Tema de aparência" className="mt-5 grid gap-3 sm:grid-cols-3">
-            {choices.map(choice => {
-                const Icon = choice.icon;
-                return <label key={choice.value} className={`flex cursor-pointer flex-col gap-3 rounded-xl border p-4 transition hover:border-primary/40 ${theme === choice.value ? 'border-primary bg-primary/5 ring-1 ring-primary/20' : 'border-slate-200 bg-white'}`}>
-                    <span className="flex items-center justify-between"><Icon size={22} aria-hidden="true" className={theme === choice.value ? 'text-primary' : 'text-slate-500'} /><input type="radio" name="appearance-theme" aria-label={choice.label} value={choice.value} checked={theme === choice.value} onChange={() => setTheme(choice.value)} className="h-4 w-4 accent-primary" /></span>
-                    <span><span className="block text-sm font-semibold text-slate-800">{choice.label}</span><span className="mt-1 block text-xs leading-5 text-slate-500">{choice.description}</span></span>
-                </label>;
-            })}
-        </div>
+        <ChoiceCards label="Tema de aparência" name="appearance-theme" choices={choices} value={theme} onChange={setTheme} />
         {theme === 'system' && <p role="status" className="mt-4 text-xs text-gray-500">O dispositivo está usando o tema {resolvedTheme === 'dark' ? 'escuro' : 'claro'}.</p>}
+        <div className="mt-8 hidden border-t border-slate-200 pt-6 lg:block">
+            <h2 className="text-lg font-semibold text-gray-900">Tamanho da interface</h2>
+            <p className="mt-1 text-sm leading-6 text-gray-500">Vale só neste computador. No celular o tamanho não muda.</p>
+            <ChoiceCards label="Tamanho da interface" name="interface-size" choices={sizes} value={size} onChange={setSize} />
+            {size === 'auto' && <p role="status" className="mt-4 text-xs text-gray-500">Nesta tela, o sistema está usando o tamanho {compact ? 'compacto' : 'confortável'}.</p>}
+        </div>
     </section>;
 }
 

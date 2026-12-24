@@ -485,7 +485,7 @@ export default function PropertyMap({ properties, selectedPropertyId, hoveredPro
 
   if (!googleMapsIsConfigured || mapError) {
     return (
-      <div className="flex h-full min-h-0 lg:min-h-[520px] items-center justify-center bg-gradient-to-br from-slate-100 to-blue-50 p-6">
+      <div className="flex h-full min-h-0 items-center justify-center bg-gradient-to-br from-slate-100 to-blue-50 p-6">
         <div className="max-w-md rounded-2xl border border-amber-200 bg-white p-6 text-center shadow-sm">
           <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-amber-50 text-amber-600"><MapPinned className="h-7 w-7" /></span>
           <h2 className="mt-4 text-lg font-bold text-gray-900">Mapa aguardando configuração</h2>
@@ -497,7 +497,7 @@ export default function PropertyMap({ properties, selectedPropertyId, hoveredPro
   }
 
   return (
-    <div ref={wrapperRef} className="relative h-full min-h-0 lg:min-h-[520px] w-full" onContextMenu={event => event.preventDefault()}>
+    <div ref={wrapperRef} className="relative h-full min-h-0 w-full" onContextMenu={event => event.preventDefault()}>
       <div ref={containerRef} data-theme-surface="paper" className="absolute inset-0" aria-label="Mapa dos imóveis" />
       {mapReady && <div role="group" aria-label="Controles do mapa" className="absolute bottom-[76px] right-2.5 z-10 flex flex-col gap-2">
         <div className="hidden flex-col overflow-hidden rounded-xl border border-gray-200 bg-white shadow-lg sm:flex">

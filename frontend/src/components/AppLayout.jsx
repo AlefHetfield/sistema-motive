@@ -15,16 +15,23 @@ import useReleaseAnnouncements from '../hooks/useReleaseAnnouncements';
 import { Suspense } from 'react';
 import LoadingAnimation from './LoadingAnimation';
 import { useTheme } from '../context/ThemeContext';
-import { Sun, Moon, Monitor, Check } from 'lucide-react';
+import { Sun, Moon, Monitor, Check, Rows2, Rows4 } from 'lucide-react';
+import { useInterfaceSize } from '../utils/interfaceSize';
 
 function ThemeMenu() {
     const { theme, setTheme } = useTheme();
+    const { size, setSize } = useInterfaceSize();
     const menuRef = useRef(null);
     const triggerRef = useRef(null);
     const choices = [
         { value: 'light', label: 'Claro', icon: Sun },
         { value: 'dark', label: 'Escuro', icon: Moon },
         { value: 'system', label: 'Automático', icon: Monitor },
+    ];
+    const sizes = [
+        { value: 'compact', label: 'Compacto', icon: Rows4 },
+        { value: 'comfortable', label: 'Confortável', icon: Rows2 },
+        { value: 'auto', label: 'Automático', icon: Monitor },
     ];
     const selected = choices.find(choice => choice.value === theme) || choices[2];
     const Icon = selected.icon;
@@ -54,6 +61,13 @@ function ThemeMenu() {
                 const ChoiceIcon = choice.icon;
                 return <button key={choice.value} type="button" aria-pressed={theme === choice.value} onClick={() => { setTheme(choice.value); menuRef.current.open = false; triggerRef.current?.focus(); }} className={`flex min-h-10 w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm outline-none transition focus-visible:ring-2 focus-visible:ring-primary/30 ${theme === choice.value ? 'bg-primary/10 font-semibold text-primary' : 'text-slate-600 hover:bg-slate-50'}`}><ChoiceIcon size={16} aria-hidden="true" /><span className="flex-1">{choice.label}</span>{theme === choice.value && <Check size={15} aria-hidden="true" />}</button>;
             })}
+            <div role="group" aria-label="Tamanho da interface" className="mt-1.5 hidden border-t border-slate-200 pt-1.5 lg:block">
+                <p className="px-2.5 py-1.5 text-[11px] font-semibold text-slate-500">Tamanho da interface</p>
+                {sizes.map(choice => {
+                    const ChoiceIcon = choice.icon;
+                    return <button key={choice.value} type="button" aria-pressed={size === choice.value} onClick={() => { setSize(choice.value); menuRef.current.open = false; triggerRef.current?.focus(); }} className={`flex min-h-10 w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm outline-none transition focus-visible:ring-2 focus-visible:ring-primary/30 ${size === choice.value ? 'bg-primary/10 font-semibold text-primary' : 'text-slate-600 hover:bg-slate-50'}`}><ChoiceIcon size={16} aria-hidden="true" /><span className="flex-1">{choice.label}</span>{size === choice.value && <Check size={15} aria-hidden="true" />}</button>;
+                })}
+            </div>
         </div>
     </details>;
 }
@@ -321,7 +335,7 @@ const AppLayout = () => {
                 role={mobileOpen ? 'dialog' : undefined}
                 aria-modal={mobileOpen || undefined}
                 className={`fixed flex flex-col overflow-hidden bg-secondary text-white ${
-                    mobile ? `left-0 top-0 z-[80] h-dvh w-[min(20rem,85vw)] transform-gpu shadow-2xl [backface-visibility:hidden] will-change-transform transition-transform duration-300 ease-out motion-reduce:transition-none ${mobileOpen ? 'translate-x-0' : '-translate-x-[105%]'}` : `bottom-3 left-3 top-3 z-[80] rounded-[22px] border border-white/10 shadow-[0_20px_50px_rgba(15,30,43,0.22)] transition-[width] duration-200 ${sidebarExpanded ? 'w-[244px]' : 'w-16'}`
+                    mobile ? `left-0 top-0 z-[80] h-dvh w-[min(20rem,85vw)] transform-gpu shadow-2xl [backface-visibility:hidden] will-change-transform transition-transform duration-300 ease-out motion-reduce:transition-none ${mobileOpen ? 'translate-x-0' : '-translate-x-[105%]'}` : `bottom-3 left-3 top-3 z-[80] rounded-[22px] border border-white/10 shadow-[0_20px_50px_rgba(15,30,43,0.22)] transition-[width] duration-200 ${sidebarExpanded ? 'w-[244px] compact:w-[234px]' : 'w-16'}`
                 }`}
                 onMouseEnter={openSidebarSoon}
                 onMouseLeave={closeSidebar}
@@ -350,7 +364,7 @@ const AppLayout = () => {
                             {navGroups.map((group, groupIndex) => (
                                 <section key={group.label} className={groupIndex === 0 ? '' : 'mt-3'}>
                                     {sidebarExpanded ? (
-                                        <p className="mb-1.5 flex items-center gap-2 px-3 text-[10px] font-bold uppercase tracking-[0.14em] text-slate-400"><span className={`h-1.5 w-1.5 rounded-full ${GROUP_TONES[group.label]?.dot || 'bg-slate-400'}`} />{group.label}</p>
+                                        <p className="mb-1.5 flex items-center gap-2 px-3 text-[10px] font-bold uppercase tracking-[0.14em] compact:tracking-[0.06em] text-slate-400"><span className={`h-1.5 w-1.5 rounded-full ${GROUP_TONES[group.label]?.dot || 'bg-slate-400'}`} />{group.label}</p>
                                     ) : groupIndex > 0 ? (
                                         <div className="mx-2 mb-2 border-t border-white/10" />
                                     ) : null}
@@ -414,8 +428,8 @@ const AppLayout = () => {
             </aside>
             
             {/* Conteúdo Principal - Agora com padding-left para compensar a sidebar */}
-            <main inert={mobileOpen} className={`flex h-full min-w-0 flex-1 flex-col overflow-hidden bg-background transition-[padding] duration-200 ${mobile ? 'pl-0' : sidebarPinned ? 'pl-[268px]' : 'pl-[88px]'}`}>
-                <header className="workspace-topbar relative z-[70] flex h-16 shrink-0 items-center justify-between gap-2 px-3 lg:h-[76px] lg:px-7">
+            <main inert={mobileOpen} className={`flex h-full min-w-0 flex-1 flex-col overflow-hidden bg-background transition-[padding] duration-200 ${mobile ? 'pl-0' : sidebarPinned ? 'pl-[268px] compact:pl-[256px]' : 'pl-[88px] compact:pl-[78px]'}`}>
+                <header className="workspace-topbar relative z-[70] flex h-16 shrink-0 items-center justify-between gap-2 px-3 lg:h-[76px] lg:px-7 compact:h-[52px]">
                     {mobile && <button ref={menuButtonRef} type="button" onClick={() => setMobileMenu(location.key)} aria-label="Abrir menu" aria-expanded={mobileOpen} aria-controls="sidebar" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-primary hover:bg-gray-100"><Menu size={23} /></button>}
                     <div className="flex min-w-0 items-center gap-3">
                         {currentPage?.icon && (
@@ -434,7 +448,7 @@ const AppLayout = () => {
                                     </span>
                                 )}
                             </div>
-                            <p className="mt-1 hidden truncate text-xs text-gray-500 lg:block">
+                            <p className="mt-1 hidden truncate text-xs text-gray-500 lg:block compact:hidden">
                                 {(user?.role === 'CORRETOR' && brokerPageDescriptions[location.pathname]) || pageDescriptions[location.pathname] || 'Ferramentas para a operação da Motive.'}
                             </p>
                         </div>

@@ -12,6 +12,13 @@ body,
 
 body { overflow-x: hidden; }
 
+/* Interface compacta (utils/interfaceSize.js): quase tudo é medido em rem e encolhe junto com a base. */
+@media (min-width: 1024px) {
+    html[data-density="compact"] { font-size: 87.5%; }
+    /* Letra mínima de 11px: vale também para as medidas fixas. */
+    html[data-density="compact"] :is(.text-\[9px\], .text-\[10px\]) { font-size: 11px; }
+}
+
 /* Keep form controls readable without triggering zoom on mobile Safari. */
 @media (max-width: 1023px) {
     input:not([type="checkbox"]):not([type="radio"]),

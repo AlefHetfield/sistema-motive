@@ -1254,7 +1254,7 @@ const ClientsList = () => {
     );
 
     return (
-        <div id="active-clients-content" className="fade-in mx-auto min-h-full w-full max-w-[1600px] min-w-0 p-3 sm:px-7 sm:pb-7 sm:pt-3">
+        <div id="active-clients-content" className="fade-in mx-auto min-h-full w-full max-w-[1600px] min-w-0 p-3 sm:px-7 sm:pb-7 sm:pt-3 compact:px-4">
             {/* Abas e trilho rolam com a página; só a busca e os atalhos ficam fixos no topo. */}
             {mobile ? <div className="flex items-center gap-1"><div className="min-w-0 flex-1">{tabList}</div>{trashButton}</div> : (
                 <div className="flex flex-wrap items-center justify-between gap-3">

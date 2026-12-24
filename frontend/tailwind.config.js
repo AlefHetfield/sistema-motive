@@ -1,3 +1,5 @@
+import plugin from 'tailwindcss/plugin.js';
+
 /** @type {import('tailwindcss').Config} */
 export default {
   darkMode: 'class',
@@ -7,6 +9,10 @@ export default {
   ],
   theme: {
     extend: {
+      fontSize: {
+        // No modo compacto a base encolhe, mas a letra pequena para em 11px.
+        xs: ['max(11px, 0.75rem)', { lineHeight: '1rem' }],
+      },
       colors: {
         primary: '#315B78',
         secondary: '#172F43',
@@ -96,5 +102,8 @@ export default {
       },
     },
   },
-  plugins: [],
+  plugins: [
+    // compact: só no computador e com a interface compacta (utils/interfaceSize.js).
+    plugin(({ addVariant }) => addVariant('compact', '@media (min-width: 1024px) { html[data-density="compact"] & }')),
+  ],
 }
