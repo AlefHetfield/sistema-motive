@@ -58,7 +58,7 @@ export default function PropertiesWorkspace() {
   }
 
   return <div className="flex h-full min-h-[400px] min-w-0 flex-col overflow-hidden">
-    <header className="flex shrink-0 items-center justify-between gap-3 border-b border-slate-200 bg-white px-3 py-2 lg:px-5">
+    <header className="flex shrink-0 items-center justify-between gap-3 border-b border-slate-200 bg-white px-3 py-1 lg:px-5 lg:py-2">
       <nav aria-label="Áreas de imóveis" className="flex min-w-0 flex-1 gap-1 overflow-x-auto lg:flex-none">
         {[{ value: 'map', label: 'Mapa', icon: MapPinned }, ...(canManageEngineerings ? [{ value: 'engineerings', label: 'Engenharias', icon: HardHat }] : []), ...(canAccessProspects ? [{ value: 'captacao', label: 'Captação', icon: ClipboardList }] : [])].map(tab => {
           const Icon = tab.icon;

@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, Copy, Expand, Focus, MapPin, MapPinned, Minus, Plus, Shrink } from 'lucide-react';
 import { toast } from 'sonner';
 import { googleMapsIsConfigured, loadGoogleMaps } from '../../lib/googleMaps';
 import { propertyMarkerColor } from './propertyConstants';
+import { hasCoordinates, isInArea } from '../../utils/propertyMapView';
 import { useTheme } from '../../context/ThemeContext';
 import { propertyMapThemeOptions } from './propertyMapTheme';
 
@@ -225,7 +226,10 @@ function MapControlButton({ label, onClick, pressed, children }) {
   return <button type="button" onClick={onClick} aria-label={label} title={label} aria-pressed={pressed} className="flex h-10 w-10 items-center justify-center text-gray-600 transition hover:bg-gray-50 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/40">{children}</button>;
 }
 
-export default function PropertyMap({ properties, selectedPropertyId, hoveredPropertyId, locatedAddress, onSelect, onHover, onCreateAtLocation, expanded = false, onToggleExpanded }) {
+// placeFilter: busca e cidade (levam o mapa até o resultado). attributeFilter: os outros filtros (o mapa fica no bairro).
+// focusPoint: ponto para onde ir uma vez, como o imóvel recém-cadastrado.
+// onAreaChange: recebe a área visível, ou null enquanto o mapa ainda vai se enquadrar.
+export default function PropertyMap({ properties, selectedPropertyId, hoveredPropertyId, locatedAddress, placeFilter = '', attributeFilter = '', focusPoint = null, fitRequest = 0, onAreaChange, onSelect, onHover, onCreateAtLocation, expanded = false, onToggleExpanded }) {
   const { resolvedTheme } = useTheme();
   const mapThemeRef = useRef(resolvedTheme);
   const wrapperRef = useRef(null);
@@ -233,8 +237,10 @@ export default function PropertyMap({ properties, selectedPropertyId, hoveredPro
   const mapRef = useRef(null);
   const markersRef = useRef([]);
   const locatedMarkerRef = useRef(null);
-  const fittedPropertiesKeyRef = useRef('');
-  const mappedRef = useRef([]);
+  const cameraRef = useRef({ fitted: false, propertiesKey: '', placeFilter: '', attributeFilter: '', focusPoint: null, locatedAddress: null });
+  const areaRef = useRef(null);
+  const pendingFitRef = useRef(false);
+  const onAreaChangeRef = useRef(onAreaChange);
   const onSelectRef = useRef(onSelect);
   const onHoverRef = useRef(onHover);
   const onCreateAtLocationRef = useRef(onCreateAtLocation);
@@ -244,6 +250,21 @@ export default function PropertyMap({ properties, selectedPropertyId, hoveredPro
   const [mapReady, setMapReady] = useState(false);
   const [contextMenu, setContextMenu] = useState(null);
   const [zoomTier, setZoomTier] = useState('dots');
+  const mapped = useMemo(() => properties.filter(hasCoordinates), [properties]);
+  const mappedRef = useRef(mapped);
+
+  const reportArea = useCallback(area => {
+    areaRef.current = area;
+    onAreaChangeRef.current?.(area);
+  }, []);
+  const isVisible = () => containerRef.current?.clientWidth > 0;
+  // Escondido (lista do celular, outra aba), o Google não sabe enquadrar: espera o mapa aparecer.
+  const fitAll = useCallback(() => {
+    if (!mapRef.current || !mappedRef.current.length) return;
+    reportArea(null);
+    pendingFitRef.current = !isVisible();
+    if (!pendingFitRef.current) fitToProperties(mapRef.current, mappedRef.current);
+  }, [reportArea]);
 
   useEffect(() => {
     mapThemeRef.current = resolvedTheme;
@@ -252,6 +273,8 @@ export default function PropertyMap({ properties, selectedPropertyId, hoveredPro
 
   useEffect(() => { onSelectRef.current = onSelect; }, [onSelect]);
   useEffect(() => { onHoverRef.current = onHover; }, [onHover]);
+  useEffect(() => { onAreaChangeRef.current = onAreaChange; }, [onAreaChange]);
+  useEffect(() => { mappedRef.current = mapped; }, [mapped]);
   useEffect(() => { onCreateAtLocationRef.current = onCreateAtLocation; }, [onCreateAtLocation]);
   useEffect(() => { selectedPropertyIdRef.current = selectedPropertyId; }, [selectedPropertyId]);
 
@@ -280,6 +303,12 @@ export default function PropertyMap({ properties, selectedPropertyId, hoveredPro
           onSelectRef.current(null);
         });
         mapRef.current.addListener('dragstart', () => setContextMenu(null));
+        mapRef.current.addListener('idle', () => {
+          const bounds = isVisible() && !pendingFitRef.current && mapRef.current?.getBounds();
+          if (!bounds) return;
+          const [northEast, southWest] = [bounds.getNorthEast(), bounds.getSouthWest()];
+          reportArea({ north: northEast.lat(), east: northEast.lng(), south: southWest.lat(), west: southWest.lng() });
+        });
         mapRef.current.addListener('zoom_changed', () => {
           setContextMenu(null);
           const tier = markerTier(mapRef.current?.getZoom() ?? 12);
@@ -306,7 +335,7 @@ export default function PropertyMap({ properties, selectedPropertyId, hoveredPro
       })
       .catch(error => active && setMapError(error.message));
     return () => { active = false; };
-  }, []);
+  }, [reportArea]);
 
   useEffect(() => {
     if (!mapReady || !containerRef.current) return;
@@ -315,11 +344,12 @@ export default function PropertyMap({ properties, selectedPropertyId, hoveredPro
       const map = mapRef.current;
       const center = map?.getCenter();
       window.google?.maps?.event.trigger(map, 'resize');
-      if (center) map.setCenter(center);
+      if (pendingFitRef.current) fitAll();
+      else if (center) map.setCenter(center);
     });
     observer.observe(containerRef.current);
     return () => observer.disconnect();
-  }, [mapReady]);
+  }, [fitAll, mapReady]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -329,8 +359,6 @@ export default function PropertyMap({ properties, selectedPropertyId, hoveredPro
       favoriteMarker?.setMap(null);
     });
 
-    // Sem coordenada não entra no mapa (Number(null) daria 0 e jogaria o pin no meio do oceano).
-    const mapped = properties.filter(property => [property.latitude, property.longitude].every(value => value !== null && value !== undefined && value !== '' && Number.isFinite(Number(value))));
     const markers = mapped.map(property => {
       const position = { lat: Number(property.latitude), lng: Number(property.longitude) };
       const marker = new window.google.maps.Marker({
@@ -358,14 +386,34 @@ export default function PropertyMap({ properties, selectedPropertyId, hoveredPro
       return { marker, favoriteMarker, property };
     });
     markersRef.current = markers;
-    mappedRef.current = mapped;
+  }, [mapReady, mapped]);
 
-    const propertiesKey = mapped.map(property => `${property.id}:${property.latitude}:${property.longitude}`).sort().join('|');
-    if (propertiesKey !== fittedPropertiesKeyRef.current) {
-      fittedPropertiesKeyRef.current = propertiesKey;
-      fitToProperties(map, mapped);
+  // Só busca, cidade ou um ponto pedido movem o mapa. Cadastrar, editar, favoritar e os outros filtros deixam
+  // o mapa onde está; a exceção é um filtro que não deixa nenhum resultado na área visível.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!mapReady || !map) return;
+    const last = cameraRef.current;
+    const propertiesKey = mapped.map(property => property.id).sort().join('|');
+    const resultsChanged = propertiesKey !== last.propertiesKey;
+    const placeChanged = placeFilter !== last.placeFilter;
+    const attributeChanged = attributeFilter !== last.attributeFilter;
+    const goToPoint = focusPoint && focusPoint !== last.focusPoint;
+    const goToAddress = locatedAddress && locatedAddress !== last.locatedAddress;
+    const nothingInView = !areaRef.current || !mapped.some(property => isInArea(property, areaRef.current));
+    cameraRef.current = { fitted: last.fitted || mapped.length > 0, propertiesKey, placeFilter, attributeFilter, focusPoint, locatedAddress };
+
+    if (goToPoint) {
+      pendingFitRef.current = false;
+      if (!isVisible()) reportArea(null);
+      map.panTo({ lat: Number(focusPoint.latitude), lng: Number(focusPoint.longitude) });
+      if ((map.getZoom() || 0) < 16) map.setZoom(16);
+    } else if (goToAddress) {
+      pendingFitRef.current = false;
+    } else if (mapped.length && (!last.fitted || (resultsChanged && (placeChanged || (attributeChanged && nothingInView))))) {
+      fitAll();
     }
-  }, [mapReady, properties]);
+  }, [attributeFilter, fitAll, focusPoint, locatedAddress, mapReady, mapped, placeFilter, reportArea]);
 
   // Também roda depois de recriar os pins (properties), para aplicar destaque e zoom atuais.
   useEffect(() => {
@@ -405,6 +453,8 @@ export default function PropertyMap({ properties, selectedPropertyId, hoveredPro
     if ((mapRef.current.getZoom() || 0) < 17) mapRef.current.setZoom(17);
   }, [locatedAddress, mapReady]);
 
+  useEffect(() => { if (fitRequest) fitAll(); }, [fitAll, fitRequest]);
+
   const createAtLocation = () => {
     if (!contextMenu) return;
     const location = { latitude: contextMenu.latitude, longitude: contextMenu.longitude };
@@ -418,7 +468,7 @@ export default function PropertyMap({ properties, selectedPropertyId, hoveredPro
   };
   const showAllProperties = () => {
     setContextMenu(null);
-    if (mapRef.current) fitToProperties(mapRef.current, mappedRef.current);
+    fitAll();
   };
 
   const copyCoordinates = async () => {

@@ -25,7 +25,9 @@ import {
   Image as ImageIcon,
   ImagePlus,
   Images,
+  List,
   Loader2,
+  Map as MapIcon,
   MapPin,
   Maximize2,
   Megaphone,
@@ -57,14 +59,15 @@ import PropertyFormModal from '../components/properties/PropertyFormModal';
 import PropertyAddressSearch from '../components/properties/PropertyAddressSearch';
 import PropertyPhotoViewer from '../components/properties/PropertyPhotoViewer';
 import PropertyMetric from '../components/properties/PropertyMetric';
-import { cleanPropertyTitle, informed, propertyAddressLines, propertyAvailability, propertyCardTitle, propertyMapsUrl, propertyMetrics, propertySubtitle, squareMeters } from '../utils/propertyDisplay';
+import { cleanPropertyTitle, propertyAddressLines, propertyAvailability, propertyCardTitle, propertyMapsUrl, propertyMetrics, propertySubtitle, squareMeters } from '../utils/propertyDisplay';
+import { hasCoordinates, initialFilters, loadMapView, priceFilterNumber, PROPERTY_SORTS, propertiesInArea, propertyFilter, saveMapView, sortProperties } from '../utils/propertyMapView';
 import RefreshListingsModal from '../components/properties/RefreshListingsModal';
 import { LAND_CONFIGURATIONS, LAND_CONFIGURATION_RANGES, landConfigurationOptionLabel, propertyLandConfiguration } from '../utils/landConfiguration';
 import { PROPERTY_CITY_PRIORITY, PROPERTY_STATUSES, propertyCityColor } from '../components/properties/propertyConstants';
 import { createProperty, deleteProperty, fetchProperties, geocodePropertyPlace, propertyDriveImageUrl, setPropertyFavorite, updateProperty } from '../services/api';
 
 const currency = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 });
-const initialFilters = { search: '', status: '', city: '', propertyType: '', bedrooms: '', floorGroup: '', suite: '', landConfiguration: '', minPrice: '', maxPrice: '' };
+
 
 const whatsappDigits = value => String(value || '').replace(/\D/g, '');
 const formatWhatsapp = value => {
@@ -75,10 +78,6 @@ const formatWhatsapp = value => {
   return value || '';
 };
 const propertyCoverUrl = property => property?.photoUrl || (property?.driveCoverFileId ? propertyDriveImageUrl(property.driveCoverFileId) : '');
-const priceFilterNumber = value => {
-  const digits = String(value || '').replace(/\D/g, '');
-  return digits ? Number(digits) : null;
-};
 const formatPriceFilterInput = value => {
   const parsed = priceFilterNumber(value);
   return parsed === null ? '' : parsed.toLocaleString('pt-BR');
@@ -132,39 +131,9 @@ const PropertyListCard = memo(function PropertyListCard({ property, selected, hi
   );
 });
 
-const hasCoordinates = property => [property.latitude, property.longitude].every(value => informed(value) && Number.isFinite(Number(value)));
-
 const cityPriority = new Map(PROPERTY_CITY_PRIORITY.map((city, index) => [city, index]));
 const compareCities = (first, second) => (cityPriority.get(first) ?? PROPERTY_CITY_PRIORITY.length) - (cityPriority.get(second) ?? PROPERTY_CITY_PRIORITY.length)
   || first.localeCompare(second, 'pt-BR');
-
-const propertyFilter = filters => {
-  const search = filters.search.trim().toLocaleLowerCase('pt-BR');
-  const searchDigits = search.replace(/\D/g, '');
-  const minPrice = priceFilterNumber(filters.minPrice);
-  const maxPrice = priceFilterNumber(filters.maxPrice);
-  return property => {
-    const matchesText = [property.title, property.code, property.address, property.neighborhood, property.ownerName].some(value => String(value || '').toLocaleLowerCase('pt-BR').includes(search));
-    const matchesWhatsapp = searchDigits && whatsappDigits(property.ownerWhatsapp).includes(searchDigits);
-    if (search && !matchesText && !matchesWhatsapp) return false;
-    if (filters.status && property.status !== filters.status) return false;
-    if (filters.city && property.city !== filters.city) return false;
-    if (filters.propertyType && property.propertyType !== filters.propertyType) return false;
-    if (filters.bedrooms && Number(property.bedrooms || 0) < Number(filters.bedrooms)) return false;
-    if (filters.floorGroup === 'ground' && (property.floor === null || property.floor === undefined || Number(property.floor) !== 0)) return false;
-    if (filters.floorGroup === 'upper' && (property.floor === null || property.floor === undefined || Number(property.floor) < 1)) return false;
-    if (filters.floorGroup === 'unknown' && property.floor !== null && property.floor !== undefined) return false;
-    if (filters.suite === 'yes' && (property.suites === null || property.suites === undefined || Number(property.suites) < 1)) return false;
-    if (filters.suite === 'no' && Number(property.suites || 0) > 0) return false;
-    if (filters.landConfiguration === 'unknown' && propertyLandConfiguration(property)) return false;
-    if (filters.landConfiguration && filters.landConfiguration !== 'unknown' && propertyLandConfiguration(property) !== filters.landConfiguration) return false;
-    const hasPrice = property.price !== null && property.price !== undefined && property.price !== '' && Number.isFinite(Number(property.price));
-    if ((minPrice !== null || maxPrice !== null) && !hasPrice) return false;
-    if (minPrice !== null && Number(property.price) < minPrice) return false;
-    if (maxPrice !== null && Number(property.price) > maxPrice) return false;
-    return true;
-  };
-};
 
 // Legenda que filtra: cada cidade com a cor do pin e a contagem; clicar de novo mostra todas.
 function CityChips({ chips, activeCity, onToggle, className }) {
@@ -328,7 +297,8 @@ function PropertyDetail({ property, onClose, onEdit, onDelete, onToggleFavorite,
           <div className="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-slate-100">
             {displayedPhoto ? <img src={displayedPhoto.url} alt="" onError={() => photoFailed(displayedPhoto.id)} className="h-full w-full object-cover" /> : <Home className="h-7 w-7 text-slate-400" />}
           </div>
-          <div className="min-w-0 flex-1"><p className="text-xs font-bold text-primary">{property.code || property.propertyType || 'Imóvel'}</p><h2 id={titleId} className="mt-1 line-clamp-2 break-words text-sm font-bold leading-5 text-gray-900">{displayTitle}</h2><p className="mt-1 text-base font-bold text-primary">{displayPrice}</p></div>
+          <div className="min-w-0 flex-1"><p className="text-xs font-bold text-primary">{property.code || property.propertyType || 'Imóvel'}</p><h2 id={titleId} className="mt-1 line-clamp-2 break-words text-sm font-bold leading-5 text-gray-900">{displayTitle}</h2><p className="mt-1 text-base font-bold text-primary">{displayPrice}</p>
+            <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs font-semibold text-gray-500"><StatusBadge status={property.status} size="xs" />{Number(property.bedrooms) > 0 && <span>{property.bedrooms} dorm.</span>}</div></div>
           <button type="button" onClick={onClose} aria-label="Fechar dados do imóvel" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-gray-500 hover:bg-slate-100"><X className="h-5 w-5" /></button>
         </div>
         <Button onClick={() => setExpanded(true)} className="mt-3 h-11 w-full">Ver detalhes<ChevronRight className="h-4 w-4" /></Button>
@@ -428,17 +398,23 @@ export default function PropertiesMap({ active = true, onOpenEngineering, onCrea
   const canManageEngineerings = ['ADM', 'ASSISTENTE', 'CORRETOR'].includes(user?.role); // corretores também (2026-12-11)
   const mobile = useMobileLayout();
   const [mobileView, setMobileView] = useState('map');
+  const [savedView] = useState(() => loadMapView(sessionStorage, user?.id));
   const [mobileFilters, setMobileFilters] = useState(false);
   const [searchParams, setSearchParams] = useSearchParams();
   const propertyListRef = useRef(null);
   const sidebarResizeRef = useRef(null);
   const [properties, setProperties] = useState([]);
-  const [filters, setFilters] = useState(initialFilters);
+  const [filters, setFilters] = useState(savedView.filters);
+  const [sort, setSort] = useState(savedView.sort);
+  // Lista só com o que está visível no mapa. mapArea fica null enquanto o mapa ainda não mostrou nada.
+  const [followMap, setFollowMap] = useState(savedView.followMap);
+  const [mapArea, setMapArea] = useState(null);
+  const [focusPoint, setFocusPoint] = useState(null);
+  const [fitRequest, setFitRequest] = useState(0);
   const [selectedProperty, setSelectedProperty] = useState(null);
   const [hoveredPropertyId, setHoveredPropertyId] = useState(null);
   const [editingProperty, setEditingProperty] = useState(undefined);
   const [creationLocation, setCreationLocation] = useState(null);
-  const [addressQuery, setAddressQuery] = useState('');
   const [locatedAddress, setLocatedAddress] = useState(null);
   const [isLocatingAddress, setIsLocatingAddress] = useState(false);
   const [deletePending, setDeletePending] = useState(null);
@@ -477,6 +453,8 @@ export default function PropertiesMap({ active = true, onOpenEngineering, onCrea
       if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
     };
   }, [mapExpanded]);
+
+  useEffect(() => { saveMapView(sessionStorage, user?.id, { filters, sort, followMap }); }, [filters, followMap, sort, user?.id]);
 
   const loadProperties = useCallback(async () => {
     setIsLoading(true);
@@ -524,6 +502,8 @@ export default function PropertiesMap({ active = true, onOpenEngineering, onCrea
     const property = properties.find(item => item.id === requestedPropertyId);
     if (!property) return;
     setSelectedProperty(property);
+    // Um filtro guardado não pode esconder o imóvel aberto por link (tarefas, Dashboard).
+    setFilters(current => propertyFilter(current)(property) ? current : initialFilters);
     const nextParams = new URLSearchParams(searchParams);
     nextParams.delete('property');
     setSearchParams(nextParams, { replace: true });
@@ -569,6 +549,7 @@ export default function PropertiesMap({ active = true, onOpenEngineering, onCrea
       ? `A partir de ${currency.format(minPriceFilter)}`
       : maxPriceFilter !== null ? `Até ${currency.format(maxPriceFilter)}` : '';
   const activeFilterChips = useMemo(() => [
+    filters.favorites ? { field: 'favorites', label: 'Favoritos' } : null,
     filters.search.trim() ? { field: 'search', label: `Busca: ${filters.search.trim()}` } : null,
     filters.status ? { field: 'status', label: filters.status } : null,
     filters.city ? { field: 'city', label: filters.city } : null,
@@ -582,9 +563,14 @@ export default function PropertiesMap({ active = true, onOpenEngineering, onCrea
   const mappedCount = filtered.filter(hasCoordinates).length;
   const mappedLabel = mappedCount === filtered.length ? (filtered.length === 1 ? 'no mapa' : 'todos no mapa') : mappedCount === 0 ? 'nenhum com localização no mapa' : null;
   const listingRefreshTotal = useMemo(() => properties.filter(property => /https?:\/\/(?:www\.)?motiveimoveis\.com/i.test(property.sourceUrl || '')).length, [properties]);
+  const listed = useMemo(() => followMap ? propertiesInArea(filtered, mapArea) : filtered, [filtered, followMap, mapArea]);
+  const limitedToArea = listed.length !== filtered.length;
+  const { search: searchFilter, city: cityFilter, ...attributeFilters } = filters;
+  const placeFilterKey = `${searchFilter.trim()}|${cityFilter}`;
+  const attributeFilterKey = JSON.stringify(attributeFilters);
   const cityGroups = useMemo(() => {
     const groups = new Map();
-    for (const property of filtered) {
+    for (const property of listed) {
       const city = String(property.city || '').trim() || 'Cidade não informada';
       if (!groups.has(city)) groups.set(city, []);
       groups.get(city).push(property);
@@ -593,15 +579,10 @@ export default function PropertiesMap({ active = true, onOpenEngineering, onCrea
       .map(([city, items]) => ({
         city,
         color: propertyCityColor(city),
-        items: [...items].sort((first, second) => {
-          if (Boolean(first.isFavorite) !== Boolean(second.isFavorite)) return first.isFavorite ? -1 : 1;
-          const firstPrice = Number(first.price) > 0 ? Number(first.price) : Number.POSITIVE_INFINITY;
-          const secondPrice = Number(second.price) > 0 ? Number(second.price) : Number.POSITIVE_INFINITY;
-          return firstPrice - secondPrice || String(first.title || '').localeCompare(String(second.title || ''), 'pt-BR');
-        }),
+        items: sortProperties(items, sort),
       }))
       .sort((first, second) => compareCities(first.city, second.city));
-  }, [filtered]);
+  }, [listed, sort]);
   const nearbyProperties = useMemo(() => {
     if (!locatedAddress) return [];
     return properties.filter(property => Number.isFinite(Number(property.latitude)) && Number.isFinite(Number(property.longitude)) && distanceInMeters(locatedAddress, property) <= 80).slice(0, 5);
@@ -615,11 +596,13 @@ export default function PropertiesMap({ active = true, onOpenEngineering, onCrea
     setEditingProperty(null);
   }, []);
   const selectAddressResult = async suggestion => {
-    setAddressQuery(suggestion.description);
+    setMobileView('map');
     setIsLocatingAddress(true);
     try {
       const result = await geocodePropertyPlace(suggestion.placeId);
       setSelectedProperty(null);
+      // O texto era um endereço: como filtro, ele esconderia todos os imóveis.
+      setFilters(current => ({ ...current, search: '' }));
       setLocatedAddress(result);
     } catch (error) {
       toast.error(error.message);
@@ -628,9 +611,10 @@ export default function PropertiesMap({ active = true, onOpenEngineering, onCrea
     }
   };
   const selectSearchProperty = property => {
-    setAddressQuery(property.title);
+    setMobileView('map');
     setLocatedAddress(null);
     setSelectedProperty(property);
+    if (hasCoordinates(property)) setFocusPoint({ latitude: property.latitude, longitude: property.longitude });
   };
   const createLocatedProperty = () => {
     if (!locatedAddress) return;
@@ -685,10 +669,15 @@ export default function PropertiesMap({ active = true, onOpenEngineering, onCrea
       const saved = editingProperty ? await updateProperty(editingProperty.id, form) : await createProperty(form);
       setProperties(current => editingProperty ? current.map(item => item.id === saved.id ? saved : item) : [saved, ...current]);
       setSelectedProperty(saved);
+      // O mapa vai até o imóvel novo (ou que mudou de lugar) e fica nele.
+      const moved = !editingProperty || Number(editingProperty.latitude) !== Number(saved.latitude) || Number(editingProperty.longitude) !== Number(saved.longitude);
+      if (moved && hasCoordinates(saved)) setFocusPoint({ latitude: saved.latitude, longitude: saved.longitude });
+      const hiddenByFilters = !editingProperty && !propertyFilter(filters)(saved);
+      if (hiddenByFilters) setFilters(initialFilters);
       setEditingProperty(undefined);
       setCreationLocation(null);
       setLocatedAddress(null);
-      toast.success(editingProperty ? 'Imóvel atualizado no mapa.' : 'Imóvel cadastrado no mapa.');
+      toast.success(editingProperty ? 'Imóvel atualizado no mapa.' : hiddenByFilters ? 'Imóvel cadastrado. Os filtros foram limpos para mostrá-lo.' : 'Imóvel cadastrado no mapa.');
     } catch (error) {
       toast.error(error.message);
     } finally {
@@ -746,26 +735,40 @@ export default function PropertiesMap({ active = true, onOpenEngineering, onCrea
   useLayoutEffect(() => { toggleFavoriteRef.current = toggleFavorite; });
   const toggleFavoriteStable = useCallback(property => toggleFavoriteRef.current(property), []);
 
+  const searchField = <PropertyAddressSearch compact value={filters.search} onChange={value => updateFilter('search', value)} onClear={() => updateFilter('search', '')} properties={properties} onSelectProperty={selectSearchProperty} onSelectAddress={selectAddressResult} placeholder="Imóvel ou endereço" label="Buscar imóvel por nome, código, bairro ou proprietário, ou um endereço" />;
+  const mobileFilterCount = activeFilterChips.filter(chip => chip.field !== 'search').length;
+  const favoritesButton = <button type="button" aria-pressed={Boolean(filters.favorites)} onClick={() => updateFilter('favorites', filters.favorites ? '' : 'yes')}
+    className={`inline-flex h-10 items-center justify-center gap-2 whitespace-nowrap rounded-xl border px-3 text-sm font-bold transition focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/10 ${filters.favorites ? 'border-amber-300 bg-amber-50 text-amber-700' : 'border-gray-200 bg-white text-gray-600 hover:bg-gray-50'}`}>
+    <Star className="h-4 w-4" fill={filters.favorites ? 'currentColor' : 'none'} aria-hidden="true" />Favoritos
+  </button>;
+
   const mapActions = <div className="hidden items-center gap-2 lg:flex">
     <Button variant="secondary" onClick={openListingRefresh} disabled={!listingRefreshTotal && !listingRefresh.job}><RefreshCw className="h-4 w-4" />{listingRefreshLabel}</Button>
     <Button onClick={() => { setCreationLocation(null); setEditingProperty(null); }}><Plus className="h-4 w-4" />Cadastrar imóvel</Button>
   </div>;
 
   return (
-    <div className="flex h-full min-h-[400px] flex-col overflow-hidden bg-[#E8EEF1] dark:bg-[#101923]">
+    <div className="relative flex h-full min-h-[400px] flex-col overflow-hidden bg-[#E8EEF1] dark:bg-[#101923]">
       {active && toolbarTarget && createPortal(mapActions, toolbarTarget)}
-      <header className="max-h-[38dvh] shrink-0 overflow-y-auto border-b border-slate-200 bg-white px-3 py-2 lg:mx-3 lg:mt-3 lg:max-h-none lg:overflow-visible lg:rounded-t-2xl lg:border lg:px-5 lg:py-3">
-        {mobile && <div className="mb-2 flex items-center gap-2"><div className="flex min-w-0 flex-1 rounded-xl bg-gray-100 p-1" aria-label="Visualização dos imóveis">{[['map', 'Mapa'], ['list', 'Lista']].map(([value, label]) => <button key={value} type="button" aria-pressed={mobileView === value} onClick={() => setMobileView(value)} className={`min-h-11 flex-1 rounded-lg px-3 text-sm font-semibold ${mobileView === value ? 'bg-white text-primary shadow-sm' : 'text-gray-500'}`}>{label}</button>)}</div><button type="button" aria-expanded={mobileFilters} onClick={() => setMobileFilters(true)} className="relative min-h-11 rounded-xl border px-3 text-sm font-semibold text-gray-600"><SlidersHorizontal className="mr-1.5 inline h-4 w-4" />Filtros{activeFilterChips.length > 0 && <span className="ml-1 rounded-full bg-primary px-1.5 py-0.5 text-[10px] text-white">{activeFilterChips.length}</span>}</button></div>}
-        <div className="flex flex-wrap items-center justify-between gap-3">
+      <header className="shrink-0 border-b border-slate-200 bg-white px-3 py-2 lg:mx-3 lg:mt-3 lg:rounded-t-2xl lg:border lg:px-5 lg:py-3">
+        {mobile && <div className="flex items-center gap-2">
+          <div className="min-w-0 flex-1">{searchField}</div>
+          <button type="button" aria-expanded={mobileFilters} onClick={() => setMobileFilters(true)} aria-label={mobileFilterCount ? `Filtros (${mobileFilterCount} ativos)` : 'Filtros'} className={`relative flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border ${mobileFilterCount ? 'border-primary/40 bg-primary/5 text-primary' : 'border-gray-200 bg-white text-gray-600'}`}>
+            <SlidersHorizontal className="h-[18px] w-[18px]" />
+            {mobileFilterCount > 0 && <span className="absolute -right-1.5 -top-1.5 rounded-full bg-primary px-1.5 py-0.5 text-[10px] font-bold leading-none text-white ring-2 ring-white">{mobileFilterCount}</span>}
+          </button>
+        </div>}
+        <div className="hidden flex-wrap items-center justify-between gap-3 lg:flex">
           <p className="whitespace-nowrap text-xs font-semibold text-slate-500"><strong className="text-slate-800">{filtered.length}</strong> {filtered.length === 1 ? 'imóvel' : 'imóveis'}{filtered.length > 0 && <> · {mappedLabel || <><strong className="text-slate-800">{mappedCount}</strong> no mapa</>}</>}</p>
           {!toolbarTarget && mapActions}
         </div>
-        <div className="mt-2 hidden gap-2 lg:grid lg:grid-cols-3 xl:grid-cols-[minmax(200px,1fr)_minmax(150px,180px)_minmax(150px,170px)_minmax(140px,170px)_minmax(140px,150px)_auto]">
-          <label className="relative"><Search className="absolute left-3 top-3 h-4 w-4 text-gray-400" /><input value={filters.search} onChange={event => updateFilter('search', event.target.value)} placeholder="Buscar imóvel, código ou proprietário" className={`${compactControlClass} pl-9`} /></label>
+        <div className="mt-2 hidden gap-2 lg:grid lg:grid-cols-3 xl:grid-cols-[minmax(200px,1fr)_152px_156px_140px_136px_auto_auto]">
+          {!mobile && !mapExpanded && searchField}
           <FancySelect size="compact" ariaLabel="Filtrar por status" value={filters.status} onChange={value => updateFilter('status', value)} placeholder="Todos os status" options={[{ value: '', label: 'Todos os status' }, ...PROPERTY_STATUSES.map(item => ({ value: item, label: item }))]} />
           <FancySelect size="compact" ariaLabel="Filtrar por cidade" value={filters.city} onChange={value => updateFilter('city', value)} placeholder="Todas as cidades" options={[{ value: '', label: 'Todas as cidades' }, ...cities.map(item => ({ value: item, label: item }))]} />
           <FancySelect size="compact" ariaLabel="Filtrar por tipo" value={filters.propertyType} onChange={updatePropertyTypeFilter} placeholder="Todos os tipos" options={[{ value: '', label: 'Todos os tipos' }, ...propertyTypes.map(item => ({ value: item, label: item }))]} />
           <FancySelect size="compact" ariaLabel="Filtrar por dormitórios" value={filters.bedrooms} onChange={value => updateFilter('bedrooms', value)} placeholder="Dormitórios" options={[{ value: '', label: 'Dormitórios' }, ...[1, 2, 3, 4].map(item => ({ value: String(item), label: `${item}+` }))]} />
+          {favoritesButton}
           <details className="group relative z-30">
             <summary className={`${compactControlClass} flex cursor-pointer list-none items-center justify-between gap-2 whitespace-nowrap font-bold text-gray-600 [&::-webkit-details-marker]:hidden`}><span className="inline-flex items-center gap-2"><SlidersHorizontal className="h-4 w-4" />Mais filtros</span><ChevronDown className="h-3.5 w-3.5 transition group-open:rotate-180" /></summary>
             <div className="relative mt-2 w-full lg:absolute lg:right-0 lg:top-[calc(100%+6px)] lg:mt-0 lg:w-72 space-y-3 rounded-xl border border-gray-200 bg-white p-4 shadow-xl">
@@ -783,7 +786,7 @@ export default function PropertiesMap({ active = true, onOpenEngineering, onCrea
         <section role="dialog" aria-modal="true" aria-label="Filtros e ações do mapa" onClick={event => event.stopPropagation()} className="mobile-safe-bottom absolute inset-x-0 bottom-0 max-h-[88dvh] overflow-y-auto rounded-t-3xl bg-white shadow-2xl">
           <div className="sticky top-0 z-10 flex items-center justify-between border-b border-gray-100 bg-white px-4 py-3"><div><h2 className="font-bold text-gray-900">Filtros e ações</h2><p className="text-xs text-gray-500">{plural(filtered.length, 'imóvel encontrado', 'imóveis encontrados')}</p></div><button type="button" onClick={() => setMobileFilters(false)} className="flex h-11 w-11 items-center justify-center rounded-xl bg-gray-100 text-gray-600" aria-label="Fechar filtros"><X className="h-5 w-5" /></button></div>
           <div className="space-y-4 p-4">
-            <label className="relative block"><Search className="absolute left-3 top-3 h-4 w-4 text-gray-400" /><input value={filters.search} onChange={event => updateFilter('search', event.target.value)} placeholder="Buscar imóvel, código ou proprietário" className={`${compactControlClass} pl-9`} /></label>
+            <div className="grid">{favoritesButton}</div>
             <div className="grid grid-cols-2 gap-3">
               <FancySelect size="compact" ariaLabel="Filtrar por status" value={filters.status} onChange={value => updateFilter('status', value)} placeholder="Todos os status" options={[{ value: '', label: 'Todos os status' }, ...PROPERTY_STATUSES.map(item => ({ value: item, label: item }))]} />
               <FancySelect size="compact" ariaLabel="Filtrar por cidade" value={filters.city} onChange={value => updateFilter('city', value)} placeholder="Todas as cidades" options={[{ value: '', label: 'Todas as cidades' }, ...cities.map(item => ({ value: item, label: item }))]} />
@@ -802,22 +805,36 @@ export default function PropertiesMap({ active = true, onOpenEngineering, onCrea
       </div>}
 
       <div style={{ '--property-sidebar-width': isSidebarCollapsed ? '0px' : `${sidebarWidth}px` }} className="grid min-h-0 flex-1 border-slate-200 transition-[grid-template-columns] duration-200 lg:mx-3 lg:mb-3 lg:overflow-hidden lg:rounded-b-2xl lg:border-x lg:border-b lg:grid-cols-[var(--property-sidebar-width)_minmax(0,1fr)]">
-        <aside ref={propertyListRef} className={`${mobile && mobileView !== 'list' ? 'hidden' : ''} order-2 overflow-y-auto border-r border-slate-200 bg-slate-50/95 p-3 dark:border-[#314454] dark:bg-[#14212d] lg:order-1 ${isSidebarCollapsed ? 'lg:overflow-hidden lg:border-r-0 lg:p-0' : ''}`}>
-          {isLoading ? <LoadingState label="Carregando imóveis..." description="Organizando a lista por cidade e disponibilidade." /> : filtered.length ? <div className="space-y-3">{cityGroups.map(group => { const collapsed = collapsedCities.has(group.city); return <section key={group.city}><button type="button" onClick={() => toggleCity(group.city)} aria-expanded={!collapsed} className={`sticky -top-3 z-10 -mx-1 flex w-[calc(100%+8px)] items-center justify-between border-b border-gray-200 bg-gray-50/95 px-2 py-2.5 text-left backdrop-blur transition hover:bg-gray-100 dark:border-[#314454] dark:bg-[#182b38]/95 dark:hover:bg-[#213849] ${collapsed ? 'mb-0' : 'mb-2'}`}><span className="flex min-w-0 items-center gap-2 text-xs font-extrabold uppercase tracking-[0.08em] text-gray-700 dark:text-slate-200"><ChevronDown className={`h-4 w-4 shrink-0 text-gray-400 transition-transform ${collapsed ? '-rotate-90' : ''}`} /><span className="h-3 w-3 shrink-0 rounded-full ring-4 ring-white dark:ring-[#182b38]" style={{ backgroundColor: group.color }} />{group.city}</span><span className="flex items-center gap-1.5"><span className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-600"><Star className="h-3 w-3" fill="currentColor" />{group.items.filter(item => item.isFavorite).length}</span><span className="rounded-full bg-white px-2 py-0.5 text-[10px] font-bold text-gray-500 ring-1 ring-gray-200">{group.items.length}</span></span></button>{!collapsed && <div className="space-y-2">{group.items.map(property => <PropertyListCard key={property.id} property={property} selected={selectedProperty?.id === property.id} highlighted={hoveredPropertyId === property.id} onSelect={selectProperty} onHover={setHoveredPropertyId} onToggleFavorite={toggleFavoriteStable} isFavoriteUpdating={favoritePending.has(property.id)} />)}</div>}</section>; })}</div> : <EmptyState icon={Building2} title="Nenhum imóvel encontrado" description="Ajuste os filtros ou cadastre um novo imóvel para começar." />}
+        <aside className={`${mobile && mobileView !== 'list' ? 'hidden' : 'flex'} order-2 min-h-0 flex-col overflow-hidden border-r border-slate-200 bg-slate-50/95 dark:border-[#314454] dark:bg-[#14212d] lg:order-1 ${isSidebarCollapsed ? 'lg:border-r-0' : ''}`}>
+          {!isLoading && !isSidebarCollapsed && filtered.length > 0 && <div className="shrink-0 space-y-2 border-b border-slate-200 px-3 py-2.5 dark:border-[#314454]">
+            <div className="flex items-center justify-between gap-2">
+              <p className="min-w-0 text-xs font-semibold text-slate-500" aria-live="polite">{limitedToArea ? <><strong className="text-slate-800">{listed.length}</strong> de {filtered.length} nesta área</> : <><strong className="text-slate-800">{filtered.length}</strong> {filtered.length === 1 ? 'imóvel' : 'imóveis'}</>}</p>
+              <FancySelect size="compact" className="w-44 shrink-0" ariaLabel="Ordenar a lista" value={sort} onChange={setSort} options={PROPERTY_SORTS} />
+            </div>
+            <button type="button" role="switch" aria-checked={followMap} onClick={() => setFollowMap(current => !current)} className="flex min-h-11 w-full items-center justify-between gap-3 rounded-lg text-left text-xs font-semibold text-gray-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 lg:min-h-7">
+              Só a área do mapa
+              <span aria-hidden="true" className={`relative h-5 w-9 shrink-0 rounded-full transition ${followMap ? 'bg-primary' : 'bg-gray-300'}`}><span className={`absolute top-0.5 h-4 w-4 rounded-full bg-[#ffffff] shadow transition-all ${followMap ? 'left-[18px]' : 'left-0.5'}`} /></span>
+            </button>
+          </div>}
+          <div ref={propertyListRef} className={`min-h-0 flex-1 overflow-y-auto ${isSidebarCollapsed ? 'lg:overflow-hidden' : 'p-3 pb-24 lg:pb-3'}`}>
+          {isLoading ? <LoadingState label="Carregando imóveis..." description="Organizando a lista por cidade e disponibilidade." /> : listed.length ? <div className="space-y-3">{cityGroups.map(group => { const collapsed = collapsedCities.has(group.city); return <section key={group.city}><button type="button" onClick={() => toggleCity(group.city)} aria-expanded={!collapsed} className={`sticky -top-3 z-10 -mx-1 flex w-[calc(100%+8px)] items-center justify-between border-b border-gray-200 bg-gray-50/95 px-2 py-2.5 text-left backdrop-blur transition hover:bg-gray-100 dark:border-[#314454] dark:bg-[#182b38]/95 dark:hover:bg-[#213849] ${collapsed ? 'mb-0' : 'mb-2'}`}><span className="flex min-w-0 items-center gap-2 text-xs font-extrabold uppercase tracking-[0.08em] text-gray-700 dark:text-slate-200"><ChevronDown className={`h-4 w-4 shrink-0 text-gray-400 transition-transform ${collapsed ? '-rotate-90' : ''}`} /><span className="h-3 w-3 shrink-0 rounded-full ring-4 ring-white dark:ring-[#182b38]" style={{ backgroundColor: group.color }} />{group.city}</span><span className="flex items-center gap-1.5"><span className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-600"><Star className="h-3 w-3" fill="currentColor" />{group.items.filter(item => item.isFavorite).length}</span><span className="rounded-full bg-white px-2 py-0.5 text-[10px] font-bold text-gray-500 ring-1 ring-gray-200">{group.items.length}</span></span></button>{!collapsed && <div className="space-y-2">{group.items.map(property => <PropertyListCard key={property.id} property={property} selected={selectedProperty?.id === property.id} highlighted={hoveredPropertyId === property.id} onSelect={selectProperty} onHover={setHoveredPropertyId} onToggleFavorite={toggleFavoriteStable} isFavoriteUpdating={favoritePending.has(property.id)} />)}</div>}</section>; })}</div> : filtered.length
+            ? <EmptyState icon={MapPin} title="Nenhum imóvel nesta área" description="Mova o mapa ou afaste o zoom para ver mais imóveis." action={<Button variant="secondary" onClick={() => setFitRequest(current => current + 1)}>Ver todos no mapa</Button>} />
+            : <EmptyState icon={Building2} title="Nenhum imóvel encontrado" description="Ajuste os filtros ou cadastre um novo imóvel para começar." />}
+          </div>
         </aside>
         <main className={`${mobile && mobileView !== 'map' && !mapExpanded ? 'hidden' : ''} ${mapExpanded ? 'fixed inset-0 z-[82]' : 'relative order-1 lg:order-2'} min-h-0 overflow-hidden bg-slate-100`}>
           {!isSidebarCollapsed && !mapExpanded && <div role="separator" aria-label="Ajustar largura da lista" aria-orientation="vertical" onPointerDown={startSidebarResize} onPointerMove={resizeSidebar} onPointerUp={finishSidebarResize} onPointerCancel={finishSidebarResize} className="absolute inset-y-0 -left-1 z-30 hidden w-2 touch-none cursor-col-resize lg:block"><span className="absolute inset-y-0 left-1/2 w-px bg-transparent transition hover:bg-primary/40" /></div>}
           {!mapExpanded && <button type="button" onClick={() => setIsSidebarCollapsed(current => !current)} title={isSidebarCollapsed ? 'Expandir lista de imóveis' : 'Recolher lista de imóveis'} aria-label={isSidebarCollapsed ? 'Expandir lista de imóveis' : 'Recolher lista de imóveis'} className="absolute left-3 top-4 z-30 hidden h-10 w-10 items-center justify-center rounded-xl border border-gray-200 bg-white text-primary shadow-xl transition hover:border-primary/30 hover:bg-primary/5 lg:flex">{isSidebarCollapsed ? <PanelLeftOpen className="h-[18px] w-[18px]" /> : <PanelLeftClose className="h-[18px] w-[18px]" />}</button>}
-          <PropertyMap properties={filtered} selectedPropertyId={selectedProperty?.id} hoveredPropertyId={hoveredPropertyId} locatedAddress={locatedAddress} onSelect={selectProperty} onHover={setHoveredPropertyId} onCreateAtLocation={createAtLocation} expanded={mapExpanded} onToggleExpanded={toggleMapExpanded} />
+          <PropertyMap properties={filtered} selectedPropertyId={selectedProperty?.id} hoveredPropertyId={hoveredPropertyId} locatedAddress={locatedAddress} placeFilter={placeFilterKey} attributeFilter={attributeFilterKey} focusPoint={focusPoint} fitRequest={fitRequest} onAreaChange={setMapArea} onSelect={selectProperty} onHover={setHoveredPropertyId} onCreateAtLocation={createAtLocation} expanded={mapExpanded} onToggleExpanded={toggleMapExpanded} />
           <div className={`absolute left-3 right-3 top-3 z-20 lg:right-auto lg:top-4 lg:w-[min(470px,calc(100%-80px))] ${mapExpanded ? 'lg:left-4' : 'lg:left-16'}`}>
-            <PropertyAddressSearch value={addressQuery} onChange={setAddressQuery} properties={properties} onSelectProperty={selectSearchProperty} onSelectAddress={selectAddressResult} placeholder={mobile ? 'Buscar endereço ou condomínio' : 'Localizar endereço ou condomínio no mapa...'} />
-            {mobile && <CityChips chips={cityChips} activeCity={filters.city} onToggle={toggleCityFilter} className="no-scrollbar -mx-3 mt-2 flex gap-1.5 overflow-x-auto px-3 pb-1" />}
+            {mapExpanded && searchField}
+            {mobile && <CityChips chips={cityChips} activeCity={filters.city} onToggle={toggleCityFilter} className={`no-scrollbar -mx-3 flex gap-1.5 ${mapExpanded ? 'mt-2' : ''} overflow-x-auto px-3 pb-1`} />}
             {isLocatingAddress && <div className="mt-2 flex items-center gap-2 rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm font-semibold text-gray-600 shadow-lg"><Loader2 className="h-4 w-4 animate-spin text-primary" />Localizando endereço no mapa...</div>}
             {locatedAddress && !isLocatingAddress && (
               <div className="mt-2 overflow-hidden rounded-xl border border-gray-200 bg-white shadow-xl">
                 <div className="flex gap-3 p-4"><span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-purple-50 text-purple-600"><MapPin className="h-5 w-5" /></span><div className="min-w-0"><p className="text-xs font-bold uppercase tracking-wide text-purple-600">Endereço localizado</p><p className="mt-1 text-sm font-bold leading-5 text-gray-800">{locatedAddress.formattedAddress || locatedAddress.address}</p></div></div>
                 {nearbyProperties.length > 0 && <div className="mx-3 mb-3 rounded-xl border border-amber-200 bg-amber-50 p-3"><p className="text-xs font-bold text-amber-800">Encontramos {plural(nearbyProperties.length, 'imóvel próximo', 'imóveis próximos')}</p><div className="mt-2 space-y-1">{nearbyProperties.slice(0, 3).map(property => <button key={property.id} type="button" onClick={() => selectSearchProperty(property)} className="block w-full truncate rounded-lg px-2 py-1.5 text-left text-xs font-semibold text-amber-800 hover:bg-amber-100">{property.code ? `${property.code} · ` : ''}{property.title}</button>)}</div></div>}
-                <div className="flex justify-end gap-2 border-t border-gray-100 bg-gray-50 p-3"><button type="button" onClick={() => { setLocatedAddress(null); setAddressQuery(''); }} className="rounded-lg px-3 py-2 text-xs font-bold text-gray-500 hover:bg-gray-200">Limpar</button><button type="button" onClick={createLocatedProperty} className="inline-flex items-center gap-2 rounded-lg bg-primary px-3.5 py-2 text-xs font-bold text-white hover:bg-[#274D68]"><Plus className="h-4 w-4" />Cadastrar neste endereço</button></div>
+                <div className="flex justify-end gap-2 border-t border-gray-100 bg-gray-50 p-3"><button type="button" onClick={() => setLocatedAddress(null)} className="rounded-lg px-3 py-2 text-xs font-bold text-gray-500 hover:bg-gray-200">Limpar</button><button type="button" onClick={createLocatedProperty} className="inline-flex items-center gap-2 rounded-lg bg-primary px-3.5 py-2 text-xs font-bold text-white hover:bg-[#274D68]"><Plus className="h-4 w-4" />Cadastrar neste endereço</button></div>
               </div>
             )}
           </div>
@@ -825,6 +842,10 @@ export default function PropertiesMap({ active = true, onOpenEngineering, onCrea
           {!mobile && <CityChips chips={cityChips} activeCity={filters.city} onToggle={toggleCityFilter} className="absolute bottom-8 left-3 z-10 flex max-w-[calc(100%-80px)] flex-wrap gap-1.5" />}
         </main>
       </div>
+
+      {mobile && !mapExpanded && !isLoading && <button type="button" onClick={() => setMobileView(current => current === 'map' ? 'list' : 'map')} className="absolute bottom-7 left-1/2 z-40 inline-flex h-11 -translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-full bg-primary px-5 text-sm font-bold text-white shadow-xl focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/30">
+        {mobileView === 'map' ? <><List className="h-4 w-4" aria-hidden="true" />Ver lista<span className="tabular-nums text-white/80">{listed.length}</span></> : <><MapIcon className="h-4 w-4" aria-hidden="true" />Ver mapa</>}
+      </button>}
 
       {selectedProperty && <PropertyDetail key={`detail-${selectedProperty.id}`}property={selectedProperty} onClose={() => setSelectedProperty(null)} onEdit={() => setEditingProperty(selectedProperty)} onDelete={() => setDeletePending(selectedProperty)} onToggleFavorite={toggleFavorite} isFavoriteUpdating={favoritePending.has(selectedProperty.id)} canManageEngineerings={canManageEngineerings} onOpenEngineering={onOpenEngineering} onCreateEngineering={onCreateEngineering} engineeringRevision={engineeringRevision} mapExpanded={mapExpanded} active={active && editingProperty === undefined && !deletePending && !mobileFilters && !showListingRefresh} />}
       {active && editingProperty !== undefined && <PropertyFormModal key={editingProperty ? `form-${editingProperty.id}` : `form-${creationLocation?.latitude || 'new'}:${creationLocation?.longitude || ''}`}property={editingProperty} initialLocation={editingProperty ? null : creationLocation} properties={properties} onClose={closePropertyForm} onSave={saveProperty} isSaving={isSaving} />}

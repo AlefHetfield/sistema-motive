@@ -22,6 +22,7 @@
     "test:post-cover": "node --test scripts/verify-post-cover.mjs",
     "test:property-listing-refresh": "node scripts/verify-property-listing-refresh-ui.mjs",
     "test:releases": "node scripts/verify-release-announcements.mjs",
+    "test:property-map": "node --test scripts/verify-property-map-view.mjs",
     "test:client-trash": "node --test scripts/verify-client-trash-ui.mjs",
     "test:client-commissions": "node scripts/verify-client-commissions-ui.mjs && node scripts/verify-client-commission-form.mjs",
     "test:task-refresh": "node scripts/verify-task-refresh.mjs",

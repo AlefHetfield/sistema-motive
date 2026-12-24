@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Building2, Loader2, MapPin, Search } from 'lucide-react';
+import { Building2, Loader2, MapPin, Search, X } from 'lucide-react';
 import { loadGoogleMaps } from '../../lib/googleMaps';
+import { matchesPropertySearch } from '../../utils/propertyMapView';
 
-const normalize = value => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('pt-BR').trim();
+// Código de imóvel (SO0040) ou só números (telefone, código): não é endereço, então nem consulta o Google. CEP consulta.
+const isAddressQuery = query => /^\d{5}-?\d{3}$/.test(query) || (query.length >= 3 && !/^[a-z]{0,3}[\s-]?[\d\s()+-]+$/i.test(query));
 
 const predictionText = value => value?.text || value?.toString?.() || '';
 
@@ -19,6 +21,9 @@ export default function PropertyAddressSearch({
   onSelectAddress,
   placeholder = 'Buscar endereço ou imóvel...',
   autoFocus = false,
+  compact = false,
+  onClear,
+  label,
 }) {
   const rootRef = useRef(null);
   const requestRef = useRef(0);
@@ -29,15 +34,8 @@ export default function PropertyAddressSearch({
   const [placesUnavailable, setPlacesUnavailable] = useState(false);
 
   const localResults = useMemo(() => {
-    const query = normalize(value);
-    if (query.length < 2) return [];
-    return properties.filter(property => normalize([
-      property.code,
-      property.title,
-      property.address,
-      property.neighborhood,
-      property.city,
-    ].filter(Boolean).join(' ')).includes(query)).slice(0, 5);
+    if (value.trim().length < 2) return [];
+    return properties.filter(property => matchesPropertySearch(property, value)).slice(0, 5);
   }, [properties, value]);
 
   useEffect(() => {
@@ -51,7 +49,7 @@ export default function PropertyAddressSearch({
   useEffect(() => {
     const query = value.trim();
     const requestId = ++requestRef.current;
-    if (!isOpen || query.length < 3) {
+    if (!isOpen || !isAddressQuery(query)) {
       setGoogleResults([]);
       setIsSearching(false);
       return undefined;
@@ -120,20 +118,30 @@ export default function PropertyAddressSearch({
   };
 
   const showDropdown = isOpen && value.trim().length >= 2;
+  const closeOnKey = event => {
+    if (!showDropdown || !['Enter', 'Escape'].includes(event.key)) return;
+    event.preventDefault(); // fecha só as sugestões, não a janela em volta
+    setIsOpen(false);
+  };
 
   return (
     <div ref={rootRef} className="relative">
       <Search className="pointer-events-none absolute left-3.5 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-gray-400" />
       <input
         autoFocus={autoFocus}
+        role="combobox"
+        aria-expanded={showDropdown}
+        aria-label={label || placeholder}
         value={value}
         onChange={event => { onChange(event.target.value); setIsOpen(true); }}
         onFocus={() => setIsOpen(true)}
+        onKeyDown={closeOnKey}
         placeholder={placeholder}
         autoComplete="off"
-        className="w-full rounded-xl border border-gray-200 bg-white py-3 pl-10 pr-10 text-sm font-medium text-gray-800 shadow-sm outline-none focus:border-primary focus:ring-4 focus:ring-primary/10"
+        className={`w-full rounded-xl border border-gray-200 bg-white pl-10 pr-10 text-sm font-medium text-gray-800 shadow-sm outline-none focus:border-primary focus:ring-4 focus:ring-primary/10 ${compact ? 'h-11 lg:h-10' : 'py-3'}`}
       />
       {(isSearching || isSelecting) && <Loader2 className="absolute right-3.5 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-primary" />}
+      {onClear && value && !isSearching && !isSelecting && <button type="button" onClick={() => { setIsOpen(false); onClear(); }} aria-label="Limpar busca" className="absolute right-1 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-lg text-gray-400 hover:bg-gray-100 hover:text-gray-700"><X className="h-4 w-4" /></button>}
 
       {showDropdown && (
         <div className="absolute left-0 right-0 top-[calc(100%+6px)] z-[80] max-h-[360px] overflow-y-auto rounded-xl border border-gray-200 bg-white p-1.5 shadow-2xl">
