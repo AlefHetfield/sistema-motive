@@ -16,7 +16,8 @@ import {
 import ClientModal from './ClientModal';
 import ConfirmModal from './ConfirmModal';
 import FancySelect from './FancySelect';
-import { saveClient, deleteClient } from '../services/api';
+import { saveClient } from '../services/api';
+import { moveClientToTrash, trashConfirmation } from '../utils/clientTrash';
 import useActivityLog from '../hooks/useActivityLog';
 import KanbanCard from './KanbanCard';
 import KanbanColumn from './KanbanColumn';
@@ -235,20 +236,8 @@ export default function KanbanBoard({ clients, brokerSuggestions = [], onUpdate,
   };
 
   const confirmDelete = async () => {
-    try {
-      await deleteClient(deletingClient.id);
-      await logActivity({
-        clientId: deletingClient.id,
-        clientNome: deletingClient.nome,
-        action: 'deleted',
-      });
-      notify.success('Cliente deletado com sucesso');
-      setDeletingClient(null);
-      onUpdate();
-    } catch (error) {
-      console.error('Erro ao deletar:', error);
-      notify.error('Erro ao deletar cliente');
-    }
+    await moveClientToTrash(deletingClient, onUpdate);
+    setDeletingClient(null);
   };
 
   const handleSaveClient = async (clientData) => {
@@ -403,14 +392,9 @@ export default function KanbanBoard({ clients, brokerSuggestions = [], onUpdate,
       {deletingClient && (
         <ConfirmModal
           isOpen={!!deletingClient}
-          title="Deletar Cliente"
-          message={`Tem certeza que deseja deletar ${deletingClient.nome}?`}
+          {...trashConfirmation(deletingClient)}
           onConfirm={confirmDelete}
           onCancel={() => setDeletingClient(null)}
-          confirmText="Deletar"
-          cancelText="Cancelar"
-          confirmColor="red"
-          warning="Esta ação não pode ser desfeita."
         />
       )}
     </div>

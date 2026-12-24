@@ -3,7 +3,8 @@ import { createPortal } from 'react-dom';
 import { useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import FancySelect from '../components/FancySelect';
-import { fetchClients, deleteClient, saveClient } from '../services/api';
+import { fetchClients, saveClient } from '../services/api';
+import { moveClientToTrash, trashConfirmation } from '../utils/clientTrash';
 import useActivityLog from '../hooks/useActivityLog';
 import { useAuth } from '../context/AuthContext';
 import { FilePenLine, Trash2, PlusCircle, List, User, MoreHorizontal, Home, Search, AlertTriangle, Calendar, CheckCircle2, Clock, X, Archive, RotateCcw, Filter, ChevronDown, Hourglass, ArrowUpDown, ArrowUp, ArrowDown, LayoutGrid, PauseCircle, PlayCircle, Landmark } from 'lucide-react';
@@ -23,6 +24,7 @@ import SignedStageSelect, { SignedStageAge } from '../components/SignedStageSele
 import ClientAvatar from '../components/ClientAvatar';
 import ClientSummaryStrip from '../components/ClientSummaryStrip';
 import ProcessTrack, { ProcessSteps } from '../components/ProcessTrack';
+import ClientTrashModal from '../components/ClientTrashModal';
 import ClientCommissionReport from '../components/ClientCommissionReport';
 import { formatClientCommission, getClientCommissionBreakdown, summarizeClientCommissions } from '../utils/clientCommission';
 import { stalledAlert } from '../utils/clientStatusAge';
@@ -341,6 +343,7 @@ const ClientsList = () => {
     const [quickFilter, setQuickFilter] = useState(''); // chave de QUICK_FILTERS_BY_TAB ou '' sem atalho
     const [phaseFilter, setPhaseFilter] = useState(null); // fase escolhida no trilho (só na lista)
     const [commissionReportSelection, setCommissionReportSelection] = useState(null);
+    const [trashOpen, setTrashOpen] = useState(false);
     const { logActivity } = useActivityLog();
     const filterDropdownRef = useRef(null);
 
@@ -503,28 +506,8 @@ const ClientsList = () => {
         }
     };
 
-    const handleDelete = async (client) => {
-        setConfirmModal({
-            isOpen: true,
-            title: 'Excluir Cliente',
-            message: `Tem certeza que deseja excluir o cliente '${client.nome}'?`,
-            confirmColor: 'red',
-            confirmText: 'Excluir cliente',
-            warning: 'Esta ação não pode ser desfeita e removerá o cliente do sistema.',
-            onConfirm: async () => {
-                try {
-                    await deleteClient(client.id);
-                    logActivity && logActivity(`Cliente '${client.nome}' excluído.`);
-                    toast.success(`Cliente ${client.nome} excluído com sucesso`);
-                    loadClients();
-                    setConfirmModal({ isOpen: false });
-                } catch (error) {
-                    console.error("Erro ao excluir cliente:", error);
-                    toast.error('Erro ao excluir cliente');
-                    setConfirmModal({ isOpen: false });
-                }
-            }
-        });
+    const handleDelete = (client) => {
+        setConfirmModal({ isOpen: true, ...trashConfirmation(client), onConfirm: () => moveClientToTrash(client, loadClients) });
     };
 
     const handleRequestCompletion = (client) => {
@@ -1232,6 +1215,18 @@ const ClientsList = () => {
         </div>
     );
 
+    const trashButton = (
+        <button
+            type="button"
+            onClick={() => setTrashOpen(true)}
+            aria-label="Lixeira de clientes"
+            title="Lixeira de clientes"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-gray-500 transition-colors hover:bg-gray-100 hover:text-gray-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+        >
+            <Trash2 size={18} aria-hidden="true" />
+        </button>
+    );
+
     const newClientButton = (
         <button
             type="button"
@@ -1261,10 +1256,11 @@ const ClientsList = () => {
     return (
         <div id="active-clients-content" className="fade-in mx-auto min-h-full w-full max-w-[1600px] min-w-0 p-3 sm:px-7 sm:pb-7 sm:pt-3">
             {/* Abas e trilho rolam com a página; só a busca e os atalhos ficam fixos no topo. */}
-            {mobile ? tabList : (
+            {mobile ? <div className="flex items-center gap-1"><div className="min-w-0 flex-1">{tabList}</div>{trashButton}</div> : (
                 <div className="flex flex-wrap items-center justify-between gap-3">
                     {tabList}
                     <div className="flex items-center gap-2">
+                        {trashButton}
                         <div className="flex items-center rounded-lg border border-gray-200 bg-gray-50 p-1" aria-label="Modo de visualização">
                             <button
                                 type="button"
@@ -1647,6 +1643,8 @@ const ClientsList = () => {
                 )}
 
             {isAdmin && commissionReportSelection && <ClientCommissionReport clients={commissionReportSelection.clients} scope={commissionReportSelection.scope} onClose={() => setCommissionReportSelection(null)} />}
+
+            {trashOpen && <ClientTrashModal canPurge={isAdmin} onClose={() => setTrashOpen(false)} onChange={loadClients} />}
 
             <ClientModal 
                 brokerSuggestions={brokerSuggestions}

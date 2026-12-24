@@ -72,7 +72,8 @@ const DetailItem = ({ icon, label, value }) => (
 
 const actionDescription = (activity) => {
     if (activity.action === 'created') return 'Cliente cadastrado';
-    if (activity.action === 'deleted') return 'Cliente excluído';
+    if (activity.action === 'deleted') return 'Cliente movido para a lixeira';
+    if (activity.action === 'restored') return 'Cliente restaurado da lixeira';
     if (activity.action === 'paused') return 'Atendimento colocado em espera';
     if (activity.action === 'resumed') return 'Atendimento retomado';
     if (activity.action === 'simulation_created') return 'Simulação habitacional salva';

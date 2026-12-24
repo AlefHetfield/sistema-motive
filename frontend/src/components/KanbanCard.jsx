@@ -224,7 +224,7 @@ export default function KanbanCard({
             className="col-span-2 flex items-center justify-center gap-1 rounded-lg bg-red-50 px-2 py-2 text-xs font-medium text-red-600 transition-colors hover:bg-red-100"
           >
             <Trash2 className="w-3.5 h-3.5" />
-            Deletar
+            Excluir
           </button>
           </div>
         </Motion.div>

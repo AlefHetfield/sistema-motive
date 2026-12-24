@@ -589,8 +589,25 @@ export async function saveClient(clientData) {
     }
 }
 
+export async function fetchTrashedClients() {
+    const response = await fetch(`${API_BASE_URL}/api/clients/trash`, { credentials: 'include' });
+    if (!response.ok) throw await apiError(response, 'Não foi possível abrir a lixeira.');
+    return response.json();
+}
+
+export async function restoreClient(clientId) {
+    const response = await fetch(`${API_BASE_URL}/api/clients/${clientId}/restore`, { method: 'POST', credentials: 'include' });
+    if (!response.ok) throw await apiError(response, 'Não foi possível restaurar o cliente.');
+}
+
+// Apaga de vez um cliente que já está na lixeira. Não tem volta.
+export async function purgeClient(clientId) {
+    const response = await fetch(`${API_BASE_URL}/api/clients/${clientId}/permanent`, { method: 'DELETE', credentials: 'include' });
+    if (!response.ok) throw await apiError(response, 'Não foi possível apagar o cliente.');
+}
+
 /**
- * Exclui um cliente do backend.
+ * Manda um cliente para a lixeira (pode ser restaurado depois).
  * @param {number|string} clientId O ID do cliente a ser excluído.
  */
 export async function deleteClient(clientId) {
