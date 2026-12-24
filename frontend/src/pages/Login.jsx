@@ -9,7 +9,7 @@ import LoginPropertyScene from '../components/LoginPropertyScene';
 import { controlClass, formLabelClass } from '../components/ui/styles';
 import { usePerformanceMonitor } from '../hooks/usePerformance';
 import { useDelayedFlag } from '../hooks/useDelayedFlag';
-import { SLOW_SERVER_HINT, SLOW_SERVER_HINT_DELAY_MS } from '../config/api';
+import { SLOW_CONNECTION_HINT, SLOW_CONNECTION_HINT_DELAY_MS } from '../config/api';
 import logoWordmarkDark from '../assets/logo-wordmark-dark.png';
 import logoLight from '../assets/logo-light.png';
 
@@ -49,8 +49,8 @@ const Login = () => {
         if (passwordRefocus.select) passwordRef.current?.select();
     }, [passwordRefocus]);
 
-    // Se o servidor adormeceu com a tela aberta, o "Entrando..." pode demorar; depois de alguns segundos a tela explica.
-    const slowSubmit = useDelayedFlag(isSubmitting && !loginSucceeded, SLOW_SERVER_HINT_DELAY_MS);
+    // Com a internet lenta, o "Entrando..." pode demorar; depois de alguns segundos a tela explica.
+    const slowSubmit = useDelayedFlag(isSubmitting && !loginSucceeded, SLOW_CONNECTION_HINT_DELAY_MS);
 
     // Monitora performance da página
     usePerformanceMonitor('LoginPage');
@@ -160,7 +160,7 @@ const Login = () => {
 
     // Mostra loading inicial enquanto verifica autenticação
     if (isLoading) {
-        return <LoadingAnimation fullScreen size="lg" message="Verificando autenticação..." slowHint={SLOW_SERVER_HINT} />;
+        return <LoadingAnimation fullScreen size="lg" message="Verificando autenticação..." slowHint={SLOW_CONNECTION_HINT} />;
     }
 
     return (
@@ -337,7 +337,7 @@ const Login = () => {
                             {/* A região existe desde o início (vazia, sem altura) para o leitor de tela anunciar o aviso. */}
                             <div aria-live="polite">
                                 {slowSubmit && (
-                                    <p className="mt-3 text-center text-xs leading-5 text-gray-500 animate-fade-in">{SLOW_SERVER_HINT}</p>
+                                    <p className="mt-3 text-center text-xs leading-5 text-gray-500 animate-fade-in">{SLOW_CONNECTION_HINT}</p>
                                 )}
                             </div>
                         </div>

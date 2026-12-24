@@ -1,13 +1,12 @@
 /* eslint-disable react-refresh/only-export-components */
 import { createContext, useState, useContext, useEffect, useRef } from 'react';
-import { API_BASE_URL, SERVER_WAKE_TIMEOUT_MS } from '../config/api';
+import { API_BASE_URL, SESSION_CHECK_TIMEOUT_MS } from '../config/api';
 import { clearNoteDrafts, prepareNoteDraftUser } from '../utils/noteDrafts';
 
 const AuthContext = createContext(null);
 
 const SESSION_CACHE_KEY = 'motive_session_cache';
 const LOGOUT_FLAG_KEY = 'motive_logout_intent'; // Flag para logout intencional
-const KEEP_ALIVE_INTERVAL = 10 * 60 * 1000; // 10 minutos - mantém servidor acordado
 
 function clearCachedSession() {
   try {
@@ -65,18 +64,6 @@ export const AuthProvider = ({ children }) => {
         return () => window.removeEventListener('motive:unauthorized', handleUnauthorized);
     }, []);
 
-    // Inicia keep-alive quando usuário está autenticado
-    useEffect(() => {
-        if (!isAuthenticated) return;
-        const id = setInterval(() => {
-            fetch(`${API_BASE_URL}/api/health`, {
-                credentials: 'include',
-                signal: AbortSignal.timeout(3000),
-            }).catch(() => {});
-        }, KEEP_ALIVE_INTERVAL);
-        return () => clearInterval(id);
-    }, [isAuthenticated]);
-
     const checkAuth = async () => {
         setIsLoading(true);
         setAuthError('');
@@ -91,10 +78,9 @@ export const AuthProvider = ({ children }) => {
             }
 
             // A API é a fonte de verdade. O cache local nunca autentica sozinho.
-            // Espera o servidor ligar (até ~1 min) em vez de dar erro; a tela de loading explica a demora.
             const response = await fetch(`${API_BASE_URL}/api/auth/me`, {
                 credentials: 'include',
-                signal: AbortSignal.timeout(SERVER_WAKE_TIMEOUT_MS),
+                signal: AbortSignal.timeout(SESSION_CHECK_TIMEOUT_MS),
             });
 
             if (response.ok) {

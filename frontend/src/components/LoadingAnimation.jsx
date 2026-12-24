@@ -1,5 +1,5 @@
 import { useDelayedFlag } from '../hooks/useDelayedFlag';
-import { SLOW_SERVER_HINT_DELAY_MS } from '../config/api';
+import { SLOW_CONNECTION_HINT_DELAY_MS } from '../config/api';
 
 /**
  * Componente de loading animado baseado no formato do logo
@@ -12,7 +12,7 @@ const LoadingAnimation = ({
   fullScreen = false,
   showMessage = true,
   slowHint,
-  slowHintDelay = SLOW_SERVER_HINT_DELAY_MS,
+  slowHintDelay = SLOW_CONNECTION_HINT_DELAY_MS,
 }) => {
   const showSlowHint = useDelayedFlag(Boolean(slowHint), slowHintDelay);
   // Tamanhos predefinidos
