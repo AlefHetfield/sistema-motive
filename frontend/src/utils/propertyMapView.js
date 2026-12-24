@@ -80,9 +80,11 @@ export const isInArea = (property, area) => hasCoordinates(property)
   && Number(property.latitude) <= area.north && Number(property.latitude) >= area.south
   && Number(property.longitude) <= area.east && Number(property.longitude) >= area.west;
 
-// Com todos os pins na tela a lista fica completa, inclusive com os imóveis sem localização.
+// Com todos os pins na tela a lista fica completa, inclusive com os imóveis sem localização. Na vista de abertura
+// eles também aparecem, senão sumiriam da lista antes de alguém mexer no mapa.
 export const propertiesInArea = (properties, area) => {
   if (!area || properties.every(property => !hasCoordinates(property) || isInArea(property, area))) return properties;
+  if (area.opening) return properties.filter(property => !hasCoordinates(property) || isInArea(property, area));
   return properties.filter(property => isInArea(property, area));
 };
 

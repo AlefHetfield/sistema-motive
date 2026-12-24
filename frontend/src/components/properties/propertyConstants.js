@@ -3,13 +3,6 @@ export const PROPERTY_STATUSES = ['Disponível', 'Com engenharia', 'Em negociaç
 // A partir desta idade (ou nunca confirmada) a disponibilidade precisa ser revisada.
 export const AVAILABILITY_REVIEW_DAYS = 15;
 
-export const PROPERTY_STATUS_COLORS = {
-  'Com engenharia': '#8b5a2b',
-  'Em negociação': '#f57c00',
-  'Indisponível': '#757575',
-  'Confirmando disponibilidade': '#9c27b0',
-};
-
 const normalizeCity = value => String(value || '')
   .normalize('NFD')
   .replace(/[\u0300-\u036f]/g, '')
@@ -29,4 +22,5 @@ const PROPERTY_CITY_COLORS = {
 export const PROPERTY_CITY_PRIORITY = ['Sumaré', 'Nova Odessa', 'Hortolândia', 'Americana', 'Paulínia', 'Campinas', 'Monte Mor'];
 export const DEFAULT_PROPERTY_CITY_COLOR = '#757575';
 export const propertyCityColor = city => PROPERTY_CITY_COLORS[normalizeCity(city)] || DEFAULT_PROPERTY_CITY_COLOR;
-export const propertyMarkerColor = property => PROPERTY_STATUS_COLORS[property?.status] || propertyCityColor(property?.city);
+// A cor do pin é sempre a da cidade; o status é uma marca no desenho (propertyMarkers.js).
+export const propertyMarkerColor = property => propertyCityColor(property?.city);

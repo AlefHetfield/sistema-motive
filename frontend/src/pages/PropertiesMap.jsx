@@ -288,7 +288,7 @@ function PropertyDetail({ property, onClose, onEdit, onDelete, onToggleFavorite,
   if (!active) return null;
   return createPortal(<>
     {expanded && <button type="button" tabIndex={-1} onClick={() => setExpanded(false)} aria-label="Recolher ficha do imóvel" className="fixed inset-0 z-[85] bg-slate-950/40 backdrop-blur-[2px]" />}
-    <aside ref={panelRef} role={expanded ? 'dialog' : undefined} aria-modal={expanded || undefined} aria-labelledby={titleId}
+    <aside ref={panelRef} data-map-panel role={expanded ? 'dialog' : undefined} aria-modal={expanded || undefined} aria-labelledby={titleId}
       className={`fixed flex min-h-0 flex-col overflow-hidden border border-slate-200 bg-white shadow-2xl ${expanded ? 'z-[90]' : mapExpanded ? 'z-[84]' : 'z-[60]'} ${mobile
         ? `inset-x-0 bottom-0 rounded-t-2xl ${expanded ? 'h-[90dvh]' : 'max-h-[65dvh]'}`
         : expanded ? 'inset-x-4 inset-y-4 mx-auto max-w-3xl rounded-2xl' : `bottom-3 right-4 w-[390px] rounded-2xl ${mapExpanded ? 'top-3' : 'top-[148px] compact:top-[116px]'}`}`}>
@@ -560,8 +560,8 @@ export default function PropertiesMap({ active = true, onOpenEngineering, onCrea
     filters.landConfiguration ? { field: 'landConfiguration', label: filters.landConfiguration === 'unknown' ? 'Terreno: não informado' : `Terreno: ${filters.landConfiguration}` } : null,
     priceFilterLabel ? { field: 'priceRange', label: priceFilterLabel } : null,
   ].filter(Boolean), [filters, priceFilterLabel]);
-  const mappedCount = filtered.filter(hasCoordinates).length;
-  const mappedLabel = mappedCount === filtered.length ? (filtered.length === 1 ? 'no mapa' : 'todos no mapa') : mappedCount === 0 ? 'nenhum com localização no mapa' : null;
+  const withoutLocation = filtered.filter(property => !hasCoordinates(property)).length;
+  const totalLabel = <><strong className="text-slate-800">{filtered.length}</strong> {filtered.length === 1 ? 'imóvel' : 'imóveis'}{withoutLocation > 0 && <> · {withoutLocation} sem localização</>}</>;
   const listingRefreshTotal = useMemo(() => properties.filter(property => /https?:\/\/(?:www\.)?motiveimoveis\.com/i.test(property.sourceUrl || '')).length, [properties]);
   const listed = useMemo(() => followMap ? propertiesInArea(filtered, mapArea) : filtered, [filtered, followMap, mapArea]);
   const limitedToArea = listed.length !== filtered.length;
@@ -758,11 +758,12 @@ export default function PropertiesMap({ active = true, onOpenEngineering, onCrea
             {mobileFilterCount > 0 && <span className="absolute -right-1.5 -top-1.5 rounded-full bg-primary px-1.5 py-0.5 text-[10px] font-bold leading-none text-white ring-2 ring-white">{mobileFilterCount}</span>}
           </button>
         </div>}
-        <div className="hidden flex-wrap items-center justify-between gap-3 lg:flex">
-          <p className="whitespace-nowrap text-xs font-semibold text-slate-500"><strong className="text-slate-800">{filtered.length}</strong> {filtered.length === 1 ? 'imóvel' : 'imóveis'}{filtered.length > 0 && <> · {mappedLabel || <><strong className="text-slate-800">{mappedCount}</strong> no mapa</>}</>}</p>
+        {/* O total fica na lista; com ela recolhida, aparece aqui. */}
+        {(isSidebarCollapsed || !toolbarTarget) && <div className="mb-2 hidden flex-wrap items-center justify-between gap-3 lg:flex">
+          {isSidebarCollapsed ? <p className="whitespace-nowrap text-xs font-semibold text-slate-500">{totalLabel}</p> : <span />}
           {!toolbarTarget && mapActions}
-        </div>
-        <div className="mt-2 hidden gap-2 lg:grid lg:grid-cols-3 xl:grid-cols-[minmax(200px,1fr)_152px_156px_140px_136px_auto_auto]">
+        </div>}
+        <div className="hidden gap-2 lg:grid lg:grid-cols-3 xl:grid-cols-[minmax(200px,1fr)_152px_156px_140px_136px_auto_auto]">
           {!mobile && !mapExpanded && searchField}
           <FancySelect size="compact" ariaLabel="Filtrar por status" value={filters.status} onChange={value => updateFilter('status', value)} placeholder="Todos os status" options={[{ value: '', label: 'Todos os status' }, ...PROPERTY_STATUSES.map(item => ({ value: item, label: item }))]} />
           <FancySelect size="compact" ariaLabel="Filtrar por cidade" value={filters.city} onChange={value => updateFilter('city', value)} placeholder="Todas as cidades" options={[{ value: '', label: 'Todas as cidades' }, ...cities.map(item => ({ value: item, label: item }))]} />
@@ -779,7 +780,7 @@ export default function PropertiesMap({ active = true, onOpenEngineering, onCrea
             </div>
           </details>
         </div>
-        {activeFilterChips.length > 0 && <div className="mt-2 hidden flex-wrap items-center gap-1.5 rounded-xl border border-primary/10 bg-primary/[0.04] px-2.5 py-2 lg:flex"><span className="mr-1 text-[10px] font-extrabold uppercase tracking-[0.1em] text-primary">Filtros ativos</span>{activeFilterChips.map(chip => <button key={chip.field} type="button" onClick={() => clearFilter(chip.field)} aria-label={`Remover filtro ${chip.label}`} className="inline-flex items-center gap-1.5 rounded-full border border-primary/15 bg-white px-2.5 py-1 text-xs font-bold text-primary shadow-sm hover:bg-primary/5">{chip.label}<X className="h-3 w-3" /></button>)}<span className="ml-auto text-xs font-semibold text-gray-500">{plural(filtered.length, 'resultado', 'resultados')}</span><button type="button" onClick={() => setFilters(initialFilters)} className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-bold text-gray-500 hover:bg-white hover:text-gray-700"><FilterX className="h-3.5 w-3.5" />Limpar todos</button></div>}
+        {activeFilterChips.length > 0 && <div className="mt-2 hidden flex-wrap items-center gap-1.5 rounded-xl border border-primary/10 bg-primary/[0.04] px-2.5 py-2 lg:flex"><span className="mr-1 text-[10px] font-extrabold uppercase tracking-[0.1em] text-primary">Filtros ativos</span>{activeFilterChips.map(chip => <button key={chip.field} type="button" onClick={() => clearFilter(chip.field)} aria-label={`Remover filtro ${chip.label}`} className="inline-flex items-center gap-1.5 rounded-full border border-primary/15 bg-white px-2.5 py-1 text-xs font-bold text-primary shadow-sm hover:bg-primary/5">{chip.label}<X className="h-3 w-3" /></button>)}<button type="button" onClick={() => setFilters(initialFilters)} className="ml-auto inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-bold text-gray-500 hover:bg-white hover:text-gray-700"><FilterX className="h-3.5 w-3.5" />Limpar todos</button></div>}
       </header>
 
       {mobile && mobileFilters && <div className="fixed inset-0 z-[80] bg-gray-950/35 backdrop-blur-[1px]" role="presentation" onClick={() => setMobileFilters(false)}>
@@ -808,7 +809,7 @@ export default function PropertiesMap({ active = true, onOpenEngineering, onCrea
         <aside className={`${mobile && mobileView !== 'list' ? 'hidden' : 'flex'} order-2 min-h-0 flex-col overflow-hidden border-r border-slate-200 bg-slate-50/95 dark:border-[#314454] dark:bg-[#14212d] lg:order-1 ${isSidebarCollapsed ? 'lg:border-r-0' : ''}`}>
           {!isLoading && !isSidebarCollapsed && filtered.length > 0 && <div className="shrink-0 space-y-2 border-b border-slate-200 px-3 py-2.5 dark:border-[#314454]">
             <div className="flex items-center justify-between gap-2">
-              <p className="min-w-0 text-xs font-semibold text-slate-500" aria-live="polite">{limitedToArea ? <><strong className="text-slate-800">{listed.length}</strong> de {filtered.length} nesta área</> : <><strong className="text-slate-800">{filtered.length}</strong> {filtered.length === 1 ? 'imóvel' : 'imóveis'}</>}</p>
+              <p className="min-w-0 text-xs font-semibold text-slate-500" aria-live="polite">{limitedToArea ? <><strong className="text-slate-800">{listed.length}</strong> de {filtered.length} nesta área</> : totalLabel}</p>
               <FancySelect size="compact" className="w-44 shrink-0" ariaLabel="Ordenar a lista" value={sort} onChange={setSort} options={PROPERTY_SORTS} />
             </div>
             <button type="button" role="switch" aria-checked={followMap} onClick={() => setFollowMap(current => !current)} className="flex min-h-11 w-full items-center justify-between gap-3 rounded-lg text-left text-xs font-semibold text-gray-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 lg:min-h-7">

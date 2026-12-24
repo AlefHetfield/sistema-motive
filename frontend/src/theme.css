@@ -46,6 +46,12 @@
   color-scheme: light;
 }
 
+/* Botão do Street View: o Google define o fundo branco no próprio elemento. */
+:root[data-theme="dark"] .gm-style .gm-svpc {
+  background-color: #1d2b36 !important;
+  border: 1px solid #314454;
+}
+
 :root[data-theme="dark"] :where(
   [class~="bg-white"],
   [class~="bg-surface"]

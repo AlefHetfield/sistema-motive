@@ -12,7 +12,7 @@ import { MemoryRouter } from 'react-router-dom';
 const dom = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost:5173/properties-map', pretendToBeVisual: true });
 const { window } = dom;
 const server = {};
-const world = { mobile: false, map: null, userId: 1, observers: [] };
+const world = { mobile: false, map: null, userId: 1, observers: [], markers: [], pans: [], mapHeight: 0, card: null };
 
 // Google Maps falso: guarda a área visível e avisa quando ela muda.
 class LatLngBounds {
@@ -26,8 +26,9 @@ class FakeMap {
   setOptions() {}
   getZoom() { return this.zoom; }
   setZoom(zoom) { this.zoom = zoom; }
-  getCenter() { return this.center; }
-  setCenter(center) { this.center = center; }
+  getCenter() { const { lat, lng } = this.center; return { lat: () => lat, lng: () => lng }; }
+  setCenter({ lat, lng }) { this.center = typeof lat === 'function' ? { lat: lat(), lng: lng() } : { lat, lng }; }
+  panBy(x, y) { world.pans.push({ x, y }); }
   panTo(center) { this.center = center; }
   fitBounds({ area }) { this.fits += 1; this.center = { lat: (area.north + area.south) / 2, lng: (area.east + area.west) / 2 }; this.span = Math.max(area.north - area.south, area.east - area.west) / 2 + 0.01; }
   getBounds() {
@@ -35,12 +36,23 @@ class FakeMap {
     return { getNorthEast: () => at(1), getSouthWest: () => at(-1) };
   }
 }
-class Marker { setMap() {} setIcon() {} setZIndex() {} setVisible() {} addListener() {} }
+class Marker {
+  constructor(options) { this.options = options; this.visible = options.visible !== false; this.listeners = {}; world.markers.push(this); }
+  setMap() { world.markers = world.markers.filter(item => item !== this); }
+  setIcon() {} setZIndex() {}
+  setVisible(visible) { this.visible = visible; }
+  addListener(name, callback) { this.listeners[name] = callback; }
+}
 window.google = { maps: { Map: FakeMap, Marker, LatLngBounds, Size: class {}, Point: class {}, event: { trigger() {} } } };
 window.matchMedia = () => ({ matches: world.mobile, addEventListener() {}, removeEventListener() {} });
 window.HTMLElement.prototype.scrollIntoView = () => {};
 // Só o bloco do mapa importa: ele some quando algum pai está com a classe hidden.
 Object.defineProperty(window.HTMLElement.prototype, 'clientWidth', { configurable: true, get() { return this.closest('.hidden') ? 0 : 800; } });
+Object.defineProperty(window.HTMLElement.prototype, 'clientHeight', { configurable: true, get() { return world.mapHeight; } });
+window.HTMLElement.prototype.getBoundingClientRect = function rect() {
+  const { left, top, width, height } = this.hasAttribute('data-map-panel') && world.card ? world.card : { left: 0, top: 0, width: this.clientWidth, height: this.clientHeight };
+  return { left, top, width, height, right: left + width, bottom: top + height, x: left, y: top };
+};
 class ResizeObserver { constructor(callback) { this.callback = callback; } observe(node) { this.node = node; world.observers.push(this); } disconnect() { world.observers = world.observers.filter(item => item !== this); } }
 for (const [name, value] of Object.entries({
   window, document: window.document, navigator: window.navigator, HTMLElement: window.HTMLElement, sessionStorage: window.sessionStorage, ResizeObserver,
@@ -116,7 +128,7 @@ const choose = async (label, option) => {
 
 beforeEach(() => {
   window.sessionStorage.clear();
-  Object.assign(world, { mobile: false, userId: 1, map: null, observers: [] });
+  Object.assign(world, { mobile: false, userId: 1, map: null, observers: [], markers: [], pans: [], mapHeight: 0, card: null });
   server.properties = [
     home(1, 'Jardim Aurora', 'Sumaré', -22.80, -47.27), home(2, 'Vila Flora', 'Sumaré', -22.82, -47.25, { isFavorite: true, price: 500000 }),
     home(3, 'Parque Hortênsias', 'Hortolândia', -22.86, -47.22, { price: 150000, bedrooms: 3 }), home(4, 'Sem localização', 'Hortolândia', null, null, { price: null }),
@@ -271,4 +283,80 @@ test('celular: o resumo do imóvel mostra status e dormitórios', async () => {
   const summary = button('Ver detalhes').closest('aside').textContent;
   assert.match(summary, /Disponível/);
   assert.match(summary, /3 dorm\./);
+});
+
+// Sessenta imóveis juntos em Sumaré, um isolado e um sem localização.
+const crowdedCity = () => {
+  world.mapHeight = 600;
+  server.properties = [
+    ...Array.from({ length: 60 }, (_, index) => home(index + 1, `Sumaré ${index + 1}`, 'Sumaré', -22.82 + (index % 8) * 0.002, -47.27 + Math.floor(index / 8) * 0.002)),
+    home(90, 'Isolado', 'Campinas', -23.2, -46.8), home(91, 'Sem localização', 'Sumaré', null, null),
+  ];
+};
+const visibleMarkers = () => world.markers.filter(item => item.visible);
+const zoomTo = async zoom => { await act(async () => { world.map.zoom = zoom; world.map.fire('zoom_changed'); }); await settle(); };
+
+test('abre onde os imóveis se concentram, sem tirar da lista quem não tem localização', async () => {
+  crowdedCity();
+  await mount();
+  assert.equal(world.map.fits, 0);
+  assert.ok(world.map.zoom > 12);
+  assert.equal(listed().includes(90), false, 'O isolado ficou fora da tela');
+  assert.equal(listed().includes(91), true);
+  assert.match(text(), /61 de 62 nesta área/);
+  await click('Ver todos os imóveis');
+  await settle();
+  assert.equal(world.map.fits, 1);
+  assert.equal(listed().length, 62);
+  await lookAt(-22.82, -47.27);
+  assert.equal(listed().includes(91), false, 'Depois que alguém mexe no mapa, a lista segue só a área');
+});
+
+test('imóvel isolado aberto por link: o mapa mostra todos para o pin aparecer', async () => {
+  crowdedCity();
+  await mount('/properties-map?property=90');
+  await settle();
+  assert.equal(world.map.fits, 1);
+  assert.ok(listed().includes(90));
+});
+
+test('de longe os imóveis viram grupo; o destacado aparece e clicar no grupo aproxima', async () => {
+  crowdedCity();
+  await mount();
+  await zoomTo(11);
+  const groups = visibleMarkers().filter(item => /imóveis em Sumaré/.test(item.options.title));
+  assert.equal(groups.length, 1);
+  assert.equal(groups[0].options.title, '60 imóveis em Sumaré');
+  assert.equal(visibleMarkers().length, 2, 'O grupo e o isolado');
+  await act(async () => { document.querySelector('[data-property-id="5"] button').click(); });
+  assert.ok(visibleMarkers().some(item => item.options.title === 'Sumaré 5'), 'O imóvel aberto aparece mesmo dentro do grupo');
+  await act(async () => { groups[0].listeners.click(); });
+  assert.ok(world.map.zoom > 11);
+  await zoomTo(16);
+  assert.equal(visibleMarkers().length, 61);
+});
+
+test('a ficha que cobre o pin faz o mapa andar uma vez; com o pin livre ele fica parado', async () => {
+  world.mapHeight = 600;
+  await mount();
+  await lookAt(-22.82, -47.25);
+  world.card = { left: 600, top: 0, width: 200, height: 600 };
+  await act(async () => { document.querySelector('[data-property-id="2"] button').click(); });
+  assert.deepEqual(world.pans, [], 'No meio do mapa, longe da ficha');
+  await click('Fechar');
+  world.card = { left: 380, top: 0, width: 420, height: 600 };
+  await act(async () => { document.querySelector('[data-property-id="2"] button').click(); });
+  assert.equal(world.pans.length, 1);
+  assert.ok(world.pans[0].x > 0 && world.pans[0].y === 0);
+  await settle();
+  assert.equal(world.pans.length, 1, 'Não fica andando a cada parada do mapa');
+});
+
+test('o total de imóveis aparece em um lugar só', async () => {
+  await mount();
+  const totals = () => text().match(/4 imóveis/g)?.length;
+  assert.equal(totals(), 1);
+  assert.match(text(), /4 imóveis · 1 sem localização/);
+  await click('Recolher lista de imóveis');
+  assert.equal(totals(), 1);
 });
