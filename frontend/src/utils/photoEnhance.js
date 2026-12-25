@@ -3,6 +3,9 @@
 // (workers/photoEnhance.worker.js) abre, gira e redimensiona as fotos, e os testes rodam estas funções no Node.
 // A análise e os ajustes são números simples, guardados no imóvel (a API usa as mesmas regras para conferir).
 import { safeFileName } from './photoDownload.js';
+import { estimatePerspective, sanitizeBlurs, sanitizeCrop } from './photoGeometry.js';
+
+export { estimatePerspective, rotationFill } from './photoGeometry.js';
 
 export const ANALYSIS_SIZE = 400; // lado maior da imagem analisada (o mesmo da miniatura do Drive)
 export const SKY_MASK_SIZE = 180;
@@ -12,6 +15,7 @@ export const ENHANCE_STEPS = Object.freeze([
   { id: 'win', label: 'Luz das janelas', hint: 'Recupera janelas e partes estouradas de luz.' },
   { id: 'wb', label: 'Balanço de branco', hint: 'Tira o tom amarelado ou azulado da luz.' },
   { id: 'straight', label: 'Endireitar', hint: 'Deixa paredes, portas e batentes na vertical.' },
+  { id: 'persp', label: 'Perspectiva', hint: 'Desfaz as paredes que fecham para cima ou para baixo, comuns em foto de grande angular.' },
   { id: 'sky', label: 'Céu azul', hint: 'Para fachadas e áreas externas: troca o céu branco por azul.' },
 ]);
 
@@ -32,11 +36,12 @@ export const ADJUSTMENTS = Object.freeze([
   { id: 'vib', label: 'Vibração', min: -0.5, max: 1, step: 0.05, format: percent },
   { id: 'sharp', label: 'Nitidez', min: 0, max: 1, step: 0.05, format: percent },
   { id: 'rot', label: 'Rotação', min: -10, max: 10, step: 0.1, format: value => `${decimal(value, 1)}°` },
+  { id: 'persp', label: 'Perspectiva', min: -1, max: 1, step: 0.05, format: percent },
   { id: 'skyAmt', label: 'Intensidade do céu', min: 0, max: 1, step: 0.05, format: percent, requires: 'sky' },
 ]);
 
 // A definição, a vibração e a rotação partem do que a análise da foto encontrou (defaultSettings).
-export const DEFAULT_ADJUSTMENTS = Object.freeze({ amt: 1, exp: 0, con: 0.08, clar: 0.35, sh: 0, hl: 0, temp: 0, tint: 0, vib: 0.15, sharp: 0.25, rot: 0, skyAmt: 0.85 });
+export const DEFAULT_ADJUSTMENTS = Object.freeze({ amt: 1, exp: 0, con: 0.08, clar: 0.35, sh: 0, hl: 0, temp: 0, tint: 0, vib: 0.15, sharp: 0.25, rot: 0, persp: 0, skyAmt: 0.85 });
 // O que a intensidade do realce gradua além da correção automática: o acabamento que o automático põe.
 const FINISH = ['con', 'clar', 'vib', 'sharp'];
 
@@ -51,14 +56,6 @@ const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 export const fitSize = (width, height, maxSide) => {
   const scale = Math.min(1, maxSide / Math.max(width, height));
   return { width: Math.max(1, Math.round(width * scale)), height: Math.max(1, Math.round(height * scale)) };
-};
-
-// Zoom para a foto girada continuar cobrindo o quadro inteiro, sem cantos vazios.
-export const rotationFill = (width, height, degrees) => {
-  const angle = (degrees * Math.PI) / 180;
-  const cos = Math.abs(Math.cos(angle));
-  const sin = Math.abs(Math.sin(angle));
-  return Math.max((width * cos + height * sin) / width, (width * sin + height * cos) / height);
 };
 
 // Redução por média de área, para a máscara do céu (pequena, então pode ser feita sem canvas).
@@ -171,7 +168,7 @@ export function skyMaskPixels({ data, width: W, height: H }) {
 
 // Versão das contas da análise. Análise guardada de uma versão anterior é refeita quando a foto é usada de novo,
 // para as fotos já verificadas também ganharem o realce melhorado (os ajustes de cada pessoa continuam).
-export const ANALYSIS_VERSION = 3;
+export const ANALYSIS_VERSION = 4;
 export const isCurrentAnalysis = analysis => analysis?.version === ANALYSIS_VERSION;
 
 const luma = (r, g, b) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
@@ -291,12 +288,15 @@ export function analyzePixels(pixels) {
   // contida: em parede lisa, definição demais realça mancha e emenda de tinta.
   let spread = 0;
   for (let i = 0; i < n; i += 1) spread += (normalize(lum[i]) - brightness) ** 2;
+  const perspective = estimatePerspective(pixels);
   const clarity = Math.round(clamp(0.3 + (0.22 - Math.sqrt(spread / n)) * 1.2, 0.25, 0.42) * 100) / 100;
   return {
     version: ANALYSIS_VERSION,
     blackPoint, whitePoint, gamma, gains, cast,
     highlightRecovery, shadowLift, vibrance, clarity,
     rotation: estimateTilt(pixels),
+    // Perspectiva sugerida e o giro que combina com ela (0: nenhuma parede fechando). Só entra se a pessoa ligar.
+    keystone: perspective.keystone, keystoneRotation: perspective.rotation,
     brightness, hotRatio,
     skyFound: Boolean(skyMaskPixels(downscalePixels(pixels, SKY_MASK_SIZE))),
     aspect: Math.round((pixels.width / pixels.height) * 1000) / 1000, // largura ÷ altura, já na orientação certa
@@ -488,29 +488,50 @@ export function enhancePixels(pixels, analysis, { steps, adjust }, sky = null) {
 
 // ===== Ajustes de cada foto =====
 
+// Giro automático: o que combina com a perspectiva quando ela está ligada; nenhum com o "Endireitar" desligado.
+const autoRotation = (steps, analysis) => (steps.straight ? (steps.persp ? analysis?.keystoneRotation : analysis?.rotation) || 0 : 0);
+
+// crop e blurs (corte e áreas borradas): ver photoGeometry.js.
 export const defaultSettings = analysis => ({
-  steps: { bright: true, win: true, wb: true, straight: true, sky: false },
+  steps: { bright: true, win: true, wb: true, straight: true, persp: false, sky: false },
   adjust: {
     ...DEFAULT_ADJUSTMENTS, vib: analysis?.vibrance ?? DEFAULT_ADJUSTMENTS.vib, clar: analysis?.clarity ?? DEFAULT_ADJUSTMENTS.clar,
     rot: analysis?.rotation || 0,
   },
+  crop: null,
+  blurs: [],
 });
 
+// O céu e a perspectiva só ligam quando a análise achou o que corrigir.
+export const stepAvailable = (stepId, analysis) => (stepId === 'sky' ? Boolean(analysis?.skyFound) : stepId === 'persp' ? Boolean(analysis?.keystone) : true);
+
 export function toggleStep(settings, analysis, stepId) {
-  if (stepId === 'sky' && !analysis?.skyFound) return settings;
   const on = !settings.steps[stepId];
+  if (on && !stepAvailable(stepId, analysis)) return settings;
   const steps = { ...settings.steps, [stepId]: on };
-  const adjust = stepId === 'straight' ? { ...settings.adjust, rot: on ? analysis?.rotation || 0 : 0 } : settings.adjust;
-  return { steps, adjust };
+  const adjust = { ...settings.adjust };
+  if (stepId === 'straight') adjust.rot = autoRotation(steps, analysis);
+  if (stepId === 'persp') {
+    adjust.persp = on ? analysis.keystone : 0;
+    // O giro automático acompanha a perspectiva; o que a pessoa fez à mão fica.
+    if (Math.abs(settings.adjust.rot - autoRotation(settings.steps, analysis)) < 1e-9) adjust.rot = autoRotation(steps, analysis);
+  }
+  return { ...settings, steps, adjust };
 }
 
 export const changeAdjustment = (settings, id, value) => ({ ...settings, adjust: { ...settings.adjust, [id]: value } });
 
-export function isDefaultSettings(settings, analysis) {
+// Luz, cor, giro e perspectiva estão no automático? (O corte e as áreas borradas não contam.)
+export function isAutomatic(settings, analysis) {
   const base = defaultSettings(analysis);
   return Object.keys(base.steps).every(id => settings.steps[id] === base.steps[id])
     && Object.keys(base.adjust).every(id => Math.abs(settings.adjust[id] - base.adjust[id]) < 1e-9);
 }
+export const hasFraming = settings => Boolean(settings?.crop || settings?.blurs?.length);
+export const isDefaultSettings = (settings, analysis) => !hasFraming(settings) && isAutomatic(settings, analysis);
+
+// "Voltar ao automático": o corte e as áreas borradas ficam (uma placa borrada não pode reaparecer sem querer).
+export const resetToAutomatic = (settings, analysis) => ({ ...defaultSettings(analysis), crop: settings.crop || null, blurs: settings.blurs || [] });
 
 // Ajustes e análise que vieram de fora (guardados no navegador): só os campos conhecidos, dentro dos limites.
 const finite = value => typeof value === 'number' && Number.isFinite(value);
@@ -530,6 +551,8 @@ export function sanitizeAnalysis(value) {
     cast: finite(value.cast) ? clamp(value.cast, 0, 2) : 0,
     vibrance: finite(value.vibrance) ? clamp(value.vibrance, 0, 0.5) : DEFAULT_ADJUSTMENTS.vib,
     clarity: finite(value.clarity) ? clamp(value.clarity, 0, 1) : DEFAULT_ADJUSTMENTS.clar,
+    keystone: finite(value.keystone) ? clamp(value.keystone, -1, 1) : 0,
+    keystoneRotation: finite(value.keystoneRotation) ? clamp(value.keystoneRotation, -10, 10) : 0,
     // Opcionais: formato (da miniatura) e lado maior da foto original (da pasta do Drive), para a saúde da foto.
     aspect: finite(value.aspect) && value.aspect > 0 ? clamp(value.aspect, 0.2, 5) : null,
     longSide: finite(value.longSide) && value.longSide >= 1 ? Math.min(100000, Math.round(value.longSide)) : null,
@@ -542,21 +565,25 @@ export function sanitizeSettings(value, analysis) {
   const steps = Object.fromEntries(Object.keys(base.steps).map(id => [id, typeof value.steps?.[id] === 'boolean' ? value.steps[id] : base.steps[id]]));
   if (!analysis?.skyFound) steps.sky = false;
   const adjust = Object.fromEntries(ADJUSTMENTS.map(item => [item.id, finite(value.adjust?.[item.id]) ? clamp(value.adjust[item.id], item.min, item.max) : base.adjust[item.id]]));
-  return { steps, adjust };
+  return { steps, adjust, crop: sanitizeCrop(value.crop), blurs: sanitizeBlurs(value.blurs) };
 }
 
 // "Usar nas outras fotos": vai o que a pessoa mudou em relação ao automático (+0,3 EV continua +0,3 EV), somado
-// ao automático de cada foto, que tem a própria vibração e definição. Cada foto continua com a própria inclinação
-// e com o céu como estava, para o céu azul de uma fachada não pintar o teto das fotos internas.
+// ao automático de cada foto, que tem a própria vibração e definição. Cada foto continua com a própria inclinação,
+// a perspectiva, o corte, as áreas borradas e o céu como estavam (o céu azul de uma fachada não pinta o teto das
+// fotos internas).
 export function copySettings(source, sourceAnalysis, target, analysis) {
   const sourceBase = defaultSettings(sourceAnalysis);
   const base = defaultSettings(analysis);
-  const steps = { ...source.steps, sky: target.steps.sky && Boolean(analysis?.skyFound) };
+  const steps = { ...source.steps, sky: target.steps.sky && Boolean(analysis?.skyFound), persp: target.steps.persp };
   const adjust = Object.fromEntries(ADJUSTMENTS.map(item => {
     const value = base.adjust[item.id] + (source.adjust[item.id] - sourceBase.adjust[item.id]);
     return [item.id, Math.round(clamp(value, item.min, item.max) * 1e6) / 1e6];
   }));
-  return { steps, adjust: { ...adjust, rot: steps.straight ? analysis?.rotation || 0 : 0, skyAmt: target.adjust.skyAmt } };
+  return {
+    steps, adjust: { ...adjust, rot: autoRotation(steps, analysis), persp: target.adjust.persp, skyAmt: target.adjust.skyAmt },
+    crop: target.crop || null, blurs: target.blurs || [],
+  };
 }
 
 // O que a análise encontrou, para mostrar nas miniaturas e no painel.
@@ -631,8 +658,9 @@ export function redoReasonsText(reasons) {
 // Número na ordem da pasta (os portais sobem nessa ordem) e o nome original, sem acentos: "AP-123 - 03 - sala.jpg".
 const withoutExtension = name => String(name || '').replace(/\.[a-z0-9]{2,5}$/i, '');
 
-export function enhancedPhotoName({ index, name, code = '' }) {
-  const number = String(index + 1).padStart(2, '0');
+// Sem index (foto fora do anúncio), sai sem número.
+export function enhancedPhotoName({ index = null, name, code = '' }) {
+  const number = Number.isInteger(index) ? String(index + 1).padStart(2, '0') : '';
   return `${[code ? safeFileName(code) : '', number, safeFileName(withoutExtension(name), 'foto')].filter(Boolean).join(' - ')}.jpg`;
 }
 

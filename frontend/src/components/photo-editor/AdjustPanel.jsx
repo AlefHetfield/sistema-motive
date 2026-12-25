@@ -1,6 +1,6 @@
 import { useId } from 'react';
 import { Camera, Check, ChevronDown, Copy, RotateCcw } from 'lucide-react';
-import { ADJUSTMENTS, ENHANCE_STEPS, REDO_REASONS, changeAdjustment, defaultSettings, isDefaultSettings, photoHealth, photoIssues, toggleStep } from '../../utils/photoEnhance';
+import { ADJUSTMENTS, ENHANCE_STEPS, REDO_REASONS, changeAdjustment, hasFraming, isAutomatic, photoHealth, photoIssues, resetToAutomatic, stepAvailable, toggleStep } from '../../utils/photoEnhance';
 import { IssueDots } from './PhotoStrip';
 
 const capitalized = text => text.charAt(0).toUpperCase() + text.slice(1);
@@ -15,7 +15,7 @@ function Slider({ item, id, settings, ready, onChange, hint = '' }) {
     <label htmlFor={id} className="text-sm font-medium text-gray-700">{item.label}</label>
     <output htmlFor={id} className="min-w-[4.5ch] text-right text-xs tabular-nums text-gray-500">{item.format(value)}</output>
     <input id={id} type="range" min={item.min} max={item.max} step={item.step} value={value} disabled={!ready} aria-describedby={hintId}
-      onChange={event => onChange(changeAdjustment(settings, item.id, Number(event.target.value)))}
+      onChange={event => onChange(changeAdjustment(settings, item.id, Number(event.target.value)), item.id)}
       className="col-span-2 h-7 w-full accent-primary disabled:cursor-not-allowed disabled:opacity-50" />
     {hint && <p id={hintId} className="col-span-2 text-xs leading-5 text-gray-500">{hint}</p>}
   </div>;
@@ -24,7 +24,7 @@ function Slider({ item, id, settings, ready, onChange, hint = '' }) {
 // Correção automática (cada passo liga e desliga) e, recolhido, o ajuste fino. Muda só a foto aberta; com ajuste
 // feito à mão, dá para levar o ajuste às outras fotos (othersCount, onApplyToOthers).
 // O que o realce não resolve (foto pequena, muito escura ou estourada) aparece como "melhor refazer", numa
-// linha que abre o porquê. status: onde os ajustes ficam guardados (vem do editor).
+// linha que abre o porquê. onChange(ajustes, controle): o controle junta os passos do desfazer. status: onde os ajustes ficam guardados (vem do editor).
 export default function AdjustPanel({ photo, onChange, status = null, othersCount = 0, onApplyToOthers = null, busy = false }) {
   const baseId = useId();
   const analysis = photo?.analysis;
@@ -33,9 +33,11 @@ export default function AdjustPanel({ photo, onChange, status = null, othersCoun
   const autoOn = AUTO_STEPS.some(id => settings?.steps[id]);
   const issues = photoIssues(analysis);
   const redo = photoHealth(analysis)?.redo || [];
-  const manual = ready && !isDefaultSettings(settings, analysis);
+  const manual = ready && !isAutomatic(settings, analysis);
 
-  const stepHint = step => (step.id === 'sky' && ready && !analysis.skyFound ? 'Não há céu claro no alto desta foto.' : step.hint);
+  const missing = { sky: 'Não há céu claro no alto desta foto.', persp: 'As paredes desta foto não fecham, ou não deu para medir. Dá para corrigir à mão no ajuste fino.' };
+  const unavailableStep = step => ready && !settings.steps[step.id] && !stepAvailable(step.id, analysis);
+  const stepHint = step => (unavailableStep(step) ? missing[step.id] : step.hint);
   const found = issues.length ? `Encontrado: ${issues.map(issue => issue.label).join(', ')}.` : 'A foto já estava boa: o realce dá mais vida às cores e aos detalhes.';
 
   return <div className={`space-y-5 ${ready ? '' : 'pointer-events-none opacity-50'}`} aria-disabled={!ready}>
@@ -44,7 +46,7 @@ export default function AdjustPanel({ photo, onChange, status = null, othersCoun
       <div className="flex flex-wrap gap-2" role="group" aria-label="Passos da correção automática">
         {ENHANCE_STEPS.map(step => {
           const pressed = Boolean(settings?.steps[step.id]);
-          const unavailable = step.id === 'sky' && ready && !analysis.skyFound;
+          const unavailable = unavailableStep(step);
           return <button key={step.id} type="button" aria-pressed={pressed} disabled={!ready || unavailable} title={stepHint(step)}
             onClick={() => onChange(toggleStep(settings, analysis, step.id))}
             className={`inline-flex min-h-10 items-center gap-2 rounded-full border px-3.5 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/20 disabled:cursor-not-allowed disabled:opacity-50 ${pressed ? 'border-primary bg-primary/10 text-primary' : 'border-slate-200 bg-white text-gray-600 hover:border-slate-300'}`}>
@@ -70,6 +72,7 @@ export default function AdjustPanel({ photo, onChange, status = null, othersCoun
           <p>O realce melhora a luz e a cor, mas não resolve isso.</p>
         </div>
       </details>}
+      {ready && !settings.steps.persp && Boolean(analysis.keystone) && <p className="text-xs leading-5 text-gray-500">As paredes parecem fechar para {analysis.keystone > 0 ? 'baixo' : 'cima'}: a Perspectiva deixa retas, e corta um pouco das bordas.</p>}
       {ready && settings.steps.sky && <p className="text-xs leading-5 text-gray-500">Céu azul é para fachadas e áreas externas: em foto interna, o teto claro fica azul.</p>}
     </section>
 
@@ -83,7 +86,8 @@ export default function AdjustPanel({ photo, onChange, status = null, othersCoun
       </div>
     </details>
     <div className="flex flex-wrap items-center justify-between gap-x-4">
-      <button type="button" disabled={!manual} onClick={() => onChange(defaultSettings(analysis))} className={linkButton}>
+      <button type="button" disabled={!manual} onClick={() => onChange(resetToAutomatic(settings, analysis))} className={linkButton}
+        title={ready && hasFraming(settings) ? 'O corte e as áreas borradas continuam' : undefined}>
         <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />Voltar ao automático
       </button>
       {manual && othersCount > 0 && onApplyToOthers && <button type="button" disabled={busy} onClick={onApplyToOthers} className={linkButton}>

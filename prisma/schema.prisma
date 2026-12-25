@@ -204,6 +204,7 @@ model Property {
   engineerings Engineering[]
   postCover PropertyPostCover?
   photoEdits PropertyPhotoEdit[]
+  photoSelection PropertyPhotoSelection?
 
   @@index([status])
   @@index([city])
@@ -242,6 +243,19 @@ model PropertyPhotoEdit {
   @@id([propertyId, driveFileId])
   @@index([grade])
   @@map("property_photo_edits")
+}
+
+// Quais fotos vão para o anúncio e em que ordem (editor de fotos): photos = { order: [ids], hidden: [ids] }.
+// Sem registro, vale a ordem da pasta com todas as fotos.
+model PropertyPhotoSelection {
+  propertyId    Int      @id
+  photos        Json
+  updatedById   Int?
+  updatedByName String?  @db.VarChar(160)
+  updatedAt     DateTime @updatedAt
+  property      Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+
+  @@map("property_photo_selections")
 }
 
 enum ProspectStage {

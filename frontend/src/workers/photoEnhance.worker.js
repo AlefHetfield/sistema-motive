@@ -1,13 +1,15 @@
 // Trabalho pesado do editor de fotos, fora da tela principal: abrir as fotos, analisar, gerar a prévia do
 // resultado e exportar em JPG (com a marca d'água, se pedida). As contas sobre os pixels ficam em utils/photoEnhance.js.
 // Mensagens: { id, type, payload } → { id, ok, result } ou { id, ok: false, error, code }.
-import { ANALYSIS_SIZE, SKY_MASK_SIZE, analyzePixels, defaultSettings, downscalePixels, enhancePixels, fitSize, rotationFill, skyMaskPixels } from '../utils/photoEnhance.js';
+import { ANALYSIS_SIZE, SKY_MASK_SIZE, analyzePixels, defaultSettings, downscalePixels, enhancePixels, fitSize, skyMaskPixels } from '../utils/photoEnhance.js';
+import { blurPixels, blurRect, cropRect, geometryMatrix, renderSourceSide, rotationFill, warpPixels } from '../utils/photoGeometry.js';
 import { watermarkRect } from '../utils/watermark.js';
 
 const PREVIEW_SIZE = 1600;
 const THUMB_SIZE = 320;
 const KEEP_PREVIEWS = 3; // prévias abertas guardadas (cada uma tem uns 8 MB)
 const previews = new Map();
+let detail = null; // { key, canvas }: a foto aberta em resolução maior, para conferir de perto
 const logos = new Map(); // logo da marca d'água, aberto uma vez por endereço
 
 const failure = (message, code) => Object.assign(new Error(message), { code });
@@ -35,13 +37,39 @@ function scaledCanvas(source, maxSide) {
   return canvas;
 }
 
-function renderCanvas(source, analysis, settings) {
-  const { width, height } = source;
+// As áreas borradas entram antes de tudo, numa cópia: o que vem depois já não tem como mostrar o que havia ali.
+function withBlurs(source, blurs) {
+  if (!blurs?.length) return source;
+  const canvas = new OffscreenCanvas(source.width, source.height);
+  const context = context2d(canvas);
+  context.drawImage(source, 0, 0);
+  blurs.forEach(box => {
+    const { x, y, width, height } = blurRect(source.width, source.height, box);
+    context.putImageData(blurPixels(context.getImageData(x, y, width, height), [{ x: 0, y: 0, w: 1, h: 1 }]), x, y);
+  });
+  return canvas;
+}
+
+function cropCanvas(canvas, crop) {
+  if (!crop) return canvas;
+  const { x, y, width, height } = cropRect(canvas.width, canvas.height, crop);
+  const output = new OffscreenCanvas(width, height);
+  output.getContext('2d').drawImage(canvas, x, y, width, height, 0, 0, width, height);
+  return output;
+}
+
+function renderCanvas(photo, analysis, settings) {
+  const { width, height } = photo;
+  const source = withBlurs(photo, settings.blurs);
   const canvas = new OffscreenCanvas(width, height);
   const context = context2d(canvas);
   context.imageSmoothingQuality = 'high';
   const degrees = settings.adjust.rot || 0;
-  if (degrees) {
+  if (settings.adjust.persp) {
+    context.drawImage(source, 0, 0);
+    const { data } = warpPixels(context.getImageData(0, 0, width, height), geometryMatrix(width, height, settings.adjust));
+    context.putImageData(new ImageData(data, width, height), 0, 0);
+  } else if (degrees) {
     const scale = rotationFill(width, height, degrees);
     context.translate(width / 2, height / 2);
     context.rotate((degrees * Math.PI) / 180);
@@ -55,7 +83,7 @@ function renderCanvas(source, analysis, settings) {
   const sky = settings.steps.sky && analysis.skyFound ? skyMaskPixels(downscalePixels(image, SKY_MASK_SIZE)) : null;
   enhancePixels(image, analysis, settings, sky);
   context.putImageData(image, 0, 0);
-  return canvas;
+  return cropCanvas(canvas, settings.crop);
 }
 
 function openLogo(url) {
@@ -100,27 +128,33 @@ const handlers = {
     }
   },
 
-  async open({ key, blob }) {
+  // detailSide: abre também em resolução maior (uma foto por vez), para o zoom.
+  async open({ key, blob, detailSide = 0 }) {
+    if (detailSide) detail = null; // solta a anterior antes de abrir outra
     const bitmap = await decode(blob);
-    const preview = scaledCanvas(bitmap, PREVIEW_SIZE);
+    const preview = scaledCanvas(bitmap, detailSide || PREVIEW_SIZE);
     const original = { width: bitmap.width, height: bitmap.height };
     bitmap.close();
-    previews.delete(key);
-    previews.set(key, preview);
-    while (previews.size > KEEP_PREVIEWS) previews.delete(previews.keys().next().value);
+    if (detailSide) detail = { key, canvas: preview };
+    else {
+      previews.delete(key);
+      previews.set(key, preview);
+      while (previews.size > KEEP_PREVIEWS) previews.delete(previews.keys().next().value);
+    }
     const before = await createImageBitmap(preview);
     return { result: { before, original }, transfer: [before] };
   },
 
-  render({ key, analysis, settings }) {
-    const preview = previews.get(key);
+  // original: sem realce nem corte, só com as áreas borradas.
+  async render({ key, analysis, settings, original = false, detailed = false }) {
+    const preview = detailed ? (detail?.key === key ? detail.canvas : null) : previews.get(key);
     if (!preview) throw failure('A prévia desta foto foi fechada.', 'closed');
-    const after = renderCanvas(preview, analysis, settings).transferToImageBitmap();
+    const after = await createImageBitmap(original ? withBlurs(preview, settings.blurs) : renderCanvas(preview, analysis, settings));
     return { result: { after }, transfer: [after] };
   },
 
   // Sem `analysis`, a foto é analisada aqui; sem `settings`, vai a correção automática (é o caso da capa de post).
-  // original: sai sem nenhuma edição, só no tamanho pedido. watermark: { url, position, size, opacity } para sair
+  // original: sai sem realce nem corte, só com as áreas borradas, no tamanho pedido. watermark: { url, position, size, opacity } para sair
   // com a marca d'água.
   async export({ blob, analysis, settings, maxSide, quality, watermark = null, original = false }) {
     const bitmap = await decode(blob);
@@ -129,9 +163,9 @@ const handlers = {
       const small = scaledCanvas(bitmap, ANALYSIS_SIZE);
       used = analyzePixels(context2d(small).getImageData(0, 0, small.width, small.height));
     }
-    const source = scaledCanvas(bitmap, maxSide);
+    const source = scaledCanvas(bitmap, renderSourceSide(bitmap.width, bitmap.height, original ? null : settings?.crop, maxSide));
     bitmap.close();
-    const output = original ? source : renderCanvas(source, used, settings || defaultSettings(used));
+    const output = original ? withBlurs(source, settings?.blurs) : renderCanvas(source, used, settings || defaultSettings(used));
     if (watermark) await stampWatermark(output, watermark);
     const jpeg = await output.convertToBlob({ type: 'image/jpeg', quality });
     return { result: { blob: jpeg, width: output.width, height: output.height, analysis: used } };
@@ -139,6 +173,7 @@ const handlers = {
 
   close({ key }) {
     previews.delete(key);
+    if (detail?.key === key) detail = null;
     return { result: null };
   },
 };

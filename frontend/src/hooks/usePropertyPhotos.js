@@ -8,6 +8,7 @@ import { photoEditorSupported } from '../utils/photoEnhanceClient';
 import { checkPropertyPhotos, downloadEnhancedPhotosZip, preferredPreset } from '../utils/propertyPhotoTools';
 import { watermarkJob } from '../utils/watermark';
 import { photoSourceNames } from '../utils/photoSource';
+import { arrangePhotos } from '../utils/photoSelection';
 import useWatermarkSettings, { WATERMARK_LOGO_URL } from './useWatermarkSettings';
 import usePhotoOutput from './usePhotoOutput';
 
@@ -25,18 +26,26 @@ const DOING = {
   enhanced: { failed: 'realçar as fotos', progress: 'Realçando' },
   watermark: { failed: "pôr a marca d'água nas fotos", progress: 'Preparando' },
 };
+const photoList = result => ({ files: Array.isArray(result.files) ? result.files : [], selection: result.selection || null });
+// Fotos do anúncio, na ordem. Se todas foram deixadas de fora, valem todas.
+const adPhotosOf = ({ files, selection }) => {
+  const { listed } = arrangePhotos(files, selection);
+  return listed.length ? listed : files;
+};
 export const downloadProgressLabel = ({ kind, done, total }) => `${DOING[kind]?.progress || 'Baixando'} ${done} de ${total}`;
 
 // Fotos de um imóvel, usadas pelo mapa e pelas tarefas: a capa do site, as fotos da pasta do Drive, o download de
 // uma foto ou de todas em um .zip (originais ou realçadas, com os ajustes guardados no imóvel, e com ou sem a marca
 // d'água no jeito que a pessoa escolheu no editor) e a saúde das fotos.
+// As fotos vêm na ordem do anúncio definida no editor; as que ficam fora dele vão para o fim da galeria e não entram
+// nas realçadas nem na saúde das fotos.
 // As fotos ainda não analisadas são verificadas em segundo plano, pela miniatura. `property` pode chegar depois.
 export default function usePropertyPhotos(property, { title = '', toastOptions } = {}) {
   const propertyId = property?.id;
   const folder = property?.driveFolderUrl || '';
   // A lista guarda de qual imóvel e pasta ela é: trocar de imóvel volta a carregar, sem mostrar as fotos do anterior.
   const listKey = propertyId ? `${propertyId}|${folder}` : '';
-  const [list, setList] = useState({ key: '', files: [] });
+  const [list, setList] = useState({ key: '', files: [], selection: null });
   const [failedPhotoIds, setFailedPhotoIds] = useState(() => new Set());
   const [photoDownload, setPhotoDownload] = useState(null); // { kind: 'original' | 'enhanced' | 'watermark', done, total }
   const [watermark] = useWatermarkSettings();
@@ -44,14 +53,16 @@ export default function usePropertyPhotos(property, { title = '', toastOptions }
   const [edits, setEdits] = useState({ key: '', map: new Map(), checking: false });
   const [enhancedAvailable] = useState(photoEditorSupported);
   const isLoadingPhotos = Boolean(folder) && list.key !== listKey;
-  const drivePhotos = list.key === listKey ? list.files : [];
+  const { listed, hidden } = arrangePhotos(list.key === listKey ? list.files : [], list.selection);
+  const drivePhotos = [...listed, ...hidden];
+  const adPhotos = listed.length ? listed : drivePhotos;
 
   useEffect(() => {
     if (!folder) return undefined;
     let active = true;
     fetchPropertyDrivePhotos(propertyId)
-      .then(result => active && setList({ key: listKey, files: Array.isArray(result.files) ? result.files : [] }))
-      .catch(() => active && setList({ key: listKey, files: [] }));
+      .then(result => active && setList({ key: listKey, ...photoList(result) }))
+      .catch(() => active && setList({ key: listKey, files: [], selection: null }));
     return () => { active = false; };
   }, [folder, listKey, propertyId]);
 
@@ -79,7 +90,7 @@ export default function usePropertyPhotos(property, { title = '', toastOptions }
   }, [list, listKey, propertyId, enhancedAvailable]);
   const photoEdits = edits.key === listKey ? edits.map : null;
   const photoHealth = drivePhotos.length && photoEdits
-    ? { ...photoHealthSummary(drivePhotos.map(file => photoEdits.get(file.id)?.analysis || null)), checking: edits.checking }
+    ? { ...photoHealthSummary(adPhotos.map(file => photoEdits.get(file.id)?.analysis || null)), checking: edits.checking }
     : null;
 
   const siteCover = property?.photoUrl ? [{ id: 'site-cover', name: property.title, url: property.photoUrl }] : [];
@@ -96,15 +107,17 @@ export default function usePropertyPhotos(property, { title = '', toastOptions }
   const downloadAllHint = `Baixar ${plural(driveGallery.length, 'foto', 'fotos')} ${sourceNames.from}${drivePhotosBytes ? ` (${fileSize(drivePhotosBytes)})` : ''} em um arquivo .zip`;
   // Originais: do jeito que estão no Drive. Realçadas: clareadas e com a cor acertada, com os ajustes do imóvel.
   // Com marca d'água: o logo no jeito escolhido no editor (mesmo com a marca desligada lá), sobre as realçadas ou,
-  // se a pessoa escolheu as originais no editor, sobre as fotos sem edição.
+  // se a pessoa escolheu as originais no editor, sobre as fotos sem realce.
+  const only = hidden.length && listed.length ? `Só as ${listed.length} do anúncio, na ordem dele. ` : '';
+  const blurred = Boolean(photoEdits) && drivePhotos.some(file => photoEdits.get(file.id)?.settings?.blurs.length);
   const downloadOptions = enhancedAvailable && driveGallery.length ? {
-    enhanced: `Clareadas, com a cor e as janelas acertadas e os ajustes do editor. JPG ${preferredPreset().id === 'portal' ? 'para portais (1920 px)' : 'em alta qualidade'}.`,
-    watermark: `${output === 'original' ? 'Originais, sem edição' : 'Realçadas'}, com o logo da Motive do jeito que você deixou no editor de fotos.`,
-    original: `Do jeito que estão ${sourceNames.inPlace}${drivePhotosBytes ? ` (${fileSize(drivePhotosBytes)})` : ''}.`,
+    enhanced: `${only}Clareadas, com a cor e as janelas acertadas e os ajustes do editor. JPG ${preferredPreset().id === 'portal' ? 'para portais (1920 px)' : 'em alta qualidade'}.`,
+    watermark: `${only}${output === 'original' ? 'Originais, sem realce' : 'Realçadas'}, com o logo da Motive do jeito que você deixou no editor de fotos.`,
+    original: `Todas, do jeito que estão ${sourceNames.inPlace}${drivePhotosBytes ? ` (${fileSize(drivePhotosBytes)})` : ''}.${blurred ? ' Aqui aparece o que foi borrado no editor.' : ''}`,
   } : null;
   const downloadAllPhotos = async (kind = 'original') => {
     if (photoDownload || !driveGallery.length) return;
-    const total = driveGallery.length;
+    let total = kind === 'original' ? driveGallery.length : adPhotos.length;
     setPhotoDownload({ kind, done: 0, total });
     const report = ({ saved, failed }, what) => {
       if (!saved) toast.error(`Não foi possível ${what}. Tente novamente.`, toastOptions);
@@ -115,7 +128,12 @@ export default function usePropertyPhotos(property, { title = '', toastOptions }
       if (kind === 'enhanced' || kind === 'watermark') {
         const stamp = kind === 'watermark' ? watermarkJob({ ...watermark, enabled: true }, WATERMARK_LOGO_URL) : null;
         const original = kind === 'watermark' && output === 'original';
-        report(await downloadEnhancedPhotosZip({ property, files: drivePhotos, edits: photoEdits, original, watermark: stamp, onProgress: done => setPhotoDownload({ kind, done, total }) }), DOING[kind].failed);
+        // Os ajustes e a ordem de agora: podem ter mudado no editor, em outra aba, depois que esta tela abriu. Sem eles
+        // o download falha: uma área borrada não pode sair à mostra.
+        const [now, saved] = await Promise.all([fetchPropertyDrivePhotos(propertyId), fetchPropertyPhotoEdits(propertyId)]);
+        const files = adPhotosOf(photoList(now));
+        total = files.length;
+        report(await downloadEnhancedPhotosZip({ property, files, edits: photoEditMap(saved), original, watermark: stamp, onProgress: done => setPhotoDownload({ kind, done, total }) }), DOING[kind].failed);
       } else {
         report(await downloadPhotosZip({ photos: driveGallery, zipName: `${photoFilePrefix} - fotos.zip`, onProgress: done => setPhotoDownload({ kind, done, total }) }), DOING.original.failed);
       }

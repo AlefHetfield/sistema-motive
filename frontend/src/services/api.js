@@ -426,6 +426,19 @@ export async function savePropertyPhotoEdits(propertyId, edits, { keepalive = fa
     return (await response.json()).edits;
 }
 
+// Ordem e escolha das fotos do anúncio: { order, hidden } ou null (ordem da pasta).
+export async function savePropertyPhotoSelection(propertyId, selection, { keepalive = false } = {}) {
+    const response = await fetch(`${API_BASE_URL}/api/properties/${encodeURIComponent(propertyId)}/photo-selection`, {
+        method: 'PUT',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ selection }),
+        keepalive,
+    });
+    if (!response.ok) throw await apiError(response, 'Falha ao guardar a ordem das fotos.');
+    return (await response.json()).selection;
+}
+
 export async function fetchPropertyDrivePhotos(propertyId) {
     const response = await fetch(`${API_BASE_URL}/api/properties/${propertyId}/drive-photos`, { credentials: 'include' });
     if (!response.ok) throw await apiError(response, 'Falha ao buscar as fotos do imóvel.');

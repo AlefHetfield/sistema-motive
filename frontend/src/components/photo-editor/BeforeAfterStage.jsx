@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { ArrowLeftRight, LoaderCircle } from 'lucide-react';
 import { watermarkRect } from '../../utils/watermark';
 
@@ -32,66 +32,91 @@ function WatermarkOverlay({ watermark, size, style }) {
 /**
  * A foto grande: em "Comparar", a cortina divide o antes (esquerda) e o depois (direita); em "Resultado", só o
  * depois, e segurar o clique, o dedo ou a barra de espaço mostra o original. Em "original" (fotos que saem sem
- * edição), só a foto como foi tirada. Os canvases são desenhados pela página.
+ * realce), só a foto como sai. Os canvases são desenhados pela página. Com zoom (useStageZoom), arrastar anda pela foto.
  * watermark: { url, position, size, opacity } para mostrar a marca d'água no depois (ou na original).
+ * children: a ferramenta aberta (corte ou borrado), por cima da foto; com ela, só o depois aparece.
  */
-export default function BeforeAfterStage({ size, ready, busy, mode, beforeRef, afterRef, photoName, watermark = null }) {
+export default function BeforeAfterStage({ size, ready, busy, mode, beforeRef, afterRef, photoName, watermark = null, zoom, boxRef, pinchRef, children = null }) {
   const [split, setSplit] = useState(0.5);
-  const [dragging, setDragging] = useState(false);
-  const [holding, setHolding] = useState(false);
+  const [action, setAction] = useState(''); // '' | 'split' | 'hold' | 'pan'
+  const lastPoint = useRef(null);
+  const frameRef = useRef(null);
   const ratio = size ? size.width / size.height : 4 / 3;
-  const compare = mode === 'compare';
+  const tool = Boolean(children);
+  const compare = mode === 'compare' && !tool;
   const original = mode === 'original';
+  const zoomed = zoom.view.zoom > 1;
 
   const moveSplit = event => {
-    const box = event.currentTarget.getBoundingClientRect();
+    const box = frameRef.current.getBoundingClientRect();
     setSplit(Math.min(1, Math.max(0, (event.clientX - box.left) / box.width)));
   };
-  const handlePointerDown = event => {
-    if (!ready || original || event.button > 0) return;
+  const start = (event, next) => {
     event.currentTarget.setPointerCapture(event.pointerId);
-    if (compare) { setDragging(true); moveSplit(event); } else setHolding(true);
+    lastPoint.current = { x: event.clientX, y: event.clientY };
+    setAction(next);
+    if (next === 'split') moveSplit(event);
   };
-  const handlePointerMove = event => { if (compare && dragging) moveSplit(event); };
-  const endPointer = () => { setDragging(false); setHolding(false); };
+  const handlePointerDown = event => {
+    if (!ready || tool || event.button > 0 || pinchRef.current) return;
+    if (compare && !zoomed) start(event, 'split');
+    else if (compare || original) { if (zoomed) start(event, 'pan'); } else start(event, 'hold');
+  };
+  const handlePointerMove = event => {
+    if (!action) return;
+    if (pinchRef.current) { setAction(''); return; }
+    if (action === 'split') { moveSplit(event); return; }
+    const dx = event.clientX - lastPoint.current.x, dy = event.clientY - lastPoint.current.y;
+    if (action === 'hold') {
+      if (!zoomed || Math.hypot(dx, dy) < 5) return; // segurar parado mostra o original; arrastar anda pela foto
+      setAction('pan');
+    }
+    lastPoint.current = { x: event.clientX, y: event.clientY };
+    zoom.panBy(dx, dy);
+  };
+  const endPointer = () => setAction('');
   const handleSliderKey = event => {
     const steps = { ArrowLeft: -0.05, ArrowRight: 0.05, PageDown: -0.25, PageUp: 0.25 };
     if (event.key === 'Home' || event.key === 'End') { event.preventDefault(); setSplit(event.key === 'Home' ? 0 : 1); return; }
-    if (!(event.key in steps)) return;
+    if (!(event.key in steps) || event.shiftKey) return;
     event.preventDefault();
     setSplit(current => Math.min(1, Math.max(0, current + steps[event.key])));
   };
   const handleHoldKey = down => event => {
     if (event.key !== ' ' && event.key !== 'Enter') return;
     event.preventDefault();
-    setHolding(down);
+    setAction(down ? 'hold' : '');
   };
-  const showOriginal = !compare && holding;
-  const afterStyle = original ? { opacity: 0 } : compare ? { clipPath: `inset(0 0 0 ${split * 100}%)` } : { opacity: showOriginal ? 0 : 1 };
+  const showOriginal = !compare && !original && !tool && action === 'hold';
+  const afterStyle = compare ? { clipPath: `inset(0 0 0 ${split * 100}%)` } : { opacity: showOriginal ? 0 : 1 };
+  const cursor = tool ? '' : zoomed ? (action === 'pan' ? 'cursor-grabbing' : 'cursor-grab') : compare ? 'cursor-ew-resize' : original ? '' : 'cursor-pointer';
+  const { zoom: scale, x, y } = zoom.view;
 
-  return <div className="relative h-full w-full p-3 sm:p-4">
-    <div className="grid h-full w-full place-items-center [container-type:size]">
-      <div style={{ width: `min(100cqw, calc(100cqh * ${ratio}))`, aspectRatio: size ? `${size.width} / ${size.height}` : undefined }}
+  return <div className="relative h-full w-full overflow-hidden p-3 sm:p-4">
+    <div ref={boxRef} {...zoom.touch} className="relative h-full w-full [container-type:size]">
+      <div ref={frameRef} style={{ width: `calc(min(100cqw, 100cqh * ${ratio}) * ${scale})`, aspectRatio: size ? `${size.width} / ${size.height}` : '4 / 3', transform: `translate(calc(-50% + ${x}px), calc(-50% + ${y}px))` }}
         onPointerDown={handlePointerDown} onPointerMove={handlePointerMove} onPointerUp={endPointer} onPointerCancel={endPointer} onLostPointerCapture={endPointer}
-        className={`relative touch-none select-none overflow-hidden rounded-lg shadow-[0_12px_40px_rgba(0,0,0,.45)] transition-opacity ${ready ? 'opacity-100' : 'opacity-0'} ${original ? '' : compare ? 'cursor-ew-resize' : 'cursor-pointer'}`}>
-        <canvas ref={beforeRef} className="block h-full w-full"
-          {...(original ? { role: 'img', 'aria-label': `${photoName || 'Foto'} sem edição${watermark ? `, com a marca d'água` : ''}` } : { 'aria-hidden': 'true' })} />
-        <canvas ref={afterRef} style={afterStyle} className="absolute inset-0 h-full w-full"
-          {...(original ? { 'aria-hidden': 'true' } : { role: 'img', 'aria-label': `${photoName || 'Foto'} depois da correção${watermark ? `, com a marca d'água` : ''}` })} />
-        {watermark && <WatermarkOverlay watermark={watermark} size={size} style={original ? undefined : afterStyle} />}
-        {original ? <span className={`${tagClass} left-3 top-3`}>Original</span> : compare ? <>
+        onDoubleClick={event => { if (ready && !tool) zoom.toggleAt({ x: event.clientX, y: event.clientY }); }}
+        className={`absolute left-1/2 top-1/2 max-w-none touch-none select-none overflow-hidden rounded-lg shadow-[0_12px_40px_rgba(0,0,0,.45)] transition-opacity ${ready ? 'opacity-100' : 'opacity-0'} ${cursor}`}>
+        <canvas ref={beforeRef} className="block h-full w-full" aria-hidden="true" />
+        <canvas ref={afterRef} style={afterStyle} className="absolute inset-0 h-full w-full" role="img"
+          aria-label={`${photoName || 'Foto'} ${original ? 'sem realce' : 'depois da correção'}${watermark && !tool ? `, com a marca d'água` : ''}`} />
+        {watermark && !tool && <WatermarkOverlay watermark={watermark} size={size} style={afterStyle} />}
+        {tool ? children : original ? <span className={`${tagClass} left-3 top-3`}>Original</span> : compare ? <>
           <span className={`${tagClass} left-3 top-3`}>Antes</span>
           <span className={`${tagClass} right-3 top-3`}>Depois</span>
           <div role="slider" tabIndex={ready ? 0 : -1} aria-label="Comparar antes e depois" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(split * 100)}
             aria-valuetext={`${Math.round(split * 100)}% da foto mostrando o antes`} onKeyDown={handleSliderKey}
-            style={{ left: `${split * 100}%` }} className="group absolute inset-y-0 w-0.5 -translate-x-1/2 bg-white outline-none">
-            <span className="absolute left-1/2 top-1/2 flex h-11 w-11 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-white text-slate-700 shadow-lg ring-primary/40 group-focus-visible:ring-4">
+            onPointerDown={event => { if (ready && !event.button && !pinchRef.current) { event.stopPropagation(); start(event, 'split'); } }}
+            style={{ left: `${split * 100}%` }} className="group absolute inset-y-0 w-11 -translate-x-1/2 cursor-ew-resize outline-none">
+            <span aria-hidden="true" className="absolute inset-y-0 left-1/2 w-0.5 -translate-x-1/2 bg-white" />
+            <span className="absolute left-0 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-white text-slate-700 shadow-lg ring-primary/40 group-focus-visible:ring-4">
               <ArrowLeftRight className="h-5 w-5" aria-hidden="true" />
             </span>
           </div>
         </> : <>
           <span className={`${tagClass} left-3 top-3`}>{showOriginal ? 'Original' : 'Depois'}</span>
-          <button type="button" tabIndex={ready ? 0 : -1} onKeyDown={handleHoldKey(true)} onKeyUp={handleHoldKey(false)} onBlur={() => setHolding(false)}
+          <button type="button" tabIndex={ready ? 0 : -1} onKeyDown={handleHoldKey(true)} onKeyUp={handleHoldKey(false)} onBlur={() => setAction('')}
             className="absolute bottom-3 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-md bg-slate-950/65 px-2.5 py-1 text-xs font-bold text-white backdrop-blur-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80">
             Segure na foto para ver o original
           </button>

@@ -5,8 +5,10 @@ import Button from '../components/ui/Button';
 import TaskPropertyPicker from '../components/TaskPropertyPicker';
 import DrivePhotoPicker from '../components/post-cover/DrivePhotoPicker';
 import { photoSourceNames, photoSourceNotice } from '../utils/photoSource';
+import { arrangePhotos } from '../utils/photoSelection';
 import { formLabelClass, surfaceClass, textAreaClass } from '../components/ui/styles';
 import useMobileLayout from '../hooks/useMobileLayout';
+import { toast } from 'sonner';
 import { useToast } from '../hooks/useToast';
 import { fetchPropertyDetails, fetchPropertyDrivePhotos, fetchPropertyPhotoEdits, fetchPropertyPostCover, propertyDriveImageUrl, savePropertyPostCover } from '../services/api';
 import { createZip, saveBlob } from '../utils/photoDownload';
@@ -97,7 +99,9 @@ async function loadDrivePhotos(details) {
   try {
     const result = await fetchPropertyDrivePhotos(details.id);
     const files = Array.isArray(result.files) ? result.files : [];
-    if (files.length) return { status: 'ok', files, message: '' };
+    // Na ordem do anúncio; as que ficam fora dele vão para o fim, mas ainda podem ser escolhidas.
+    const { listed, hidden } = arrangePhotos(files, result.selection);
+    if (files.length) return { status: 'ok', files: [...listed, ...hidden], message: '' };
     return { ...NO_DRIVE, status: result.folder === 'unreachable' ? 'unreachable' : 'empty' };
   } catch (error) {
     return { ...NO_DRIVE, status: 'error', message: error.message || '' };
@@ -116,8 +120,11 @@ const photoNumbers = numbers => `${numbers.length === 1 ? 'A foto' : 'As fotos'}
 
 // Texto que acompanha a chave "Realçar as fotos".
 function enhanceStatusText({ enhance, photos, enhancing, enhanced, failed }) {
-  if (!enhance) return 'Desligada: as fotos entram como estão.';
   const numbered = photos.map((photo, index) => (photo ? { photo, number: index + 1 } : null)).filter(Boolean);
+  if (!enhance) {
+    const hiding = numbered.some(({ photo }) => enhanced[photo.url]?.mode === 'blur');
+    return `Desligada: as fotos entram como estão${hiding ? ', só com as áreas borradas no editor de fotos' : ''}.`;
+  }
   const busy = numbered.filter(({ photo }) => enhancing.has(photo.url)).length;
   if (busy) return `Realçando ${busy === 1 ? '1 foto' : `${busy} fotos`}…`;
   const parts = ['Clareia, acerta a cor e recupera a luz das janelas, como no editor de fotos.'];
@@ -130,8 +137,15 @@ function enhanceStatusText({ enhance, photos, enhancing, enhanced, failed }) {
 
 // Ajuste de uma foto: o guardado no imóvel (fotos do Drive) ou o que veio do editor (foto do computador).
 const photoEditFor = (photo, edits) => (photo.driveId ? editFor(edits.get(photo.driveId)) : photo.edit) || null;
-// A análise entra na assinatura: quando o editor analisa a foto de novo, a capa refaz o realce.
-const editSignature = edit => (edit ? JSON.stringify([edit.analysis, edit.settings]) : 'auto');
+const blursOf = edit => edit?.settings?.blurs || [];
+// A análise entra na assinatura: quando o editor analisa a foto de novo, a capa refaz o realce. Com o realce
+// desligado, só as áreas borradas contam.
+const editSignature = (edit, enhance) => (!enhance ? `blur:${JSON.stringify(blursOf(edit))}` : edit ? JSON.stringify([edit.analysis, edit.settings]) : 'auto');
+// A versão tratada que vale agora: a realçada ou, com o realce desligado, a que só tem as áreas borradas.
+const treatedFor = (photo, treated, enhance) => {
+  const entry = treated[photo.url];
+  return entry?.mode === (enhance ? 'full' : 'blur') ? entry : null;
+};
 
 // A fonte da capa (Montserrat) só é carregada quando esta página abre.
 let fontRequest;
@@ -274,7 +288,7 @@ export default function PostCoverGenerator() {
   const notice = priceNotice?.key === propertyId ? priceNotice : null;
 
   useEffect(() => { photosRef.current = photos; }, [photos]);
-  useEffect(() => { latestRef.current = { layout, layoutId, photos, frames: slotFrames }; });
+  useEffect(() => { latestRef.current = { layout, layoutId, photos, frames: slotFrames, enhance, enhanced }; });
   useEffect(() => () => photosRef.current.forEach(photo => photo && URL.revokeObjectURL(photo.url)), []);
 
   useEffect(() => {
@@ -296,7 +310,7 @@ export default function PostCoverGenerator() {
   // `realces`: versões realçadas por foto (na exportação vêm as mais novas, que podem não ter chegado ao estado).
   const coverFor = useCallback((id, realces = enhanced) => ({
     layout: id, values, showEntrada, showParcelas, tags, tagImages,
-    photos: photos.map(photo => (photo ? (enhance && realces[photo.url]?.image) || photo.image : null)), frames: frames[id],
+    photos: photos.map(photo => (photo ? treatedFor(photo, realces, enhance)?.image || photo.image : null)), frames: frames[id],
   }), [values, showEntrada, showParcelas, tags, tagImages, photos, frames, enhance, enhanced]);
 
   // Capa grande do layout atual e miniatura do outro (para baixar as duas sabendo como a outra ficou).
@@ -361,10 +375,11 @@ export default function PostCoverGenerator() {
     clearFailure(url);
   }, [markEnhancing, clearFailure]);
 
-  // Versão realçada de uma foto (a pronta, a que está sendo feita ou uma nova). Resolve null se não der certo.
+  // Versão tratada de uma foto (a pronta, a que está sendo feita ou uma nova): realçada ou, com o realce desligado, só
+  // com as áreas borradas. Resolve null se não der certo.
   const enhancePhoto = useCallback(photo => {
     const edit = photoEditFor(photo, editsRef.current.map);
-    const signature = editSignature(edit);
+    const signature = editSignature(edit, enhance);
     const done = enhancedRef.current.get(photo.url);
     if (done?.signature === signature) return Promise.resolve(done);
     const running = jobsRef.current.get(photo.url);
@@ -372,7 +387,7 @@ export default function PostCoverGenerator() {
     const job = { signature };
     job.promise = (async () => {
       const { blob } = await photoWorker().call('export', {
-        blob: photo.blob, analysis: edit?.analysis || null, settings: edit?.settings || null, maxSide: ENHANCE_SIZE, quality: 0.92,
+        blob: photo.blob, analysis: edit?.analysis || null, settings: edit?.settings || null, original: !enhance, maxSide: ENHANCE_SIZE, quality: 0.92,
       });
       const result = await photoFromBlob(blob, photo.name, photo.driveId);
       if (jobsRef.current.get(photo.url) !== job || !photosRef.current.includes(photo)) {
@@ -381,7 +396,7 @@ export default function PostCoverGenerator() {
       }
       const previous = enhancedRef.current.get(photo.url);
       if (previous) URL.revokeObjectURL(previous.url);
-      const entry = { url: result.url, image: result.image, signature, edited: Boolean(edit && !isDefaultSettings(edit.settings, edit.analysis)) };
+      const entry = { url: result.url, image: result.image, signature, mode: enhance ? 'full' : 'blur', edited: Boolean(edit && !isDefaultSettings(edit.settings, edit.analysis)) };
       enhancedRef.current.set(photo.url, entry);
       setEnhanced(Object.fromEntries(enhancedRef.current));
       clearFailure(photo.url);
@@ -397,12 +412,18 @@ export default function PostCoverGenerator() {
     jobsRef.current.set(photo.url, job);
     markEnhancing(photo.url, true);
     return job.promise;
-  }, [photoWorker, markEnhancing, clearFailure]);
+  }, [photoWorker, markEnhancing, clearFailure, enhance]);
 
+  // Área borrada no editor (placa, rosto) vale na capa mesmo com o realce desligado: a capa é publicada.
+  const hasBlurs = useCallback(photo => blursOf(photoEditFor(photo, editsRef.current.map)).length > 0, []);
   useEffect(() => {
-    if (!enhance || !enhanceAvailable) return;
-    photos.forEach(photo => photo && enhancePhoto(photo));
-  }, [enhance, enhanceAvailable, photos, editsVersion, enhancePhoto]);
+    if (!enhanceAvailable) return;
+    photos.forEach(photo => {
+      if (!photo) return;
+      if (enhance || hasBlurs(photo)) enhancePhoto(photo);
+      else if (enhancedRef.current.get(photo.url)?.mode === 'blur') dropEnhanced(photo.url); // o borrado foi tirado no editor
+    });
+  }, [enhance, enhanceAvailable, photos, editsVersion, enhancePhoto, hasBlurs, dropEnhanced]);
 
   // Coloca uma foto num espaço. O enquadramento desse espaço volta ao centro nos dois layouts, a não ser que
   // venha o enquadramento guardado (`restored`: { sq, vt }).
@@ -435,7 +456,10 @@ export default function PostCoverGenerator() {
       const [drive, saved, photoEdits] = await Promise.all([
         loadDrivePhotos(details),
         fetchPropertyPostCover(details.id, { signal: controller.signal }).catch(() => null),
-        fetchPropertyPhotoEdits(details.id, { signal: controller.signal }).then(photoEditMap).catch(() => new Map()),
+        fetchPropertyPhotoEdits(details.id, { signal: controller.signal }).then(photoEditMap).catch(error => {
+          if (active && error?.name !== 'AbortError') toast.warning('Os ajustes do editor de fotos não carregaram.', { description: 'Se alguma foto tem área borrada, abra a capa de novo antes de publicar.' });
+          return new Map();
+        }),
       ]);
       if (!active) return;
       // Vindo do editor, o estado das fotos de lá vale mais que o guardado (a gravação pode não ter terminado).
@@ -568,8 +592,9 @@ export default function PostCoverGenerator() {
 
   // Muda o enquadramento de uma foto do layout atual; zoom e deslocamento ficam dentro do limite.
   const updateFrame = useCallback((index, change) => setFrames(currentFrames => {
-    const { layout: currentLayout, layoutId: id, photos: currentPhotos } = latestRef.current;
-    const image = currentPhotos[index]?.image;
+    const { layout: currentLayout, layoutId: id, photos: currentPhotos, enhanced: treated, enhance: on } = latestRef.current;
+    const photo = currentPhotos[index];
+    const image = photo && (treatedFor(photo, treated, on)?.image || photo.image); // a tratada pode estar cortada, com outro formato
     if (!image) return currentFrames;
     return { ...currentFrames, [id]: currentFrames[id].map((frame, position) => (position === index ? clampFrame(currentLayout.slots[index], image, change(frame)) : frame)) };
   }), []);
@@ -708,10 +733,15 @@ export default function PostCoverGenerator() {
     try {
       // Com o realce ligado, espera as fotos que ainda estão sendo realçadas (a que falhar entra como está).
       let realces = enhanced;
-      if (enhance && enhanceAvailable) {
-        await Promise.all(photosRef.current.filter(Boolean).map(photo => enhancePhoto(photo)));
+      const treat = photosRef.current.filter(photo => photo && (enhance || hasBlurs(photo)));
+      if (treat.length && enhanceAvailable) {
+        await Promise.all(treat.map(photo => enhancePhoto(photo)));
         realces = Object.fromEntries(enhancedRef.current);
       }
+      // Foto com área borrada nunca sai como está.
+      const exposed = photosRef.current.findIndex(photo => photo && hasBlurs(photo)
+        && realces[photo.url]?.signature !== editSignature(photoEditFor(photo, editsRef.current.map), enhance));
+      if (exposed >= 0) throw new Error(`A foto ${exposed + 1} tem uma área borrada que não pôde ser aplicada. Tente de novo ou troque a foto.`);
       const blobs = await Promise.all(ids.map(id => canvasToBlob(renderLayout(id, realces))));
       await action(blobs);
       rememberCover();
@@ -844,8 +874,8 @@ export default function PostCoverGenerator() {
           {layout.slots.map((_, index) => {
             const photo = photos[index];
             const selected = index === slot;
-            const realce = photo && enhance ? enhanced[photo.url] : null;
-            const busy = Boolean(photo && enhance && enhancing.has(photo.url));
+            const realce = photo ? treatedFor(photo, enhanced, enhance) : null;
+            const busy = Boolean(photo && enhancing.has(photo.url));
             return <button key={index} type="button" aria-pressed={selected} onClick={() => (selected || !photo ? pickFile(index) : setActiveSlot(index))}
               title={photo ? `Foto ${index + 1}: ${photo.name}. Clique de novo para trocar.` : `Escolher a foto ${index + 1}`}
               style={photo ? { backgroundImage: `url("${realce?.url || photo.url}")` } : undefined}

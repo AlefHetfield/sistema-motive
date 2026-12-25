@@ -6,6 +6,7 @@ import { createPropertyListingRefresh } from './propertyListingRefresh.js';
 import { LAND_CONFIGURATION_TYPES, landConfigurationFromArea, withLandConfiguration } from './landConfiguration.js';
 import { postCoverResponse, sanitizePostCoverSettings } from './postCoverSettings.js';
 import { MAX_PHOTO_EDITS, analysisVersion, photoEditResponse, photoEditRow } from './propertyPhotoEdits.js';
+import { photoSelectionResponse, sanitizePhotoSelection } from './propertyPhotoSelection.js';
 
 const validPropertyId = value => /^[1-9]\d*$/.test(value) && Number.isSafeInteger(Number(value));
 
@@ -648,6 +649,41 @@ export function createPropertyRouter(prisma, requireAuth, { listingRefreshOption
     }
   });
 
+  // Ordem e escolha das fotos do anúncio. selection: { order, hidden } ou null (volta à ordem da pasta).
+  router.put('/:id/photo-selection', async (req, res) => {
+    if (!validPropertyId(req.params.id)) return res.status(400).json({ error: 'ID do imóvel inválido.' });
+    const id = Number(req.params.id);
+    const value = req.body?.selection;
+    const photos = value === null ? null : sanitizePhotoSelection(value);
+    if (value !== null && !photos) return res.status(400).json({ error: 'Ordem das fotos inválida.' });
+    try {
+      const property = await prisma.property.findUnique({ where: { id }, select: { id: true } });
+      if (!property) return res.status(404).json({ error: 'Imóvel não encontrado.' });
+      if (!photos) {
+        await prisma.propertyPhotoSelection.deleteMany({ where: { propertyId: id } });
+        return res.json({ selection: null });
+      }
+      const author = { updatedById: Number.isInteger(req.user?.id) ? req.user.id : null, updatedByName: String(req.user?.nome || '').slice(0, 160) || null };
+      const record = await prisma.propertyPhotoSelection.upsert({
+        where: { propertyId: id }, create: { propertyId: id, photos, ...author }, update: { photos, ...author },
+      });
+      res.json({ selection: photoSelectionResponse(record) });
+    } catch (error) {
+      console.error('Erro ao guardar a ordem das fotos:', error);
+      res.status(500).json({ error: 'Não foi possível guardar a ordem das fotos.' });
+    }
+  });
+
+  // A ordem é um extra da lista de fotos: se a busca falhar, as fotos aparecem na ordem da pasta.
+  const photoSelection = async propertyId => {
+    try {
+      return photoSelectionResponse(await prisma.propertyPhotoSelection.findUnique({ where: { propertyId } }));
+    } catch (error) {
+      console.error('Erro ao buscar a ordem das fotos:', error.code || error.message);
+      return null;
+    }
+  };
+
   // Última capa de post do imóvel: quem abrir a capa de novo continua de onde parou.
   router.get('/:id/post-cover', async (req, res) => {
     res.setHeader('Cache-Control', 'private, no-store');
@@ -696,16 +732,19 @@ export function createPropertyRouter(prisma, requireAuth, { listingRefreshOption
     const id = Number(req.params.id);
     if (!Number.isInteger(id)) return res.status(400).json({ error: 'ID do imóvel inválido.' });
     try {
-      const property = await prisma.property.findUnique({ where: { id }, select: { driveFolderUrl: true } });
+      const [property, selection] = await Promise.all([
+        prisma.property.findUnique({ where: { id }, select: { driveFolderUrl: true } }), photoSelection(id),
+      ]);
       if (!property) return res.status(404).json({ error: 'Imóvel não encontrado.' });
+      // selection: a ordem e a escolha das fotos do anúncio (null: a ordem da pasta).
       // folder: ok (tem fotos), missing (sem link), empty (pasta ou álbum vazio) ou unreachable (o sistema não abre).
       // source: drive ou album (Google Fotos).
-      if (!property.driveFolderUrl) return res.json({ files: [], folder: 'missing', source: 'drive' });
+      if (!property.driveFolderUrl) return res.json({ files: [], folder: 'missing', source: 'drive', selection });
       const source = isGooglePhotosAlbumUrl(property.driveFolderUrl) ? 'album' : 'drive';
       const { files, folder } = await readPropertyPhotos(property.driveFolderUrl);
       if (folder === 'ok') await forgetRemovedPhotos(id, files.map(file => file.id));
       if (folder === 'empty') await forgetRemovedPhotos(id, []);
-      res.json({ files, folder, source });
+      res.json({ files, folder, source, selection });
     } catch (error) {
       console.error('Erro ao listar fotos do imóvel:', error.message);
       res.status(error.status || 502).json({ error: error.message || 'Não foi possível carregar as fotos do imóvel.' });

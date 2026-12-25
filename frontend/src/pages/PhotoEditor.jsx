@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { ChevronLeft, ChevronRight, CloudAlert, CloudCheck, Download, FolderDown, FolderOpen, Home, ImagePlus, Images, LoaderCircle, Share2, Stamp, WandSparkles, X } from 'lucide-react';
 import Button from '../components/ui/Button';
@@ -7,14 +7,19 @@ import BeforeAfterStage, { StageModeSwitch } from '../components/photo-editor/Be
 import PhotoStrip from '../components/photo-editor/PhotoStrip';
 import AdjustPanel from '../components/photo-editor/AdjustPanel';
 import WatermarkPanel from '../components/photo-editor/WatermarkPanel';
+import StageToolbar from '../components/photo-editor/StageToolbar';
+import CropOverlay from '../components/photo-editor/CropOverlay';
+import BlurOverlay from '../components/photo-editor/BlurOverlay';
+import SharePhotosDialog from '../components/photo-editor/SharePhotosDialog';
 import ConfirmModal from '../components/ConfirmModal';
 import { surfaceClass } from '../components/ui/styles';
 import useMobileLayout from '../hooks/useMobileLayout';
+import useStageZoom from '../hooks/useStageZoom';
 import { useDelayedFlag } from '../hooks/useDelayedFlag';
 import { useToast } from '../hooks/useToast';
 import useWatermarkSettings, { WATERMARK_LOGO_URL } from '../hooks/useWatermarkSettings';
 import usePhotoOutput from '../hooks/usePhotoOutput';
-import { fetchPropertyDetails, fetchPropertyDrivePhotos, fetchPropertyPhotoEdits, propertyDriveImageUrl, propertyDriveThumbUrl, savePropertyPhotoEdits } from '../services/api';
+import { fetchPropertyDetails, fetchPropertyDrivePhotos, fetchPropertyPhotoEdits, propertyDriveImageUrl, propertyDriveThumbUrl, savePropertyPhotoEdits, savePropertyPhotoSelection } from '../services/api';
 import { createZip, saveBlob } from '../utils/photoDownload';
 import { EXPORT_PRESETS, copySettings, defaultSettings, enhancedPhotoName, enhancedZipName, isDefaultSettings } from '../utils/photoEnhance';
 import { announcePhotoEdits, driveLongSide, handPhotoToCover, needsAnalysis, photoEditMap } from '../utils/photoEditStore';
@@ -22,10 +27,16 @@ import { createPhotoWorker, photoEditorSupported } from '../utils/photoEnhanceCl
 import { PRESET_KEY, isHeicFile, preferredPresetId } from '../utils/propertyPhotoTools';
 import { watermarkJob } from '../utils/watermark';
 import { photoSourceNames, photoSourceNotice } from '../utils/photoSource';
+import { blurFromView, cropRect, photoTransform, ratioCrop, sanitizeBlurs, sanitizeCrop } from '../utils/photoGeometry';
+import { arrangePhotos, hidePhoto, movePhoto, selectionOf, showPhoto } from '../utils/photoSelection';
+import { createLatestSaver } from '../utils/latestSaver';
+import { EMPTY_HISTORY, recordChange, redoChange, undoChange } from '../utils/settingsHistory';
+import { shareBatches, shareLimits } from '../utils/photoShare';
 
 // Editor de fotos de imóveis: abre as fotos do imóvel (pasta do Drive ou álbum do Google Fotos) ou do computador/celular, corrige
 // sozinho a luz, as janelas, a cor e a inclinação, e baixa em JPG ou num .zip (com a marca d'água, se a pessoa quiser).
-// Quem só quer a marca d'água escolhe "Originais": as fotos saem sem nenhuma edição.
+// Quem só quer a marca d'água escolhe "Originais": as fotos saem sem realce nem corte (só as áreas borradas continuam).
+// As miniaturas ficam na ordem do anúncio: a ordem e as fotos que ficam de fora são guardadas no imóvel.
 // Tudo acontece no navegador, em dois workers (um para a foto aberta, outro para analisar e exportar as demais).
 // As fotos originais não mudam: a análise e os ajustes de cada foto do Drive ficam guardados no imóvel, para toda a
 // equipe.
@@ -33,18 +44,22 @@ import { photoSourceNames, photoSourceNotice } from '../utils/photoSource';
 const ANALYZE_AT_ONCE = 3;
 const SAVE_DELAY = 400;
 const KEEP_BLOBS = 4;
-const NO_DRIVE = { status: '', files: [], message: '' };
+const DOWNLOAD_AHEAD = 2; // fotos que já vão baixando enquanto uma é tratada
+const PREVIEW_SIDE = 1600; // o tamanho da prévia normal (ver o worker); acima disso, o zoom abre a foto maior
+const DETAIL_SIDE = { mobile: 2400, desktop: 3200 };
+const WHOLE = Object.freeze({ x: 0, y: 0, w: 1, h: 1, ratio: 'free' });
+const NO_DRIVE = { status: '', files: [], message: '', selection: null };
 
 // Foto do Drive já analisada antes (por qualquer pessoa) abre pronta, com o ajuste guardado no imóvel. Com a
 // análise de uma versão anterior das contas, é analisada de novo e continua com o ajuste que alguém fez.
-const drivePhotoItem = (file, saved) => {
-  const item = { key: `drive:${file.id}`, source: 'drive', driveId: file.id, name: file.name, longSide: driveLongSide(file), previewOnly: isHeicFile(file), status: 'pending', analysis: null, settings: null, thumbUrl: '', error: '' };
+const drivePhotoItem = (file, saved, { hidden = false, fresh = false } = {}) => {
+  const item = { key: `drive:${file.id}`, source: 'drive', driveId: file.id, hidden, fresh, history: EMPTY_HISTORY, name: file.name, longSide: driveLongSide(file), previewOnly: isHeicFile(file), status: 'pending', analysis: null, settings: null, thumbUrl: '', error: '' };
   if (!saved) return item;
   if (needsAnalysis(saved)) return { ...item, settings: saved.settings };
   const analysis = { ...saved.analysis, longSide: item.longSide ?? saved.analysis.longSide };
   return { ...item, status: 'ready', analysis, settings: saved.settings || defaultSettings(analysis), thumbUrl: propertyDriveThumbUrl(file.id) };
 };
-const localPhotoItem = (file, index) => ({ key: `local:${Date.now()}:${index}:${file.name}`, source: 'local', file, name: file.name, longSide: null, previewOnly: false, status: 'pending', analysis: null, settings: null, thumbUrl: '', error: '' });
+const localPhotoItem = (file, index) => ({ key: `local:${Date.now()}:${index}:${file.name}`, source: 'local', file, hidden: false, history: EMPTY_HISTORY, name: file.name, longSide: null, previewOnly: false, status: 'pending', analysis: null, settings: null, thumbUrl: '', error: '' });
 const savedSettings = photo => (isDefaultSettings(photo.settings, photo.analysis) ? null : photo.settings);
 const jpegFile = (blob, name) => new File([blob], name, { type: 'image/jpeg' });
 const canShareFiles = () => typeof navigator !== 'undefined' && typeof navigator.canShare === 'function'
@@ -69,24 +84,26 @@ async function loadDrivePhotos(details) {
   try {
     const result = await fetchPropertyDrivePhotos(details.id);
     const files = Array.isArray(result.files) ? result.files : [];
-    if (files.length) return { status: 'ok', files, message: '' };
+    if (files.length) return { status: 'ok', files, message: '', selection: result.selection || null };
     return { ...NO_DRIVE, status: result.folder === 'unreachable' ? 'unreachable' : 'empty' };
   } catch (error) {
     return { ...NO_DRIVE, status: 'error', message: error.message || '' };
   }
 }
 
-const drawBitmap = (canvas, bitmap) => {
-  if (!canvas) { bitmap.close(); return; }
-  if (canvas.width !== bitmap.width) canvas.width = bitmap.width;
-  if (canvas.height !== bitmap.height) canvas.height = bitmap.height;
-  canvas.getContext('2d').drawImage(bitmap, 0, 0);
-  bitmap.close();
+// Desenha a foto (ou só o pedaço do corte) no canvas, no tamanho dela.
+const drawBitmap = (canvas, bitmap, crop = null) => {
+  if (!canvas) return;
+  const { x, y, width, height } = cropRect(bitmap.width, bitmap.height, crop);
+  if (canvas.width !== width) canvas.width = width;
+  if (canvas.height !== height) canvas.height = height;
+  canvas.getContext('2d').drawImage(bitmap, x, y, width, height, 0, 0, width, height);
 };
+const sameLook = (a, b) => a?.key === b.key && a.crop === b.crop && a.rot === b.rot && a.persp === b.persp;
 
 const OUTPUTS = [
   { id: 'enhanced', label: 'Realçadas', detail: 'Clareia e acerta a cor', icon: WandSparkles },
-  { id: 'original', label: 'Originais', detail: 'Sem nenhuma edição', icon: Images },
+  { id: 'original', label: 'Originais', detail: 'Sem realce nem corte', icon: Images },
 ];
 
 const savedAt = new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
@@ -127,13 +144,20 @@ export default function PhotoEditor() {
   const [photos, setPhotos] = useState([]);
   const [currentKey, setCurrentKey] = useState('');
   const [stage, setStage] = useState({ key: '', status: '', error: '', size: null });
+  const [shown, setShown] = useState(null); // como a foto está na tela agora: { key, crop, rot, persp }
+  const [toolState, setToolState] = useState({ key: '', id: '' }); // ferramenta aberta (crop | blur), da foto key
+  const [cropDraft, setCropDraft] = useState(WHOLE);
+  const [blurFocus, setBlurFocus] = useState(0);
+  const [detailKey, setDetailKey] = useState(''); // foto aberta também em resolução maior, para o zoom
+  const [orderState, setOrderState] = useState(''); // '' | saving | saved | error
+  const [share, setShare] = useState(null); // janela de compartilhar (ver SharePhotosDialog)
   const [reopen, setReopen] = useState(0);
   const [rendering, setRendering] = useState(false);
   const [mode, setMode] = useState('compare');
   const [presetId, setPresetId] = useState(preferredPresetId);
   const [savedEdits, setSavedEdits] = useState(() => new Map()); // o que está guardado no imóvel (quem ajustou e quando)
   const [saveState, setSaveState] = useState('idle'); // idle | saving | saved | error
-  const [exportState, setExportState] = useState(null); // { kind, key, done, total, doneKeys }
+  const [exportState, setExportState] = useState(null); // { kind: one | all | share, key, done, total, doneKeys }
   const [dropOver, setDropOver] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
   const [watermark, setWatermark] = useWatermarkSettings();
@@ -143,6 +167,11 @@ export default function PhotoEditor() {
   const focusStart = useRef(false);
   const beforeRef = useRef(null);
   const afterRef = useRef(null);
+  const beforeSource = useRef(null); // { key, bitmap }: a foto aberta sem edição, para refazer o "antes" com o corte
+  const stageBoxRef = useRef(null);
+  const pinchRef = useRef(false);
+  const shareRun = useRef(0);
+  const shortcuts = useRef({});
   const fileInputRef = useRef(null);
   const workersRef = useRef(null);
   const aliveRef = useRef(true);
@@ -163,9 +192,19 @@ export default function PhotoEditor() {
   const preset = EXPORT_PRESETS.find(item => item.id === presetId) || EXPORT_PRESETS[0];
   const busy = Boolean(exportState);
   const slowRender = useDelayedFlag(rendering, 250);
-  const exportable = photos.filter(photo => photo.status !== 'error');
+  const listed = photos.filter(photo => !photo.hidden); // as do anúncio, na ordem
+  const exportable = listed.filter(photo => photo.status !== 'error');
+  const listedIndex = current ? listed.indexOf(current) : -1;
   const canShare = mobile && canShareFiles();
   const stamp = watermarkJob(watermark, WATERMARK_LOGO_URL); // marca d'água das fotos baixadas (null: sem)
+
+  const tool = stageReady && toolState.key === currentKey && !(original && toolState.id === 'crop') ? toolState.id : '';
+  const stageSize = stage.key === currentKey ? stage.size : null;
+  const look = shown?.key === currentKey ? shown : null;
+  const shownSize = stageSize && look ? cropRect(stageSize.width, stageSize.height, look.crop) : stageSize;
+  const zoom = useStageZoom({
+    boxRef: stageBoxRef, pinchRef, resetKey: `${currentKey}|${tool === 'crop' ? 'crop' : ''}`, ratio: shownSize ? shownSize.width / shownSize.height : 4 / 3, enabled: stageReady && tool !== 'crop',
+  });
 
   useEffect(() => { photosRef.current = photos; }, [photos]);
   // Depois da "Nova edição", o foco vai para "Enviar fotos" (o botão que tinha o foco sumiu).
@@ -278,6 +317,26 @@ export default function PhotoEditor() {
     return () => window.removeEventListener('pagehide', leave);
   }, [persistEdits, flushSaves]);
 
+  // Ordem e escolha das fotos do anúncio: vão para o imóvel um pouco depois da última mudança.
+  const [orderSaver] = useState(() => createLatestSaver((id, selection, options) => savePropertyPhotoSelection(id, selection, options),
+    { onState: state => { if (aliveRef.current) setOrderState(state); } }));
+  useEffect(() => {
+    const leave = () => { orderSaver.flush({ keepalive: true }); };
+    window.addEventListener('pagehide', leave);
+    return () => { window.removeEventListener('pagehide', leave); leave(); };
+  }, [orderSaver]);
+  const folderIds = drive.files.map(file => file.id);
+  const rearrange = change => {
+    setPhotos(change);
+    const id = syncRef.current.propertyId;
+    if (id && change(photosRef.current) !== photosRef.current) orderSaver.queue(id, selectionOf(change(photosRef.current), folderIds));
+  };
+  const resetOrder = () => rearrange(list => {
+    const place = new Map(folderIds.map((id, index) => [id, index]));
+    const back = list.map(photo => ({ ...photo, hidden: false }));
+    return [...back.filter(photo => photo.source === 'drive').sort((a, b) => place.get(a.driveId) - place.get(b.driveId)), ...back.filter(photo => photo.source !== 'drive')];
+  });
+
   const retrySave = () => {
     setSaveState('saving');
     flushSaves();
@@ -363,15 +422,20 @@ export default function PhotoEditor() {
       persistEdits(photosRef.current);
       flushSaves();
       setLoaded({ key: propertyId, property: details, drive: driveResult, error: '' });
-      const items = driveResult.files.map(file => drivePhotoItem(file, saved.get(file.id)));
+      const { listed: inListing, hidden: outside, fresh } = arrangePhotos(driveResult.files, driveResult.selection);
+      const items = [
+        ...inListing.map(file => drivePhotoItem(file, saved.get(file.id), { fresh: fresh.has(file.id) })),
+        ...outside.map(file => drivePhotoItem(file, saved.get(file.id), { hidden: true })),
+      ];
       syncRef.current.propertyId = String(details.id);
       syncRef.current.sent = new Map(items.filter(item => saved.has(item.driveId)).map(item => [item.driveId, { settings: saved.get(item.driveId).settings, analysis: item.analysis }]));
       setSavedEdits(saved);
       setSaveState('idle');
+      setOrderState('');
       analysisRuns.current = new Map(items.filter(item => item.analysis).map(item => [item.key, Promise.resolve(item.analysis)]));
       const localPhotos = photosRef.current.filter(photo => photo.source === 'local');
       photosRef.current.forEach(photo => photo.source === 'drive' && photo.thumbUrl && URL.revokeObjectURL(photo.thumbUrl));
-      setPhotos(list => [...items, ...list.filter(photo => photo.source === 'local')]);
+      setPhotos(list => [...items.filter(item => !item.hidden), ...list.filter(photo => photo.source === 'local'), ...items.filter(item => item.hidden)]);
       const wanted = items.find(item => item.driveId === wantedPhotoId);
       setCurrentKey((wanted || items[0] || localPhotos[0])?.key || '');
     })();
@@ -389,16 +453,15 @@ export default function PhotoEditor() {
       await ensureAnalysis(photo);
       const { before } = await withSource(photo, blob => workers().view.call('open', { key: photo.key, blob }));
       if (!active) { before.close(); return; }
-      const size = { width: before.width, height: before.height };
-      drawBitmap(beforeRef.current, before);
-      // Até o resultado ficar pronto, o lado do depois mostra a própria foto (e não a anterior).
-      const after = afterRef.current;
-      if (after && beforeRef.current) {
-        after.width = size.width;
-        after.height = size.height;
-        after.getContext('2d').drawImage(beforeRef.current, 0, 0);
-      }
-      setStage({ key: photo.key, status: 'ready', error: '', size });
+      beforeSource.current?.bitmap.close();
+      beforeSource.current = { key: photo.key, bitmap: before };
+      // Até o resultado ficar pronto, o lado do depois mostra a própria foto (e não a anterior), já no corte dela.
+      const crop = shortcuts.current.original ? null : photosRef.current.find(item => item.key === photo.key)?.settings?.crop || null;
+      drawBitmap(beforeRef.current, before, crop);
+      drawBitmap(afterRef.current, before, crop);
+      setDetailKey('');
+      setShown({ key: photo.key, crop, rot: 0, persp: 0 });
+      setStage({ key: photo.key, status: 'ready', error: '', size: { width: before.width, height: before.height } });
     })().catch(error => {
       if (active && error.code !== 'closed') setStage({ key: photo.key, status: 'error', error: error.message || 'Não foi possível abrir a foto.', size: null });
     });
@@ -418,10 +481,16 @@ export default function PhotoEditor() {
         loop.next = null;
         try {
           const { after } = await workers().view.call('render', next);
-          if (currentKeyRef.current === next.key) drawBitmap(afterRef.current, after);
-          else after.close();
+          if (currentKeyRef.current === next.key) {
+            // O antes e o depois mudam juntos, com o mesmo corte.
+            const nextLook = { key: next.key, crop: next.original ? null : next.settings.crop, rot: next.original ? 0 : next.settings.adjust.rot, persp: next.original ? 0 : next.settings.adjust.persp };
+            if (beforeSource.current?.key === next.key) drawBitmap(beforeRef.current, beforeSource.current.bitmap, nextLook.crop);
+            drawBitmap(afterRef.current, after);
+            setShown(now => (sameLook(now, nextLook) ? now : nextLook));
+          }
+          after.close();
         } catch (error) {
-          if (error.code === 'closed' && currentKeyRef.current === next.key && aliveRef.current) setReopen(value => value + 1);
+          if (!next.detailed && error.code === 'closed' && currentKeyRef.current === next.key && aliveRef.current) setReopen(value => value + 1);
         }
       }
       loop.busy = false;
@@ -431,9 +500,36 @@ export default function PhotoEditor() {
 
   const analysis = current?.analysis;
   const settings = current?.settings;
+  const cropping = tool === 'crop'; // cortando, a foto aparece inteira
+  const renderJob = useMemo(() => (analysis && settings
+    ? { key: currentKey, analysis, settings: cropping && settings.crop ? { ...settings, crop: null } : settings, original } : null), [currentKey, analysis, settings, cropping, original]);
   useEffect(() => {
-    if (!original && stage.key === currentKey && stage.status === 'ready' && analysis && settings) requestRender({ key: currentKey, analysis, settings });
-  }, [original, stage, currentKey, analysis, settings, requestRender]);
+    if (renderJob && stage.key === renderJob.key && stage.status === 'ready') requestRender(renderJob);
+  }, [stage, renderJob, requestRender]);
+
+  // De perto (zoom, ou um corte pequeno), a prévia normal fica sem nitidez: a foto abre também em resolução maior, e o
+  // resultado é refeito nela quando a pessoa para de mexer.
+  const smallCrop = !original && settings?.crop && Math.max(settings.crop.w, settings.crop.h) < 0.7;
+  const wantsDetail = stageReady && !cropping && (zoom.view.zoom > 1.2 || Boolean(smallCrop)) && (analysis?.longSide || Infinity) > PREVIEW_SIDE;
+  useEffect(() => {
+    const photo = wantsDetail && detailKey !== currentKey ? photosRef.current.find(item => item.key === currentKey) : null;
+    if (!photo) return undefined;
+    let active = true;
+    (async () => {
+      const { before } = await withSource(photo, blob => workers().view.call('open', { key: photo.key, blob, detailSide: mobile ? DETAIL_SIDE.mobile : DETAIL_SIDE.desktop }));
+      if (!active) { before.close(); return; }
+      beforeSource.current?.bitmap.close();
+      beforeSource.current = { key: photo.key, bitmap: before };
+      setDetailKey(photo.key);
+    })().catch(() => {}); // sem a versão maior, fica a prévia normal
+    return () => { active = false; };
+  }, [wantsDetail, detailKey, currentKey, mobile, withSource, workers]);
+  const detailed = wantsDetail && detailKey === currentKey;
+  useEffect(() => {
+    if (!detailed || !renderJob) return undefined;
+    const timer = setTimeout(() => requestRender({ ...renderJob, detailed: true }), 300);
+    return () => clearTimeout(timer);
+  }, [detailed, renderJob, requestRender]);
 
   const selectProperty = item => {
     const next = new URLSearchParams(searchParams);
@@ -459,7 +555,7 @@ export default function PhotoEditor() {
       return;
     }
     const items = files.map(localPhotoItem);
-    setPhotos(list => [...list, ...items]);
+    setPhotos(list => [...list.filter(photo => !photo.hidden), ...items, ...list.filter(photo => photo.hidden)]);
     setCurrentKey(items[0].key);
   };
 
@@ -505,7 +601,43 @@ export default function PhotoEditor() {
     if (photo.key === currentKey) setReopen(value => value + 1);
   };
 
-  const updateSettings = next => current && patch(current.key, { settings: next });
+  // tag: mudanças seguidas no mesmo controle contam como um passo só do desfazer.
+  const updateSettings = (next, tag = '') => {
+    if (!current) return;
+    const at = Date.now();
+    patch(current.key, photo => ({ settings: next, history: recordChange(photo.history, photo.settings, { tag, at }) }));
+  };
+  const stepHistory = step => { if (current?.settings) patch(current.key, photo => step(photo.history, photo.settings) || {}); };
+  const undo = current?.settings && current.history.past.length ? () => stepHistory(undoChange) : null;
+  const redo = current?.settings && current.history.future.length ? () => stepHistory(redoChange) : null;
+
+  // Ferramentas da foto aberta: cortar e borrar.
+  const openTool = id => {
+    if (id === 'crop') setCropDraft(settings?.crop || WHOLE);
+    setToolState({ key: currentKey, id });
+  };
+  const closeTool = () => setToolState({ key: '', id: '' });
+  const applyCrop = () => {
+    const crop = sanitizeCrop(cropDraft);
+    if (JSON.stringify(crop) !== JSON.stringify(settings.crop || null)) updateSettings({ ...settings, crop });
+    closeTool();
+  };
+  const aspect = stageSize ? stageSize.width / stageSize.height : 4 / 3;
+  const chooseRatio = ratio => setCropDraft(draft => (ratio === 'free' ? { ...draft, ratio }
+    : ratioCrop(ratio, aspect, { x: draft.x + draft.w / 2, y: draft.y + draft.h / 2 })));
+  // Mover uma área em sequência é um passo só do desfazer; criar ou tirar é sempre um passo próprio.
+  const changeBlurs = blurs => updateSettings({ ...settings, blurs }, blurs.length === settings.blurs.length ? 'blurs' : '');
+  const transform = stageSize && look ? photoTransform({ ...stageSize, ...look }) : null;
+  const addBlur = () => {
+    changeBlurs(sanitizeBlurs([...settings.blurs, blurFromView(transform, { x: 0.4, y: 0.42, w: 0.2, h: 0.16 })]));
+    setBlurFocus(value => value + 1);
+  };
+  // Trocar de foto com o corte aberto aplica o corte: quem ajustou e seguiu adiante não perde o que fez.
+  const selectPhoto = key => {
+    if (key === currentKey) return;
+    if (cropping) applyCrop();
+    setCurrentKey(key);
+  };
 
   // Capa de post com a foto aberta como principal. Fotos do Drive levam os ajustes guardados no imóvel (a capa já
   // recebe pelo aviso entre abas o que ainda está sendo gravado); a do computador vai junto, na mesma aba.
@@ -529,47 +661,73 @@ export default function PhotoEditor() {
   const applyToOthers = () => {
     if (!current?.analysis || !current.settings) return;
     const source = current;
-    const targets = photos.filter(photo => photo.key !== source.key && photo.analysis);
+    const targets = listed.filter(photo => photo.key !== source.key && photo.analysis);
     if (!targets.length) return;
-    const previous = new Map(targets.map(photo => [photo.key, photo.settings]));
+    const at = Date.now();
+    const previous = new Map(targets.map(photo => [photo.key, { settings: photo.settings, history: photo.history }]));
     const copied = new Map(targets.map(photo => [photo.key,
       copySettings(source.settings, source.analysis, photo.settings || defaultSettings(photo.analysis), photo.analysis)]));
-    setPhotos(list => list.map(photo => (copied.has(photo.key) ? { ...photo, settings: copied.get(photo.key) } : photo)));
-    const undo = () => setPhotos(list => list.map(photo => (copied.has(photo.key) && photo.settings === copied.get(photo.key) ? { ...photo, settings: previous.get(photo.key) } : photo)));
-    const waiting = photos.filter(photo => photo.key !== source.key && !photo.analysis && photo.status !== 'error').length;
+    setPhotos(list => list.map(photo => (copied.has(photo.key) ? { ...photo, settings: copied.get(photo.key), history: recordChange(photo.history, photo.settings, { at }) } : photo)));
+    const undoAll = () => setPhotos(list => list.map(photo => (copied.has(photo.key) && photo.settings === copied.get(photo.key) ? { ...photo, ...previous.get(photo.key) } : photo)));
+    const waiting = listed.filter(photo => photo.key !== source.key && !photo.analysis && photo.status !== 'error').length;
     notify.success(`Ajuste usado em ${targets.length} ${targets.length === 1 ? 'foto' : 'fotos'}.`, {
-      description: `Cada foto mantém a própria inclinação e o céu.${waiting ? ` ${waiting} ainda carregando ficam no automático.` : ''}`,
+      description: `Cada foto mantém a própria inclinação, o corte, o borrado e o céu.${waiting ? ` ${waiting} ainda carregando ficam no automático.` : ''}`,
       duration: 8000,
-      action: { label: 'Desfazer', onClick: undo },
+      action: { label: 'Desfazer', onClick: undoAll },
     });
   };
-  const othersReady = photos.filter(photo => photo.key !== currentKey && photo.analysis).length;
+  const othersReady = listed.filter(photo => photo.key !== currentKey && photo.analysis).length;
 
-  // ← e → passam para a foto anterior e a próxima, fora de campos, controles deslizantes e janelas abertas.
+  // O que os atalhos do teclado usam, sempre com o estado mais recente.
+  useEffect(() => {
+    shortcuts.current = {
+      original, undo, redo, tool, selectPhoto, closeTool,
+      move: step => {
+        const target = listedIndex < 0 || busy ? null : listed[listedIndex + step];
+        if (target) rearrange(list => movePhoto(list, currentKey, target.key));
+        return Boolean(target);
+      },
+    };
+  });
+
+  // ← e → passam para a foto anterior e a próxima, e com Shift mudam a foto aberta de lugar; Ctrl+Z desfaz. Fora de
+  // campos, controles deslizantes (menos o desfazer) e janelas abertas.
   const goTo = useCallback(step => {
     const list = photosRef.current;
     const next = list[list.findIndex(photo => photo.key === currentKeyRef.current) + step];
     if (!next) return false;
-    setCurrentKey(next.key);
+    shortcuts.current.selectPhoto(next.key);
     return true;
   }, []);
   useEffect(() => {
     const handleKey = event => {
-      const step = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
-      if (!step || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
       const target = event.target instanceof Element ? event.target : null;
+      if (event.defaultPrevented || event.altKey) return;
+      if (event.ctrlKey || event.metaKey) {
+        const key = event.key.toLowerCase();
+        const change = key === 'y' || (key === 'z' && event.shiftKey) ? shortcuts.current.redo : key === 'z' ? shortcuts.current.undo : null;
+        if (!change || shortcuts.current.tool === 'crop' || target?.closest('input:not([type="range"]), textarea, select, [contenteditable="true"], [role="dialog"]')) return;
+        event.preventDefault();
+        change();
+        return;
+      }
+      if (event.key === 'Escape' && shortcuts.current.tool && !target?.closest('[role="dialog"]')) { shortcuts.current.closeTool(); return; }
+      const step = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
+      if (!step) return;
       if (target?.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"], [role="slider"], [role="radiogroup"], [role="listbox"], [role="menu"], [role="dialog"]')) return;
       if (document.querySelector('[aria-modal="true"]')) return;
-      if (goTo(step)) event.preventDefault();
+      if (event.shiftKey ? shortcuts.current.move(step) : goTo(step)) event.preventDefault();
     };
     window.addEventListener('keydown', handleKey);
     return () => window.removeEventListener('keydown', handleKey);
   }, [goTo]);
 
-  // JPG final de uma foto, no tamanho escolhido, com os ajustes dela (ou sem edição) e a marca d'água, se ligada.
+  // JPG final de uma foto, no tamanho escolhido, com os ajustes dela (ou sem realce, só com as áreas borradas) e a marca
+  // d'água, se ligada.
   const exportBlob = async photo => {
     if (original) {
-      const { blob } = await withSource(photo, source => workers().batch.call('export', { blob: source, original: true, maxSide: preset.maxSide, quality: preset.quality, watermark: stamp }));
+      const now = photosRef.current.find(item => item.key === photo.key) || photo;
+      const { blob } = await withSource(photo, source => workers().batch.call('export', { blob: source, original: true, settings: now.settings, maxSide: preset.maxSide, quality: preset.quality, watermark: stamp }));
       return blob;
     }
     const photoAnalysis = await ensureAnalysis(photo);
@@ -579,7 +737,35 @@ export default function PhotoEditor() {
     }));
     return blob;
   };
-  const fileNameFor = (photo, withCode) => enhancedPhotoName({ index: photosRef.current.findIndex(item => item.key === photo.key), name: photo.name, code: withCode ? property?.code : '' });
+  // Número na ordem do anúncio; foto que está fora dele sai sem número.
+  const fileNameFor = (photo, withCode) => {
+    const index = photosRef.current.filter(item => !item.hidden).findIndex(item => item.key === photo.key);
+    return enhancedPhotoName({ index: index < 0 ? null : index, name: photo.name, code: withCode ? property?.code : '' });
+  };
+  // Trata as fotos uma a uma, com as próximas já baixando. Devolve { done: [{ photo, blob }], failed }, ou null se parou.
+  const renderPhotos = async (list, onStep, stopped = () => false) => {
+    const done = [];
+    let failed = 0;
+    for (const [position, photo] of list.entries()) {
+      if (!aliveRef.current || stopped()) return null;
+      onStep(position, photo, done);
+      list.slice(position + 1, position + 1 + DOWNLOAD_AHEAD).forEach(next => {
+        photoBlob(photosRef.current.find(item => item.key === next.key) || next).catch(() => {});
+      });
+      try {
+        done.push({ photo, blob: await exportBlob(photo) });
+      } catch {
+        failed += 1;
+      }
+    }
+    return aliveRef.current && !stopped() ? { done, failed } : null;
+  };
+  const zipFiles = async (files, failed, total) => {
+    const zipName = enhancedZipName(property, { watermark: Boolean(stamp), original });
+    saveBlob(createZip(await Promise.all(files.map(async ({ name, blob }) => ({ name, data: new Uint8Array(await blob.arrayBuffer()) })))), zipName);
+    if (failed) notify.warning(`${files.length} de ${total} fotos no .zip.`, { description: `${failed === 1 ? '1 foto não pôde ser gerada' : `${failed} fotos não puderam ser geradas`}.` });
+    else notify.success(`${files.length} ${files.length === 1 ? 'foto baixada' : 'fotos baixadas'} em ${zipName}.`);
+  };
 
   const exportCurrent = async share => {
     if (!current || busy) return;
@@ -610,32 +796,55 @@ export default function PhotoEditor() {
   };
 
   const exportAll = async () => {
-    const list = photosRef.current.filter(photo => photo.status !== 'error');
+    const list = photosRef.current.filter(photo => !photo.hidden && photo.status !== 'error');
     if (!list.length || busy) return;
-    const doneKeys = new Set();
-    const entries = [];
-    let failed = 0;
-    for (const [position, photo] of list.entries()) {
-      if (!aliveRef.current) return;
-      setExportState({ kind: 'all', key: photo.key, done: position, total: list.length, doneKeys: new Set(doneKeys) });
-      try {
-        const blob = await exportBlob(photo);
-        entries.push({ name: fileNameFor(photo, false), data: new Uint8Array(await blob.arrayBuffer()) });
-        doneKeys.add(photo.key);
-      } catch {
-        failed += 1;
-      }
-    }
-    if (!aliveRef.current) return;
+    const result = await renderPhotos(list, (position, photo, done) => setExportState({
+      kind: 'all', key: photo.key, done: position, total: list.length, doneKeys: new Set(done.map(item => item.photo.key)),
+    }));
+    if (!result) return;
     setExportState(null);
-    if (!entries.length) {
+    if (!result.done.length) {
       notify.error('Não foi possível gerar as fotos. Tente novamente.');
       return;
     }
-    const zipName = enhancedZipName(property, { watermark: Boolean(stamp), original });
-    saveBlob(createZip(entries), zipName);
-    if (failed) notify.warning(`${entries.length} de ${list.length} fotos no .zip.`, { description: `${failed === 1 ? '1 foto não pôde ser gerada' : `${failed} fotos não puderam ser geradas`}.` });
-    else notify.success(`${entries.length} ${entries.length === 1 ? 'foto baixada' : 'fotos baixadas'} em ${zipName}.`);
+    await zipFiles(result.done.map(({ photo, blob }) => ({ name: fileNameFor(photo, false), blob })), result.failed, list.length);
+  };
+
+  // Compartilhar todas pelo celular: prepara as fotos e espera um novo toque para abrir o compartilhamento.
+  const closeShare = () => {
+    shareRun.current += 1;
+    setShare(null);
+    setExportState(state => (state?.kind === 'share' ? null : state));
+  };
+  const prepareShare = async () => {
+    const list = photosRef.current.filter(photo => !photo.hidden && photo.status !== 'error');
+    if (!list.length || busy) return;
+    shareRun.current += 1;
+    const run = shareRun.current;
+    setExportState({ kind: 'share', key: '', done: 0, total: list.length, doneKeys: new Set() });
+    const result = await renderPhotos(list, position => setShare({ step: 'preparing', done: position, total: list.length }), () => shareRun.current !== run);
+    if (!result) return;
+    setExportState(null);
+    if (!result.done.length) {
+      setShare(null);
+      notify.error('Não foi possível preparar as fotos. Tente novamente.');
+      return;
+    }
+    const files = result.done.map(({ photo, blob }) => jpegFile(blob, fileNameFor(photo, true)));
+    setShare({ step: 'ready', batches: shareBatches(files, shareLimits()), shared: new Set(), failed: result.failed, total: list.length });
+  };
+  const shareBatch = async index => {
+    try {
+      await navigator.share({ files: share.batches[index] });
+      setShare(state => (state?.step === 'ready' ? { ...state, shared: new Set(state.shared).add(index) } : state));
+    } catch (error) {
+      if (error?.name !== 'AbortError') notify.error('O celular não conseguiu compartilhar estas fotos. Baixe em .zip.');
+    }
+  };
+  const zipShared = async () => {
+    const files = share.batches.flat();
+    closeShare();
+    await zipFiles(files.map(file => ({ name: file.name, blob: file })), share.failed, share.total);
   };
 
   const handleDrop = event => {
@@ -662,7 +871,7 @@ export default function PhotoEditor() {
     <Button size={mobile ? 'md' : 'lg'} className={mobile ? 'min-w-0 flex-1' : 'w-full'} disabled={!current || busy || current.status === 'error'} loading={exportState?.kind === 'one'} loadingLabel="Gerando…" onClick={() => exportCurrent(false)}>
       <Download className="h-4 w-4" aria-hidden="true" />{mobile ? 'Baixar esta' : 'Baixar esta foto'}
     </Button>
-    {canShare && <Button variant="secondary" size="icon" disabled={!current || busy} onClick={() => exportCurrent(true)} aria-label="Compartilhar esta foto" title="Compartilhar"><Share2 className="h-4 w-4" aria-hidden="true" /></Button>}
+    {canShare && <Button variant="secondary" size="icon" disabled={!current || busy} onClick={() => (exportable.length > 1 ? setShare({ step: 'choose' }) : exportCurrent(true))} aria-label="Compartilhar fotos" title="Compartilhar"><Share2 className="h-4 w-4" aria-hidden="true" /></Button>}
     <Button variant="secondary" size={mobile ? 'md' : 'lg'} className={mobile ? '' : 'w-full'} disabled={exportable.length < 2 || busy} loading={exportState?.kind === 'all'} loadingLabel={allLabel} onClick={exportAll}
       aria-label={allLabel}>
       <FolderDown className="h-4 w-4" aria-hidden="true" />{mobile ? 'Todas (.zip)' : allLabel}
@@ -685,7 +894,7 @@ export default function PhotoEditor() {
       {current && <header className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-3 py-2 sm:px-4">
         <div className="min-w-0">
           <p className="truncate text-sm font-bold text-gray-900" title={current.name}>{current.name}</p>
-          <p className="text-xs text-gray-500">Foto {currentIndex + 1} de {photos.length}{current.previewOnly ? ' · HEIC: editada pela prévia do Drive (2048 px)' : ''}</p>
+          <p className="text-xs text-gray-500">{current.hidden ? 'Fora do anúncio' : `Foto ${listedIndex + 1} de ${listed.length}`}{current.previewOnly ? ' · HEIC: editada pela prévia do Drive (2048 px)' : ''}</p>
         </div>
         <div className="flex items-center gap-2">
           {photos.length > 1 && <div role="group" aria-label="Trocar de foto" className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-0.5">
@@ -696,13 +905,17 @@ export default function PhotoEditor() {
                 {icon}
               </button>)}
           </div>}
-          {!original && <StageModeSwitch mode={mode} onModeChange={setMode} />}
+          {!original && !tool && <StageModeSwitch mode={mode} onModeChange={setMode} />}
         </div>
       </header>}
       <div className={`relative grid place-items-center bg-[#1f2328] ${mobile ? 'h-[52dvh] min-h-[280px]' : 'h-[min(64dvh,720px)] min-h-[360px]'}`}>
         {current ? <>
-          <BeforeAfterStage size={stage.key === currentKey ? stage.size : null} ready={stageReady} busy={stageReady && slowRender} mode={original ? 'original' : mode}
-            beforeRef={beforeRef} afterRef={afterRef} photoName={current.name} watermark={stamp} />
+          <BeforeAfterStage size={shownSize} ready={stageReady} busy={stageReady && slowRender} mode={original ? 'original' : mode}
+            beforeRef={beforeRef} afterRef={afterRef} photoName={current.name} watermark={stamp} zoom={zoom} boxRef={stageBoxRef} pinchRef={pinchRef}>
+            {cropping && !look?.crop ? <CropOverlay crop={cropDraft} aspect={aspect} onChange={setCropDraft} onApply={applyCrop} onCancel={closeTool} />
+              : tool === 'blur' && transform && settings ? <BlurOverlay blurs={settings.blurs} transform={transform} pinchRef={pinchRef} focusLast={blurFocus} onChange={changeBlurs}
+                onFull={() => notify.error('Esta foto já tem o máximo de áreas borradas.')} /> : null}
+          </BeforeAfterStage>
           {!stageReady && !stageFailed && <p className="absolute flex items-center gap-2 text-sm text-slate-300"><LoaderCircle className="h-5 w-5 motion-safe:animate-spin" aria-hidden="true" />Abrindo a foto…</p>}
           {stageFailed && <div role="alert" className="absolute max-w-sm px-6 text-center text-sm text-slate-200">
             <p>{current.error || stage.error}</p>
@@ -711,8 +924,14 @@ export default function PhotoEditor() {
         </> : emptyStage}
         {dropOver && <div className="pointer-events-none absolute inset-3 grid place-items-center rounded-xl border-[3px] border-dashed border-[#C08C35] bg-slate-950/60 text-lg font-bold text-white">Solte as fotos aqui</div>}
       </div>
-      {photos.length > 0 && <PhotoStrip photos={photos} currentKey={currentKey} onSelect={setCurrentKey} onRemove={removePhoto} onRetry={retryPhoto}
-        onAdd={() => fileInputRef.current?.click()} onClear={startOver} clearDisabled={busy} exportState={exportState?.kind === 'all' ? exportState : null} />}
+      {current && <StageToolbar tool={tool} onTool={openTool} disabled={!stageReady || !settings || busy} original={original} zoom={zoom} history={{ undo, redo }}
+        cropped={Boolean(settings?.crop)} blurCount={settings?.blurs.length || 0}
+        crop={{ value: cropDraft, onRatio: chooseRatio, onApply: applyCrop, onCancel: closeTool, onClear: () => setCropDraft(WHOLE) }}
+        blur={{ count: settings?.blurs.length || 0, onAdd: addBlur, onDone: closeTool }} />}
+      {photos.length > 0 && <PhotoStrip photos={photos} currentKey={currentKey} onSelect={selectPhoto} onRetry={retryPhoto}
+        onRemove={photo => (photo.source === 'drive' ? rearrange(list => hidePhoto(list, photo.key)) : removePhoto(photo.key))} onShow={photo => rearrange(list => showPhoto(list, photo.key))}
+        onAdd={() => fileInputRef.current?.click()} onClear={startOver} locked={busy} exportState={exportState?.kind === 'all' ? exportState : null}
+        order={{ state: property ? orderState : '', custom: Boolean(property && drive.files.length && selectionOf(photos, folderIds)), onMove: (key, target) => rearrange(list => movePhoto(list, key, target)), onReset: resetOrder, onRetry: () => orderSaver.flush() }} />}
       <input ref={fileInputRef} type="file" accept="image/*" multiple className="hidden" onChange={event => { addFiles(event.target.files); event.target.value = ''; }} />
     </section>
 
@@ -750,7 +969,7 @@ export default function PhotoEditor() {
           </button>; })}
         </div>
         {original
-          ? <p className="text-xs leading-5 text-gray-500">As fotos saem do jeito que foram tiradas: sem clarear, sem acertar a cor e sem endireitar.{property ? ' Os ajustes salvos no imóvel continuam guardados para quando voltar às realçadas.' : ''}</p>
+          ? <p className="text-xs leading-5 text-gray-500">As fotos saem do jeito que foram tiradas: sem clarear, sem acertar a cor, sem endireitar e sem cortar. As áreas borradas continuam borradas.{property ? ' Os ajustes salvos no imóvel continuam guardados para quando voltar às realçadas.' : ''}</p>
           : <div className="pt-2">
             <AdjustPanel photo={current?.status === 'error' ? null : current} onChange={updateSettings} othersCount={othersReady} onApplyToOthers={applyToOthers} busy={busy}
               status={<SaveStatus photo={current} saveState={saveState} saved={savedEdits} onRetry={retrySave} />} />
@@ -763,10 +982,10 @@ export default function PhotoEditor() {
         {presetPicker}
         {(stamp || original) && <p className="flex items-center gap-1.5 text-xs font-semibold text-[#315B78]">
           {stamp ? <Stamp className="h-3.5 w-3.5" aria-hidden="true" /> : <Images className="h-3.5 w-3.5" aria-hidden="true" />}
-          {original ? (stamp ? "Originais, com marca d'água" : 'Originais, sem edição') : "Com marca d'água"}
+          {original ? (stamp ? "Originais, com marca d'água" : 'Originais, sem realce') : "Com marca d'água"}
         </p>}
         {!mobile && exportButtons}
-        {property?.code && <p className="text-xs leading-5 text-gray-500">Os arquivos saem com o código {property.code}, na ordem da pasta.</p>}
+        {property?.code && <p className="text-xs leading-5 text-gray-500">Os arquivos saem com o código {property.code}, na ordem das miniaturas.</p>}
       </Section>
 
       <Section title="Capa de post">
@@ -778,6 +997,8 @@ export default function PhotoEditor() {
     <ConfirmModal isOpen={confirmClear} onClose={() => setConfirmClear(false)} onConfirm={clearAll} confirmColor="red"
       title="Começar uma nova edição?" confirmText="Limpar tudo" cancelText="Continuar editando"
       message={`${localCount === 1 ? 'A foto enviada do computador vai sair da edição, e os ajustes dela se perdem' : `As ${localCount} fotos enviadas do computador vão sair da edição, e os ajustes delas se perdem`}. Baixe antes o que quiser guardar.${property ? ' As fotos do imóvel continuam com os ajustes salvos nele.' : ''}`} />
+    {share && <SharePhotosDialog state={share} count={exportable.length} onClose={closeShare} onAll={prepareShare} onShare={shareBatch} onZip={zipShared}
+      onOne={() => { closeShare(); exportCurrent(true); }} />}
     {mobile && <div className="mobile-safe-bottom fixed inset-x-0 bottom-0 z-[60] border-t border-slate-200 bg-white/95 px-4 pt-3 shadow-[0_-8px_24px_rgba(15,23,42,.08)] backdrop-blur">{exportButtons}</div>}
   </div>;
 }

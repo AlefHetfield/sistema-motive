@@ -12,7 +12,7 @@ import { ANALYSIS_VERSION } from '../frontend/src/utils/photoEnhance.js';
 const ANALYSIS = Object.freeze({
   blackPoint: 0.02, whitePoint: 0.9, gamma: 0.8, gains: [1, 1.05, 1.2], highlightRecovery: 0.3,
   shadowLift: 0.1, rotation: 1.5, brightness: 0.45, hotRatio: 0.01, skyFound: false, version: ANALYSIS_VERSION, cast: 0.12, vibrance: 0.08, clarity: 0.4,
-  aspect: 1.333, longSide: 4000,
+  aspect: 1.333, longSide: 4000, keystone: 0, keystoneRotation: 0,
 });
 const EDITED = { steps: { bright: false, win: true, wb: true, straight: true, sky: true }, adjust: { exp: 0.5, rot: 1.5 } };
 

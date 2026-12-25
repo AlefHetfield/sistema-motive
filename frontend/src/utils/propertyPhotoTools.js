@@ -85,8 +85,8 @@ export async function checkPropertyPhotos({ propertyId, files, known, signal, at
   }
 }
 
-// Fotos do Drive realçadas num .zip, na ordem da pasta. edits: Map de photoEditMap (foto sem análise guardada é
-// analisada na hora). original: sem nenhuma edição (para pôr só a marca d'água). watermark: o pedido de watermarkJob,
+// Fotos do Drive realçadas num .zip, na ordem recebida (a do anúncio). edits: Map de photoEditMap (foto sem análise guardada é
+// analisada na hora). original: sem realce nem corte, só com as áreas borradas (para pôr só a marca d'água). watermark: o pedido de watermarkJob,
 // para sair com a marca d'água. onProgress(feitas, total). Devolve { saved, failed, zipName }.
 export async function downloadEnhancedPhotosZip({ property, files, edits, preset = preferredPreset(), original = false, watermark = null, onProgress, signal }) {
   const source = file => fetchBlob(isHeicFile(file) ? propertyDriveThumbUrl(file.id, { large: true }) : propertyDriveImageUrl(file.id), signal);
@@ -95,7 +95,7 @@ export async function downloadEnhancedPhotosZip({ property, files, edits, preset
   await withWorker(async worker => {
     const render = async (file, blob) => {
       const edit = editFor(edits?.get(file.id));
-      const payload = original ? { original: true, maxSide: preset.maxSide, quality: preset.quality, watermark }
+      const payload = original ? { original: true, settings: edit?.settings || null, maxSide: preset.maxSide, quality: preset.quality, watermark }
         : { analysis: edit?.analysis || null, settings: edit?.settings || null, maxSide: preset.maxSide, quality: preset.quality, watermark };
       try {
         return (await worker.call('export', { ...payload, blob })).blob;
