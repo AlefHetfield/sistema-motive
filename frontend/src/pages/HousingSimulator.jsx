@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { toast } from 'sonner';
 import SaveSimulationModal from '../components/SaveSimulationModal';
-import Adjustments from '../components/simulator/Adjustments';
+import Adjustments, { Amounts } from '../components/simulator/Adjustments';
 import Facts from '../components/simulator/Facts';
 import LineTabs from '../components/simulator/LineTabs';
 import LiveBar from '../components/simulator/LiveBar';
@@ -20,6 +20,7 @@ const FIELDS = {
   propertyValue: 'sim-property-value',
   municipality: 'sim-municipality',
   downPayment: 'sim-down-payment',
+  financedAmount: 'sim-financed',
 };
 
 // O foco vai no próximo quadro, quando o campo já está na tela com o erro.
@@ -69,6 +70,7 @@ export default function HousingSimulator() {
   };
   // Com o resultado gravado diferente do de hoje, os ajustes não têm a menor entrada nem as parcelas dele.
   const adjusting = simulator.saved?.bradesco || simulator.saved?.today ? null : result;
+  const amounts = <Amounts form={form} result={adjusting} tools={tools} fieldError={fieldError} onChange={change} />;
   const selectLine = line => {
     if (line.id !== selected) change({ bank: line.bank, modality: line.modality });
     if (line.status === 'city') goTo(FIELDS.municipality);
@@ -102,11 +104,12 @@ export default function HousingSimulator() {
       </div>
       <div className="mx-auto max-w-[1600px] px-3 pb-6 lg:px-7 lg:pb-7 compact:px-4">
         <div className="sheet">
-          <Adjustments form={form} result={adjusting} tools={tools} fieldError={fieldError} onChange={change} />
+          {mobile && amounts}
+          <Adjustments form={form} result={adjusting} tools={tools} onChange={change}>{!mobile && amounts}</Adjustments>
           <section id="simulation-result" role="tabpanel" aria-label="Resultado da simulação" className="sheet-result">
             {result
               ? <ResultSheet result={result} form={calcForm} lines={lines} selected={selected} saved={simulator.saved} tools={tools} pending={pending} onChange={change} onSelect={selectLine} onRefresh={simulator.refreshSaved} onCopy={copySummary} onPdf={generatePdf} onSave={clientAccess ? () => setSaving(true) : null} />
-              : <PendingSheet readiness={readiness} onFocusField={key => goTo(FIELDS[key])} />}
+              : <PendingSheet readiness={readiness} system={form.system} onFocusField={key => goTo(FIELDS[key])} />}
           </section>
         </div>
       </div>

@@ -37,12 +37,15 @@ function describeAlert(alert, result) {
   return alert.message;
 }
 
-// Sem entrada informada, valer a menor possível não é um ajuste; e o prazo máximo só merece aviso se for o da idade.
-const worthSaying = (alert, result, informedEntry) => !(alert.code === 'quota' && !informedEntry) && !(alert.code === 'term-max' && !(result.maxTerm === result.ageTerm && result.ageTerm < 420)) && !isGenericSuccess(alert);
+// Sem entrada nem financiamento informados, valer a menor entrada não é um ajuste; e o prazo máximo só merece aviso se for o da idade.
+const worthSaying = (alert, result, informed) => !(alert.code === 'quota' && !informed) && !(alert.code === 'term-max' && !(result.maxTerm === result.ageTerm && result.ageTerm < 420)) && !isGenericSuccess(alert);
 
-/** Como a simulação ficou: `tone` (ok, adjusted ou blocked), os motivos e as observações. */
-export function diagnose(result, informedEntry = 0) {
-  const named = types => result.alerts.filter(alert => types.includes(alert.code === 'target' ? 'warning' : alert.type) && worthSaying(alert, result, informedEntry));
+/**
+ * Como a simulação ficou: `tone` (ok, adjusted ou blocked), os motivos e as observações. `informed` diz se a pessoa
+ * preencheu a entrada ou o valor financiado.
+ */
+export function diagnose(result, informed = false) {
+  const named = types => result.alerts.filter(alert => types.includes(alert.code === 'target' ? 'warning' : alert.type) && worthSaying(alert, result, informed));
   const blocked = result.fatal || named(['error']).length > 0;
   // Fora da linha, os ajustes não interessam: só os impedimentos. O município só falta quando a linha já está fora por outro motivo.
   const errors = named(['error']).filter(alert => !['mcmv-municipality', 'age'].includes(alert.code));

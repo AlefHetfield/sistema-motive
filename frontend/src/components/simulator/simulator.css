@@ -98,6 +98,8 @@ html[data-density="compact"] .line-tab { min-height: 5.5rem; }
 /* A folha -------------------------------------------------------------------- */
 .sheet { display: flex; flex-direction: column; background: var(--color-surface); border-radius: 0 0 6px 6px; }
 .adjustments { display: grid; order: 2; align-content: start; gap: 18px; padding: 20px 16px; border-top: 1px solid var(--sim-line); }
+/* No celular e no tablet, a entrada e o valor financiado ficam lado a lado, antes do resultado. */
+.amounts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; padding: 16px 16px 0; }
 .sheet-result { min-width: 0; order: 1; scroll-margin-top: 8px; }
 .sheet-result:focus { outline: none; }
 
@@ -107,10 +109,11 @@ html[data-density="compact"] .line-tab { min-height: 5.5rem; }
 @media (min-width: 1024px) {
     .sheet { display: grid; grid-template-columns: 17.5rem minmax(0, 1fr); }
     .adjustments { order: 0; padding: 24px 24px 28px 28px; border-top: 0; }
+    .amounts { grid-template-columns: minmax(0, 1fr); padding: 0; }
     .sheet-result { order: 0; border-left: 1px solid var(--sim-line); }
 }
 /* Com os detalhes à vista, os ajustes continuam ao alcance. */
-@media (min-width: 1024px) and (min-height: 800px) { .adjustments { position: sticky; top: 0; align-self: start; } }
+@media (min-width: 1024px) and (min-height: 900px) { .adjustments { position: sticky; top: 0; align-self: start; } }
 @media (min-width: 1280px) { .sheet { grid-template-columns: 20rem minmax(0, 1fr); } }
 
 /* A resposta: cada número em cima do seu desenho ------------------------------- */
@@ -192,9 +195,9 @@ html[data-density="compact"] :is(.tower, .slope) { --plot: 216px; }
 .slope-tip dl > div { display: flex; justify-content: space-between; gap: 12px; }
 .slope-tip dt { color: var(--color-text-secondary); }
 .slope-tip dd { color: var(--color-text-primary); font-variant-numeric: tabular-nums; }
-.slope-handle { position: absolute; z-index: 2; inset-block: 0 -9px; width: 36px; margin-left: -18px; cursor: ew-resize; touch-action: none; outline: none; }
-.slope-handle::before { content: ""; position: absolute; top: 0; bottom: 9px; left: 17px; width: 2px; background: var(--color-text-primary); }
-.slope-handle::after { bottom: 1px; left: 7px; width: 22px; height: 14px; }
+.slope-handle { position: absolute; z-index: 2; inset-block: 0 -9px; width: 32px; margin-left: -16px; cursor: ew-resize; touch-action: none; outline: none; }
+.slope-handle::before { content: ""; position: absolute; top: 0; bottom: 9px; left: 15px; width: 2px; background: var(--color-text-primary); }
+.slope-handle::after { bottom: 1px; left: 5px; width: 22px; height: 14px; }
 .slope-axis { position: relative; height: 1.25rem; margin-top: 12px; color: var(--color-text-secondary); font-size: .75rem; line-height: 1.25rem; font-variant-numeric: tabular-nums; }
 .slope-axis span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
 .slope-end { margin-top: 4px; color: var(--color-text-secondary); font-size: .8125rem; line-height: 1.25rem; }

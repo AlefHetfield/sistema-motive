@@ -1,7 +1,7 @@
 import { useId, useRef, useState } from 'react';
 import { SBPE_RATES } from '../../utils/housingSimulator';
 import { maskMoney } from '../../utils/moneyInput';
-import { money, moneyField, parseCurrency, rate, yearsText } from '../../utils/simulatorForm';
+import { financedField, informedEntry, money, moneyField, rate, yearsText } from '../../utils/simulatorForm';
 import { controlClass, optionClass } from '../ui/styles';
 
 const TERMS = [240, 300, 360, 420];
@@ -56,18 +56,38 @@ function TermChoice({ value, maxTerm, onChoose, onType }) {
   </Group>;
 }
 
-/** O que dá para negociar: entrada, sistema, prazo, parcela e relacionamento com o banco. */
-export default function Adjustments({ form, result, tools, fieldError, onChange }) {
-  const wanted = parseCurrency(form.downPayment);
+/** O que dizer embaixo da entrada e do valor financiado. O destaque fica no campo que a pessoa preencheu. */
+function amountNotes(form, result, lowest) {
+  const informed = informedEntry(form);
+  if (informed == null) return { entry: 'Vazia, vale a menor entrada possível.', financed: 'Preencher um calcula o outro.' };
+  if (!result || result.fatal) return {};
+  const gap = lowest - informed;
+  const missing = gap > .01;
+  return {
+    entry: `${missing ? `Faltam ${money(gap)}: a` : 'A'} menor é ${money(lowest)}.`,
+    financed: `O máximo é ${money(result.propertyValue - lowest)}.`,
+    attention: missing && (form.financedAmount ? 'financed' : 'entry'),
+  };
+}
+
+/** Entrada e valor financiado: preencher um calcula o outro. */
+export function Amounts({ form, result, tools, fieldError, onChange }) {
+  const notes = amountNotes(form, result, tools.entry);
+  return <div className="amounts">
+    <MoneyInput id="sim-down-payment" label="Entrada" value={form.downPayment} error={fieldError('downPayment')} note={notes.entry} attention={notes.attention === 'entry'} onType={downPayment => onChange({ downPayment }, { typing: true })} onClear={() => onChange({ downPayment: '' })} />
+    <MoneyInput id="sim-financed" label="Valor financiado" value={financedField(form)} error={fieldError('financedAmount')} note={notes.financed} attention={notes.attention === 'financed'} onType={financedAmount => onChange({ financedAmount }, { typing: true })} onClear={() => onChange({ financedAmount: '' })} />
+  </div>;
+}
+
+/** O que dá para negociar: entrada ou valor financiado (`children`, que no celular vem antes do resultado), sistema, prazo, parcela e relacionamento com o banco. */
+export default function Adjustments({ form, result, tools, onChange, children }) {
   const possible = result && !result.fatal;
-  const gap = possible && wanted > 0 ? tools.entry - wanted : 0;
-  const entryNote = !possible ? 'Vazia, vale a menor entrada possível.' : gap > .01 ? `Faltam ${money(gap)}: a menor é ${money(tools.entry)}.` : wanted ? `A menor é ${money(tools.entry)}.` : 'Vazia, vale a menor entrada possível.';
   const { SAC, PRICE } = tools.systems;
   return <section aria-label="Ajustes do financiamento" className="adjustments">
-    <MoneyInput id="sim-down-payment" label="Entrada" value={form.downPayment} error={fieldError('downPayment')} note={entryNote} attention={gap > .01} onType={downPayment => onChange({ downPayment }, { typing: true })} onClear={() => onChange({ downPayment: '' })} />
+    {children}
     <Group label="Sistema">
       <div className="grid grid-cols-2 gap-1.5">
-        {[['SAC', SAC, 'cai todo mês'], ['PRICE', PRICE, 'quase fixa']].map(([system, option, text]) => <Choice key={system} selected={form.system === system} aria-label={system} aria-describedby={`system-${system}`} className="px-2.5 py-2 xl:px-3" onClick={() => onChange({ system })}>
+        {[['PRICE', PRICE, 'quase fixa'], ['SAC', SAC, 'cai todo mês']].map(([system, option, text]) => <Choice key={system} selected={form.system === system} aria-label={system} aria-describedby={`system-${system}`} className="px-2.5 py-2 xl:px-3" onClick={() => onChange({ system })}>
           <span className="block text-sm font-semibold">{system}</span>
           <span id={`system-${system}`} className="block text-[13px] leading-[1.125rem] tabular-nums text-slate-600">{systemNote(option, possible)}<span className="block whitespace-nowrap text-xs leading-[1.125rem] xl:text-[13px]">{text}</span></span>
         </Choice>)}

@@ -6,13 +6,13 @@ const STEP = 1000;
 
 /**
  * O imóvel como um prédio: embaixo a entrada, em cima o que o banco financia. A divisa pode ser puxada até a menor
- * entrada possível; quando a entrada informada não chega lá, o que falta aparece listrado.
+ * entrada possível; quando a entrada pedida (`informed`, ou `null` sem pedido) não chega lá, o que falta aparece listrado.
  */
-export default function PriceTower({ result, informed, lowest, onEntry }) {
+export default function PriceTower({ result, informed, entryLabel, lowest, onEntry }) {
   const towerRef = useRef(null);
   const { propertyValue, requiredEntry, financed } = result;
   const part = value => Math.max(0, Math.min(1, value / propertyValue));
-  const paid = informed > 0 ? Math.min(informed, requiredEntry) : requiredEntry;
+  const paid = informed == null ? requiredEntry : Math.min(informed, requiredEntry);
   const gap = requiredEntry - paid;
 
   // Encostar na menor entrada deixa o campo vazio: é o mesmo que "a menor possível".
@@ -45,7 +45,7 @@ export default function PriceTower({ result, informed, lowest, onEntry }) {
     <dl className="tower-labels">
       <div className="tower-top"><dt>O banco financia</dt><dd>{money(financed)}</dd><dd className="tower-share">{share(result.quota)} do imóvel</dd></div>
       {gap > .01 && <div className="tower-missing"><dt>Ainda falta</dt><dd>{money(gap)}</dd></div>}
-      <div className="tower-base"><dt>{informed > 0 ? 'Entrada informada' : 'Entrada'}</dt><dd>{money(paid)}</dd></div>
+      <div className="tower-base"><dt>{entryLabel}</dt><dd>{money(paid)}</dd></div>
     </dl>
   </div>;
 }

@@ -9,16 +9,17 @@ O corretor quer responder três perguntas: quanto de entrada, quanto de parcela 
 | Parte | O que mostra |
 |---|---|
 | Topo azul | Nascimento, renda, valor do imóvel, condição, município, FGTS e subsídio: valem para todas as linhas |
-| Linhas | SBPE, Minha Casa, Minha Vida e Pró-Cotista com parcela, entrada e taxa, ou o motivo de não atender |
-| Ajustes | Entrada, sistema, prazo, parcela desejada e relacionamento com a CAIXA |
+| Linhas | Minha Casa, Minha Vida, SBPE e Pró-Cotista, nesta ordem, com parcela, entrada e taxa, ou o motivo de não atender |
+| Ajustes | Entrada ou valor financiado, sistema, prazo, parcela desejada e relacionamento com a CAIXA |
 | Desenho | O prédio (entrada e financiamento) e as parcelas por dentro (amortização, juros, seguros) |
 | Embaixo | Diagnóstico, o que faria a entrada cair, composição da parcela, condições e soma até a quitação |
-| Celular | A mesma ordem em uma coluna, com uma barra que mostra a entrada e a parcela enquanto se preenche |
+| Celular | A mesma ordem em uma coluna, com a entrada e o valor financiado antes do resultado e uma barra que mostra a entrada e a parcela enquanto se preenche |
 
 Laranja é só para o que falta (de entrada, de dado ou de requisito).
 
 ## Recursos
 
+- **Valor financiado**: para quando já se sabe quanto a pessoa quer financiar. A entrada e o valor financiado são os dois lados da mesma conta: preencher um calcula o outro. O último preenchido fica como está quando o valor do imóvel muda.
 - **Puxar a divisa do prédio** muda a entrada; **puxar o fim das parcelas** muda o prazo, de 12 em 12 meses. Os dois funcionam pelo teclado.
 - **Menor entrada**: marca a linha que pede menos entrada. Quando todas pedem a mesma, marca a de **menor parcela**.
 - **Para dar menos entrada**: quando a renda limita o financiamento, mostra a renda que resolveria, o prazo máximo e o outro sistema, com botão para usar. Só aparece o que muda a entrada em pelo menos 1% do valor do imóvel.
@@ -28,7 +29,8 @@ Laranja é só para o que falta (de entrada, de dado ou de requisito).
 
 ## Regras
 
-- O cálculo (`housingSimulator.js`), o PDF, a mensagem do WhatsApp e o formato gravado no cadastro do cliente não mudaram.
+- O cálculo (`housingSimulator.js`), o PDF e a mensagem do WhatsApp não mudaram. O formato gravado no cadastro do cliente ganhou só `financedAmount`, vazio quando a pessoa preenche a entrada; `downPayment` continua sendo o que o cálculo usa.
+- A simulação começa no PRICE, que também aparece antes do SAC. As salvas mantêm o sistema delas. A linha aberta no início é a SBPE, a única que não depende de município nem de FGTS.
 - As parcelas mês a mês usam a taxa, os seguros e a tarifa da primeira, a mesma premissa da última parcela estimada. A TR não entra, e a página avisa.
 - Campos digitados recalculam depois de uma pausa; botões, listas e o desenho, na hora.
 - Entrada vazia vale a menor possível. Encostar o prédio na menor entrada deixa o campo vazio.

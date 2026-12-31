@@ -4,10 +4,10 @@ import { municipalityOf, parseCurrency, rate, readinessOf, simulate, tooOld } fr
 const lowestRate = Math.min(...Object.values(SBPE_RATES).map(item => item.effective));
 const highestRate = Math.max(...Object.values(SBPE_RATES).map(item => item.effective));
 
-// As linhas comparadas. `rule` aparece enquanto faltam dados para calcular.
+// As linhas comparadas, na ordem em que aparecem. `rule` aparece enquanto faltam dados para calcular.
 const CAIXA_LINES = [
-  { id: 'SBPE', bank: 'CAIXA', modality: 'SBPE', name: 'SBPE', rule: `Sem limite de renda nem de valor. Taxa de ${rate(lowestRate)} a ${rate(highestRate)}.` },
   { id: 'MCMV', bank: 'CAIXA', modality: 'MCMV', name: 'Minha Casa, Minha Vida', rule: 'Renda de até R$ 13.000 e imóvel de até R$ 600.000.' },
+  { id: 'SBPE', bank: 'CAIXA', modality: 'SBPE', name: 'SBPE', rule: `Sem limite de renda nem de valor. Taxa de ${rate(lowestRate)} a ${rate(highestRate)}.` },
   { id: 'PROCOTISTA', bank: 'CAIXA', modality: 'PROCOTISTA', name: 'Pró-Cotista', rule: 'Para quem tem 3 anos de FGTS. Imóvel de até R$ 1.000.000.' },
 ];
 const BRADESCO_LINE = { id: 'BRADESCO', bank: 'BRADESCO', modality: 'SBPE', name: 'Bradesco', rule: 'Financia até 80% do imóvel.' };

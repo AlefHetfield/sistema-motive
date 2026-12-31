@@ -2,7 +2,7 @@ import { ArrowUp } from 'lucide-react';
 import { missingText } from '../../utils/simulatorForm';
 
 /** Antes do resultado: o que falta preencher e o traçado do desenho, no lugar em que ele vai aparecer. */
-export default function PendingSheet({ readiness, onFocusField }) {
+export default function PendingSheet({ readiness, system, onFocusField }) {
   const { missing, errors, ready } = readiness;
   const wrong = Object.entries(errors);
   const onlyCity = missing.length === 1 && missing[0].key === 'municipality';
@@ -17,7 +17,7 @@ export default function PendingSheet({ readiness, onFocusField }) {
     </div>
     <div aria-hidden="true" className="answer-top pending-drawing">
       <svg viewBox="0 0 100 100" preserveAspectRatio="none"><path d="M0 100V11L100 0V100M0 58H100" /></svg>
-      <svg viewBox="0 0 100 100" preserveAspectRatio="none"><path d="M0 100V14L100 80V100M0 80H100" /></svg>
+      <svg viewBox="0 0 100 100" preserveAspectRatio="none"><path d={system === 'SAC' ? 'M0 100V14L100 80V100M0 80H100' : 'M0 100V18H100V100M0 97Q74 88 100 18'} /></svg>
     </div>
   </div>;
 }

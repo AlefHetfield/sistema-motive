@@ -1,18 +1,56 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { calculateHousingSimulation, estimateLastInstallment } from '../src/utils/housingSimulator.js';
-import { INITIAL_FORM, maskDate, missingText, moneyField, parseCurrency, readinessOf, restoreForm, simulate, yearsText } from '../src/utils/simulatorForm.js';
+import { applyChange, financedField, informedEntry, INITIAL_FORM, maskDate, missingText, moneyField, parseCurrency, readinessOf, restoreForm, simulate, yearsText } from '../src/utils/simulatorForm.js';
 import { compareLines, lineIdOf, lowestEntry, waysToFinanceMore } from '../src/utils/simulatorLines.js';
 import { installmentSchedule, monthAfter, scheduleByYear, scheduleTotals } from '../src/utils/simulatorSchedule.js';
 import { buildShareSummary, diagnose } from '../src/utils/simulatorSummary.js';
 
-const client = { ...INITIAL_FORM, birthDate: '20/05/1990', income: '8.000,00', propertyValue: '350.000,00' };
+// Os números destes testes são do SAC; o padrão da tela é o PRICE.
+const client = { ...INITIAL_FORM, system: 'SAC', birthDate: '20/05/1990', income: '8.000,00', propertyValue: '350.000,00' };
 const inSumare = { uf: 'SP', municipality: 'Sumaré' };
 const byId = (form, enabled) => Object.fromEntries(compareLines(form, enabled).map(line => [line.id, line]));
 const near = (actual, expected, tolerance = .05) => assert.ok(Math.abs(actual - expected) <= tolerance, `${actual} perto de ${expected}`);
 
 test('a tela usa o cálculo de sempre', () => {
   assert.deepEqual(simulate(client), calculateHousingSimulation({ ...client, birthDate: '1990-05-20', income: 8000, propertyValue: 350000, downPayment: 0, targetInstallment: 0 }));
+});
+
+test('a simulação começa no PRICE, e as linhas vêm na ordem pedida', () => {
+  assert.equal(INITIAL_FORM.system, 'PRICE');
+  assert.deepEqual(compareLines(INITIAL_FORM, true).map(line => line.id), ['MCMV', 'SBPE', 'PROCOTISTA', 'BRADESCO']);
+  assert.equal(restoreForm({ system: 'SAC' }, false).system, 'SAC', 'A simulação salva mantém o sistema dela');
+});
+
+test('entrada e valor financiado: o último preenchido manda e o outro é o resto do imóvel', () => {
+  const byFinancing = applyChange(client, { financedAmount: '200.000,00' });
+  assert.deepEqual([byFinancing.downPayment, financedField(byFinancing), informedEntry(byFinancing)], ['150.000,00', '200.000,00', 150000]);
+  assert.deepEqual(simulate(byFinancing), simulate({ ...client, downPayment: '150.000,00' }), 'É a mesma conta da entrada');
+  const dearer = applyChange(byFinancing, { propertyValue: '400.000,00' });
+  assert.deepEqual([dearer.downPayment, dearer.financedAmount], ['200.000,00', '200.000,00'], 'Muda o imóvel, fica o financiamento');
+
+  const byEntry = applyChange(dearer, { downPayment: '120.000,50' });
+  assert.deepEqual([byEntry.financedAmount, financedField(byEntry), informedEntry(byEntry)], ['', '279.999,50', 120000.5]);
+  assert.equal(financedField(applyChange(byEntry, { propertyValue: '300.000,00' })), '179.999,50', 'Muda o imóvel, fica a entrada');
+  assert.deepEqual([applyChange(byEntry, { system: 'PRICE' }).downPayment, applyChange(byFinancing, { term: '240' }).financedAmount], ['120.000,50', '200.000,00']);
+
+  for (const emptied of [applyChange(byFinancing, { financedAmount: '' }), applyChange(byFinancing, { downPayment: '' }), applyChange(byEntry, { downPayment: '' }), applyChange(byFinancing, { financedAmount: '0,00' })]) {
+    assert.deepEqual([emptied.downPayment, informedEntry(emptied)], ['', null], 'Sem nenhum dos dois, vale a menor entrada');
+  }
+  assert.equal(financedField(applyChange(client, { downPayment: '350.000,00' })), '', 'A entrada paga tudo');
+  assert.equal(financedField({ ...client, downPayment: '400.000,00' }), '');
+
+  // O financiamento pode vir antes do valor do imóvel.
+  const before = applyChange({ ...client, propertyValue: '' }, { financedAmount: '200.000,00' });
+  assert.deepEqual(readinessOf(before).errors, {});
+  assert.equal(readinessOf(before).blocking, 'propertyValue');
+  assert.equal(applyChange(before, { propertyValue: '350.000,00' }).downPayment, '150.000,00');
+
+  const tooMuch = readinessOf(applyChange(client, { financedAmount: '350.000,01' }));
+  assert.deepEqual([tooMuch.ready, tooMuch.blocking, tooMuch.errors.financedAmount], [false, 'financedAmount', 'O valor financiado é maior que o do imóvel.']);
+  const whole = applyChange({ ...client, income: '30.000,00' }, { financedAmount: '350.000,00' });
+  assert.deepEqual([readinessOf(whole).ready, informedEntry(whole)], [true, 0]);
+  assert.match(diagnose(simulate(whole), true).reasons[0], /limite de 80%/, 'Quem pede 100% precisa saber do limite');
 });
 
 test('campos: máscara da data, dinheiro e prazo por extenso', () => {
@@ -46,7 +84,7 @@ test('o município só é pedido quando o Minha Casa, Minha Vida ainda pode aten
 });
 
 test('as linhas lado a lado, com o motivo de quem não atende', () => {
-  assert.deepEqual(compareLines(INITIAL_FORM).map(line => [line.id, line.status]), [['SBPE', 'waiting'], ['MCMV', 'waiting'], ['PROCOTISTA', 'waiting']]);
+  assert.deepEqual(compareLines(INITIAL_FORM).map(line => [line.id, line.status]), [['MCMV', 'waiting'], ['SBPE', 'waiting'], ['PROCOTISTA', 'waiting']]);
   assert.equal(byId(client).MCMV.status, 'city');
   const lines = byId({ ...client, ...inSumare });
   assert.deepEqual(Object.values(lines).map(line => line.status), ['ok', 'ok', 'ok']);
@@ -119,16 +157,16 @@ test('as parcelas mês a mês fecham com a primeira, a última e o valor financi
 
 test('diagnóstico: só o que muda a conversa com o cliente', () => {
   const free = { ...client, income: '30.000,00', downPayment: '100.000,00' };
-  assert.deepEqual([diagnose(simulate(free), 100000).tone, diagnose(simulate(free), 100000).reasons.length], ['ok', 0]);
+  assert.deepEqual([diagnose(simulate(free), true).tone, diagnose(simulate(free), true).reasons.length], ['ok', 0]);
   const short = simulate({ ...client, downPayment: '70.000,00' });
-  const diagnosis = diagnose(short, 70000);
+  const diagnosis = diagnose(short, true);
   assert.equal(diagnosis.tone, 'adjusted');
   assert.equal(diagnosis.reasons.length, 1, 'O que falta de entrada já está no desenho');
   assert.match(diagnosis.reasons[0], /A renda limita o financiamento: a parcela pode ser de até R\$\s2\.400,00 \(30% da renda\)\./);
   const rich = { ...client, income: '30.000,00' };
-  assert.deepEqual(diagnose(simulate(rich), 0), { tone: 'ok', reasons: [], notes: [] }, 'Sem entrada informada, valer a menor possível não é ajuste');
-  assert.match(diagnose(simulate({ ...rich, downPayment: '10.000,00' }), 10000).reasons[0], /limite de 80%/);
-  assert.deepEqual(diagnose(simulate({ ...rich, targetInstallment: '2.000,00' }), 0).reasons, ['O financiamento foi reduzido para caber na parcela desejada.']);
+  assert.deepEqual(diagnose(simulate(rich)), { tone: 'ok', reasons: [], notes: [] }, 'Sem entrada informada, valer a menor possível não é ajuste');
+  assert.match(diagnose(simulate({ ...rich, downPayment: '10.000,00' }), true).reasons[0], /limite de 80%/);
+  assert.deepEqual(diagnose(simulate({ ...rich, targetInstallment: '2.000,00' })).reasons, ['O financiamento foi reduzido para caber na parcela desejada.']);
   assert.match(diagnose(simulate({ ...client, ...inSumare, modality: 'MCMV' })).notes[0], /teto municipal/);
   assert.match(diagnose(simulate({ ...client, birthDate: '20/05/1965' })).notes[0], /pela idade: o contrato precisa terminar até os 80 anos e 6 meses/);
   for (const modality of ['SBPE', 'MCMV']) {
@@ -146,9 +184,12 @@ test('a mensagem do WhatsApp continua a mesma', () => {
 });
 
 test('simulação salva volta para os campos', () => {
-  const saved = { bank: 'BRADESCO', modality: 'MCMV', birthDate: '20/05/1990', income: '8000', propertyValue: '350.000', term: 360 };
+  const saved = { bank: 'BRADESCO', modality: 'MCMV', birthDate: '20/05/1990', income: '8000', propertyValue: '350.000', downPayment: '150000', term: 360 };
   const off = restoreForm(saved, false);
   assert.deepEqual([off.bank, off.modality, off.income, off.propertyValue, off.term, off.relationship], ['CAIXA', 'SBPE', '8.000,00', '350.000,00', '360', 'b1']);
+  assert.deepEqual([off.financedAmount, financedField(off)], ['', '200.000,00'], 'As salvas antes do campo mostram o financiamento pedido');
+  const financed = applyChange(client, { financedAmount: '200.000,00' });
+  assert.deepEqual(restoreForm(financed, false), financed);
   assert.equal(restoreForm(saved, true).bank, 'BRADESCO');
   assert.equal(restoreForm(null, false), INITIAL_FORM);
 });

@@ -15,14 +15,16 @@ export const INITIAL_FORM = {
   municipality: '',
   propertyValue: '',
   downPayment: '',
+  // Preenchido quando a pessoa diz quanto quer financiar; `downPayment` é então o resto do imóvel (ver applyChange).
+  financedAmount: '',
   propertyCondition: 'Usado',
-  system: 'SAC',
+  system: 'PRICE',
   term: '',
   targetInstallment: '',
   relationship: 'b1',
 };
 
-const MONEY_FIELDS = ['income', 'propertyValue', 'downPayment', 'targetInstallment'];
+const MONEY_FIELDS = ['income', 'propertyValue', 'downPayment', 'financedAmount', 'targetInstallment'];
 
 const currency = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
 const wholeCurrency = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 });
@@ -67,6 +69,33 @@ export function yearsText(months) {
   const rest = months % 12;
   const parts = [years && `${years} ${years === 1 ? 'ano' : 'anos'}`, rest && `${rest} ${rest === 1 ? 'mês' : 'meses'}`].filter(Boolean);
   return parts.join(' e ');
+}
+
+const restOfProperty = (form, part) => Math.max(0, parseCurrency(form.propertyValue) - part);
+
+/**
+ * A alteração de um campo. A entrada e o valor financiado são os dois lados da mesma conta: o último preenchido fica
+ * como está, mesmo que o valor do imóvel mude, e o outro é calculado. O cálculo usa sempre `downPayment`.
+ */
+export function applyChange(form, updates) {
+  const next = { ...form, ...updates };
+  const financed = parseCurrency(next.financedAmount);
+  if ('downPayment' in updates) next.financedAmount = '';
+  else if (financed > 0) next.downPayment = moneyField(restOfProperty(next, financed));
+  else if ('financedAmount' in updates) next.downPayment = '';
+  return next;
+}
+
+/** O campo "Valor financiado": o que foi digitado ou, com a entrada preenchida, o resto do imóvel. */
+export function financedField(form) {
+  const entry = parseCurrency(form.downPayment);
+  return form.financedAmount || (entry > 0 ? moneyField(restOfProperty(form, entry)) : '');
+}
+
+/** A entrada pedida, direto ou pelo valor financiado; `null` quando vale a menor possível. */
+export function informedEntry(form) {
+  const financed = parseCurrency(form.financedAmount);
+  return financed > 0 ? restOfProperty(form, financed) : parseCurrency(form.downPayment) || null;
 }
 
 export function municipalityOf(form) {
@@ -118,6 +147,7 @@ export function readinessOf(form) {
   const errors = {};
   if (form.birthDate.length === 10 && !birthValid) errors.birthDate = 'Essa data não existe. Use dia/mês/ano.';
   if (propertyValue > 0 && parseCurrency(form.downPayment) > propertyValue) errors.downPayment = 'A entrada é maior que o valor do imóvel.';
+  if (propertyValue > 0 && parseCurrency(form.financedAmount) > propertyValue) errors.financedAmount = 'O valor financiado é maior que o do imóvel.';
   const blocking = missing[0] || Object.keys(errors)[0] || null;
   return { missing: missing.map(key => ({ key, ...MISSING[key] })), errors, blocking, ready: !blocking };
 }

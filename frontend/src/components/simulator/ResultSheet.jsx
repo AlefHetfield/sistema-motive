@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { ChevronDown, CircleCheck, Copy, FileDown, OctagonAlert, Save, TriangleAlert } from 'lucide-react';
 import { estimateLastInstallment } from '../../utils/housingSimulator';
 import { productName } from '../../utils/housingProduct';
-import { money, parseCurrency, rate, share, wholeMoney, yearsText } from '../../utils/simulatorForm';
+import { informedEntry, money, rate, share, wholeMoney, yearsText } from '../../utils/simulatorForm';
 import { installmentSchedule, scheduleByYear, scheduleTotals } from '../../utils/simulatorSchedule';
 import { diagnose } from '../../utils/simulatorSummary';
 import Button from '../ui/Button';
@@ -114,8 +114,8 @@ function Blocked({ line, diagnosis, options, onSelect }) {
 
 /** A resposta para o cliente: a entrada e a parcela, desenhadas, e tudo o que explica os dois números. */
 export default function ResultSheet({ result, form, lines, selected, saved, tools, pending, onChange, onSelect, onRefresh, onCopy, onPdf, onSave }) {
-  const informed = parseCurrency(form.downPayment);
-  const diagnosis = useMemo(() => diagnose(result, informed), [result, informed]);
+  const informed = informedEntry(form);
+  const diagnosis = useMemo(() => diagnose(result, informed != null), [result, informed]);
   const schedule = useMemo(() => installmentSchedule(result), [result]);
   const last = estimateLastInstallment(result);
   if (diagnosis.tone === 'blocked') return <Blocked line={lines.find(line => line.id === selected)} diagnosis={diagnosis} options={lines.filter(line => line.status === 'ok' && line.id !== selected)} onSelect={onSelect} />;
@@ -130,7 +130,7 @@ export default function ResultSheet({ result, form, lines, selected, saved, tool
         <Button variant={onSave ? 'secondary' : 'primary'} onClick={onPdf}><FileDown size={16} aria-hidden="true" />Gerar PDF</Button>
         <Button variant="secondary" onClick={onCopy}><Copy size={16} aria-hidden="true" />Copiar resumo</Button>
       </div>
-      <PriceTower result={result} informed={informed} lowest={Math.min(tools.entry || result.requiredEntry, result.requiredEntry)} onEntry={downPayment => onChange({ downPayment })} />
+      <PriceTower result={result} informed={informed} entryLabel={informed && !form.financedAmount ? 'Entrada informada' : 'Entrada'} lowest={Math.min(tools.entry || result.requiredEntry, result.requiredEntry)} onEntry={downPayment => onChange({ downPayment })} />
       {schedule.length
         ? <InstallmentChart result={result} schedule={schedule} birthDate={form.birthDate} start={saved?.at || new Date()} maxTerm={result.maxTerm} onTerm={term => onChange({ term })} />
         : <p className="slope-empty">{informed >= result.propertyValue ? 'A entrada paga o imóvel inteiro.' : 'Com estes dados não sobra nada para financiar.'}</p>}

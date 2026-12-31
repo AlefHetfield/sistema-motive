@@ -2,11 +2,13 @@ import { useEffect, useMemo, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { SIMULATOR_BRADESCO_ENABLED } from '../config/features';
 import { programMaxTerm } from '../utils/housingSimulator';
-import { dateToISO, INITIAL_FORM, readinessOf, restoreForm, simulate } from '../utils/simulatorForm';
+import { applyChange, dateToISO, INITIAL_FORM, readinessOf, restoreForm, simulate } from '../utils/simulatorForm';
 import { compareLines, lineIdOf, lowestEntry, waysToFinanceMore } from '../utils/simulatorLines';
 
 // Espera depois da última tecla antes de recalcular, para não piscar valores intermediários.
 const RECALCULATE_DELAY = 300;
+// Comparados com o valor do imóvel: no meio da digitação, o erro apareceria e sumiria.
+const COMPARED = ['downPayment', 'financedAmount'];
 
 const sameNumbers = (first, second) => ['requiredEntry', 'financed', 'term'].every(key => first[key] === second[key]) && first.installment.total === second.installment.total;
 
@@ -41,12 +43,13 @@ export default function useSimulator() {
 
   /** Escolhas (botões, listas, arrastar) recalculam na hora; com `typing`, só depois da pausa na digitação. */
   const change = (updates, { typing = false } = {}) => {
-    const next = { ...form, ...updates };
+    const next = applyChange(form, updates);
     setForm(next);
     if (!typing) setCalcForm(next);
     setSaved(null);
   };
 
+  const pending = calcForm !== form;
   return {
     form,
     calcForm,
@@ -55,10 +58,10 @@ export default function useSimulator() {
     lines,
     // Resultado salvo no Bradesco à vista: nenhuma linha marcada, e escolher uma refaz a conta na CAIXA.
     selected: savedFromBradesco ? null : lineIdOf(form),
-    pending: calcForm !== form,
+    pending,
     saved: saved && { at: saved.at, bradesco: savedFromBradesco, today: live && !savedFromBradesco && !sameNumbers(live, saved.result) ? live : null },
     tools,
-    fieldError: key => readiness.errors[key] || (showErrors && readiness.missing.find(item => item.key === key)?.message) || '',
+    fieldError: key => (pending && COMPARED.includes(key) ? '' : readiness.errors[key]) || (showErrors && readiness.missing.find(item => item.key === key)?.message) || '',
     change,
     calculateNow: () => setCalcForm(form),
     showMissing: () => setShowErrors(true),

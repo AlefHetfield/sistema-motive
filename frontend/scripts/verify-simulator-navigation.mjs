@@ -96,6 +96,8 @@ const submit = () => act(async () => field('housing-simulator-form').requestSubm
 const client = async (over = {}) => {
   const data = { 'sim-birth-date': '20051990', 'sim-income': '800000', 'sim-property-value': '35000000', ...over };
   for (const [id, value] of Object.entries(data)) await fill(id, value);
+  // A tela começa no PRICE; os números destes testes são do SAC.
+  await click(button('SAC'));
   await settle();
 };
 const chooseCity = async text => {
@@ -112,6 +114,9 @@ test('sem dados: as regras de cada linha e o que falta, sem erros antes da hora'
   assert.match(plain(line('PROCOTISTA').textContent), /3 anos de FGTS/);
   assert.match(result(), /Faltam 3 dados para calcular/);
   assert.doesNotMatch(pageText(), /Informe a|Informe o/);
+  assert.deepEqual([...document.querySelectorAll('[role="tab"]')].map(item => item.id), ['line-MCMV', 'line-SBPE', 'line-PROCOTISTA']);
+  assert.deepEqual(['PRICE', 'SAC'].map(system => button(system).getAttribute('aria-pressed')), ['true', 'false'], 'O PRICE já vem escolhido');
+  assert.ok(button('PRICE').compareDocumentPosition(button('SAC')) & 4, 'E vem antes do SAC');
   await submit();
   await settle();
   assert.match(pageText(), /Informe a data de nascimento\./);
@@ -213,6 +218,43 @@ test('sistema, prazo e entrada pelos campos', async () => {
   assert.match(result(), /Para dar menos entrada.*Com renda familiar de R\$ [\d.]+, a entrada cai para R\$ 105\.000,00/);
 });
 
+test('valor financiado: calcula a entrada, e a entrada calcula o financiado', async () => {
+  await mount();
+  await client({ 'sim-income': '2000000' });
+  assert.match(pageText(), /Preencher um calcula o outro\./);
+  await fill('sim-financed', '20000000');
+  assert.equal(field('sim-down-payment').value, '150.000,00');
+  await settle();
+  assert.equal(answer()[0], 'R$ 150.000,00');
+  assert.match(result(), /O banco financiaR\$ 200\.000,00/);
+  assert.match(pageText(), /A menor é R\$ 70\.000,00\..*O máximo é R\$ 280\.000,00\./);
+  await fill('sim-property-value', '40000000');
+  await settle();
+  assert.deepEqual([field('sim-financed').value, field('sim-down-payment').value, answer()[0]], ['200.000,00', '200.000,00', 'R$ 200.000,00'], 'Muda o imóvel, fica o financiamento');
+  await fill('sim-down-payment', '10000000');
+  assert.equal(field('sim-financed').value, '300.000,00');
+  await press(slider('Entrada'), 'End');
+  assert.equal(field('sim-financed').value, '', 'A entrada paga tudo');
+  await fill('sim-financed', '35000000');
+  await settle();
+  assert.equal(field('sim-down-payment').value, '50.000,00');
+  assert.equal(answer()[0], 'R$ 80.000,00', 'O banco vai só até o limite');
+  assert.match(result(), /Ainda faltaR\$ 30\.000,00EntradaR\$ 50\.000,00/);
+  await fill('sim-financed', '40000000');
+  await settle();
+  assert.match(result(), /Ainda faltaR\$ 80\.000,00EntradaR\$ 0,00/, 'Sem nada de entrada, falta tudo');
+  await fill('sim-financed', '40000001');
+  assert.doesNotMatch(pageText(), /maior que o do imóvel/, 'O erro espera a pausa na digitação');
+  await settle();
+  assert.match(pageText(), /O valor financiado é maior que o do imóvel\./);
+  await submit();
+  await settle();
+  assert.equal(document.activeElement.id, 'sim-financed');
+  await fill('sim-financed', '');
+  await settle();
+  assert.deepEqual([field('sim-financed').value, field('sim-down-payment').value, answer()[0]], ['', '', 'R$ 80.000,00'], 'Sem nenhum dos dois, vale a menor entrada');
+});
+
 test('puxar a entrada e o prazo no desenho', async () => {
   await mount();
   await client({ 'sim-income': '2000000' });
@@ -277,7 +319,7 @@ test('PDF, resumo e cadastro do cliente recebem os mesmos dados de sempre', asyn
   assert.deepEqual(resultSnapshot, pdfResult);
   assert.ok(date instanceof Date);
   assert.deepEqual(input, { ...inputSnapshot, income: 8000 });
-  assert.deepEqual(inputSnapshot, { bank: 'CAIXA', modality: 'SBPE', birthDate: '20/05/1990', income: '8.000,00', fgts3y: true, previousSubsidy: 'no', uf: '', municipality: '', propertyValue: '350.000,00', downPayment: '150.000,00', propertyCondition: 'Usado', system: 'SAC', term: '', targetInstallment: '', relationship: 'b1' });
+  assert.deepEqual(inputSnapshot, { bank: 'CAIXA', modality: 'SBPE', birthDate: '20/05/1990', income: '8.000,00', fgts3y: true, previousSubsidy: 'no', uf: '', municipality: '', propertyValue: '350.000,00', downPayment: '150.000,00', financedAmount: '', propertyCondition: 'Usado', system: 'SAC', term: '', targetInstallment: '', relationship: 'b1' });
   await act(async () => state.dialog.onSaved({}, { nome: 'Pessoa de Teste' }));
   assert.equal(document.querySelector('[role="dialog"]'), null);
   assert.deepEqual(state.toasts, ['Resumo copiado.', 'PDF da simulação gerado.', 'Simulação salva no cadastro de Pessoa de Teste.']);
@@ -286,6 +328,7 @@ test('PDF, resumo e cadastro do cliente recebem os mesmos dados de sempre', asyn
   assert.equal(field('sim-income').value, '');
   assert.match(result(), /Faltam 3 dados/);
   assert.equal(document.activeElement.id, 'sim-birth-date');
+  assert.equal(button('PRICE').getAttribute('aria-pressed'), 'true', 'Limpar volta ao PRICE');
 });
 
 test('sem acesso aos clientes não há como salvar', async () => {
@@ -351,6 +394,8 @@ test('celular: a barra de baixo leva ao dado que falta ou à resposta', async ()
   assert.match(bar().textContent, /Calculando/);
   await settle();
   assert.match(plain(bar().textContent), /Entrada\s*R\$ [\d.,]+1ª parcela\s*R\$/);
+  assert.ok(field('sim-financed').compareDocumentPosition(field('simulation-result')) & 4, 'O valor financiado vem antes do resultado');
+  assert.equal(document.querySelectorAll('#sim-financed').length, 1);
   let scrolled = 0;
   field('simulation-result').scrollIntoView = () => { scrolled += 1; };
   await click(bar());
