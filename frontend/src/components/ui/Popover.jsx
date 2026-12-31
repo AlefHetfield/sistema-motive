@@ -18,7 +18,8 @@ export default function Popover({ anchorRef, label, onClose, align = 'left', cla
     const anchor = anchorRef.current?.getBoundingClientRect();
     const panel = panelRef.current;
     if (!anchor || !panel) return;
-    const { width, height } = panel.getBoundingClientRect();
+    // O tamanho final: a animação de abertura das janelas começa um pouco menor.
+    const { offsetWidth: width, offsetHeight: height } = panel;
     const left = Math.max(EDGE, Math.min(align === 'right' ? anchor.right - width : anchor.left, window.innerWidth - width - EDGE));
     const below = anchor.bottom + 6;
     const above = anchor.top - 6 - height;

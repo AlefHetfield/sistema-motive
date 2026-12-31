@@ -1,4 +1,5 @@
 import { NOT_IN_TRASH } from './clientTrash.js';
+import { clientName } from '../frontend/src/utils/clientName.js';
 import { formatClientCommission, getClientCommissionBreakdown, summarizeClientCommissions } from '../frontend/src/utils/clientCommission.js';
 
 const fail = (message, status = 400, code) => Object.assign(new Error(message), { status, code });
@@ -23,6 +24,7 @@ export function clientWriteData(body, user, current = {}) {
   // Só a exclusão e a restauração mexem na lixeira; uma tela pode mandar o cadastro inteiro de volta ao salvar.
   delete data.excluidoEm;
   delete data.excluidoPor;
+  if (typeof data.nome === 'string') data.nome = clientName(data.nome);
   if (Object.hasOwn(data, 'venda') && typeof data.venda !== 'boolean') throw fail('Informe se o processo é uma venda.');
   if (Object.hasOwn(data, 'corretor') && data.corretor !== null && typeof data.corretor !== 'string') throw fail('Informe um nome de corretor válido.');
   if (user.role !== 'ADM' && privateFields.some(key => Object.hasOwn(data, key))) {

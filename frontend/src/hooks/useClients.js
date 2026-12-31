@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
-import { fetchClients, renameClients, saveClient } from '../services/api';
+import { fetchClients, saveClient } from '../services/api';
 import { clientTab } from '../utils/clientPath';
 
 const REFRESH_INTERVAL = 30000;
@@ -93,18 +93,6 @@ export default function useClients() {
     }
   };
 
-  /** Troca vários nomes de uma vez: [{ id, from, to }]. Quem mudou enquanto isso fica de fora, e a lista é buscada de novo. */
-  const rename = async items => {
-    mutation.current += 1;
-    const renamed = await renameClients(items);
-    if (mounted.current) {
-      const names = new Map(renamed.map(item => [item.id, item.to]));
-      setClients(list => list && list.map(client => (names.has(client.id) ? { ...client, nome: names.get(client.id) } : client)));
-      if (renamed.length < items.length) reload();
-    }
-    return renamed;
-  };
-
   /** Cria ou edita pelo formulário. O erro volta para quem chamou, que o mostra junto dos campos. */
   const save = async payload => {
     mutation.current += 1;
@@ -123,5 +111,5 @@ export default function useClients() {
   /** Põe cada linha no lugar certo da ordem escolhida. */
   const settle = useCallback(() => setClients(list => (list?.some(client => client.placedAs) ? list.map(client => ({ ...client, placedAs: undefined })) : list)), []);
 
-  return { clients, error, reload, change, save, rename, settle };
+  return { clients, error, reload, change, save, settle };
 }

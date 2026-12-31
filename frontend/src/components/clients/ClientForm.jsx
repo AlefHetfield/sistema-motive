@@ -73,8 +73,6 @@ export default function ClientForm({ client = null, clients = [], onSave, onClos
     if (property) change({ propertyId: property.id, imovel: clientPropertyLabel(property), cidade: property.city || form.cidade });
   };
 
-  // Quem só edita outra coisa não muda o nome que ficou fora do padrão de propósito.
-  const tidyName = () => (form.nome === (client?.nome || '') ? form.nome.trim() : clientName(form.nome));
   const repeated = sameCpf(clients, form.cpf, client?.id)[0];
   const wrongCpf = form.cpf.length === 14 && !isValidCPF(form.cpf);
   const discounts = form.descontosComissao.map(item => ({ descricao: item.descricao.trim(), valor: parseMoney(item.valor) }));
@@ -107,7 +105,7 @@ export default function ClientForm({ client = null, clients = [], onSave, onClos
       await onSave({
         ...(client ? { id: client.id } : { status: 'Documentação Recebida' }),
         ...fields,
-        nome: tidyName(),
+        nome: clientName(form.nome),
         corretor: form.corretor.trim(),
         propertyId: byMap ? form.propertyId : null,
         cpf: form.cpf.replace(/\D/g, '') || null,
@@ -125,7 +123,7 @@ export default function ClientForm({ client = null, clients = [], onSave, onClos
   return <Drawer id="client-form" title={client ? `Editar ${client.nome || 'cliente'}` : 'Novo cliente'} onClose={onClose} form={submit} busy={saving} escape="pristine" dismissible={false} width="max-w-[38rem]"
     footer={<>{failure && <p role="alert" className="w-full rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{failure}</p>}<div className="ml-auto flex gap-2 max-lg:w-full"><Button variant="ghost" className="max-lg:h-11 max-lg:flex-1" disabled={saving} onClick={onClose}>Cancelar</Button><Button type="submit" className="max-lg:h-11 max-lg:flex-1" disabled={review} loading={saving} loadingLabel="Salvando…">{client ? 'Salvar cliente' : 'Cadastrar cliente'}</Button></div></>}>
     <Part title="Cliente">
-      <Field id="nome" label="Nome" className="sm:col-span-2"><input {...input('nome', { onBlur: () => { if (tidyName() !== form.nome) change({ nome: tidyName() }); } })} required autoCapitalize="words" maxLength={160} autoFocus={!client} /></Field>
+      <Field id="nome" label="Nome" className="sm:col-span-2"><input {...input('nome', { onBlur: () => { if (clientName(form.nome) !== form.nome) change({ nome: clientName(form.nome) }); } })} required autoCapitalize="words" maxLength={160} autoFocus={!client} /></Field>
       <Field id="cpf" label="CPF"><input {...input('cpf', { onChange: event => change({ cpf: formatCPF(event.target.value) }) })} inputMode="numeric" placeholder="000.000.000-00" aria-describedby={repeated || wrongCpf ? `${base}-cpf` : undefined} /></Field>
       {(repeated || wrongCpf) && <p id={`${base}-cpf`} role="status" className="flex items-start gap-2 self-end rounded-lg bg-amber-50 px-3 py-2.5 text-[13px] leading-5 text-amber-900"><AlertTriangle size={16} aria-hidden="true" className="mt-0.5 shrink-0" /><span>{repeated
         ? <>{repeated.nome} já tem este CPF, em {PLACE[clientTab(repeated)]} ({stageName(repeated)}). {onOpenClient && <button type="button" onClick={() => onOpenClient(repeated)} className="rounded-sm font-semibold underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">Abrir a ficha</button>}</>

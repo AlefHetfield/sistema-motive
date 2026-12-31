@@ -141,7 +141,7 @@ run('busca, atalhos, fases e filtros se somam, e "Limpar tudo" desfaz', {}, asyn
   assert.match(page.totals(), /2 de 4 clientes/);
   await page.click(page.phase('Cadastro'));
   await page.click(page.all('button').find(element => element.textContent.startsWith('Filtros')));
-  await page.type(page.all('select', page.dialog()).find(element => element.closest('label').textContent.startsWith('Responsável')), 'Davi');
+  await page.type(page.dialog().querySelector('select[aria-label="Responsável"]'), 'Davi');
   await page.click('Pronto');
   assert.deepEqual(page.names(), ['Caio Exemplo']);
 });

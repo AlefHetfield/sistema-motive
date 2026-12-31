@@ -22,7 +22,7 @@ import { createMarketRouter } from './marketOverview.js';
 import { createWeatherRouter } from './weather.js';
 import { lookupReceiptCompany } from './receiptCompany.js';
 import { createAuth, createSession, destroySession } from './auth.js';
-import { createClientNamesRouter } from './clientNames.js';
+import { standardizeClientNames } from './clientNames.js';
 import { createClientTrashRouter, NOT_IN_TRASH, purgeExpiredClients, reportClients } from './clientTrash.js';
 import { withClientStatusSince } from './clientStatusAge.js';
 import { clientWriteData, presentClient, currentClientUser, createCommissionReportHandler, canAccessClients, requireClientAccess } from './clientCommission.js';
@@ -85,7 +85,6 @@ app.post('/api/receipts/company', requireAuth, async (req, res) => {
 const resolveClientUser = currentClientUser(prisma);
 // Todas as rotas /api/clients/* (dados, contratos, simulações e histórico) ficam fora do alcance do corretor.
 app.use('/api/clients', requireAuth, resolveClientUser, requireClientAccess);
-app.use('/api/clients', createClientNamesRouter(prisma));
 // Lixeira: exclusão, restauração e o bloqueio das rotas /api/clients/:id de quem está nela.
 app.use('/api/clients', createClientTrashRouter(prisma));
 
@@ -1274,5 +1273,11 @@ app.listen(PORT, () => {
     console.log('🔄 Cron de relatório semanal ativo (toda segunda às 09:05).');
   } else {
     console.log('⏸️ Relatórios automáticos desligados neste servidor (DISABLE_REPORT_CRONS=true).');
+  }
+  // Clientes cadastrados antes do padrão dos nomes. Depois da primeira vez, não há o que mudar.
+  if (process.env.NODE_ENV === 'production') {
+    standardizeClientNames(prisma)
+      .then(count => { if (count) console.log(`Nomes de clientes postos no padrão: ${count}`); })
+      .catch(err => console.error('Erro ao padronizar os nomes dos clientes:', err.code || err.name));
   }
 });

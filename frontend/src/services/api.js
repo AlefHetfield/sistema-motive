@@ -609,18 +609,6 @@ export async function saveClient(clientData) {
     }
 }
 
-// Troca vários nomes de uma vez: [{ id, from, to }]. Devolve os que mudaram.
-export async function renameClients(items) {
-    const response = await fetch(`${API_BASE_URL}/api/clients/names`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({ items }),
-    });
-    if (!response.ok) throw await apiError(response, 'Não foi possível padronizar os nomes.');
-    return (await response.json()).renamed;
-}
-
 export async function fetchTrashedClients() {
     const response = await fetch(`${API_BASE_URL}/api/clients/trash`, { credentials: 'include' });
     if (!response.ok) throw await apiError(response, 'Não foi possível abrir a lixeira.');

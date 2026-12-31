@@ -1,5 +1,16 @@
-import { useState, useRef, useEffect, useId, useMemo } from 'react';
+import { Fragment, useState, useRef, useEffect, useId, useLayoutEffect, useMemo } from 'react';
 import { ChevronDown, Check, Search } from 'lucide-react';
+
+const GAP = 6;
+const EDGE = 8;
+
+// Opções seguidas com o mesmo `group` ficam juntas, com o nome do grupo em cima.
+const inGroups = options => options.reduce((groups, option) => {
+  const last = groups.at(-1);
+  if (last && last.name === option.group) last.options.push(option);
+  else groups.push({ name: option.group, options: [option] });
+  return groups;
+}, []);
 
 function normalizeTypeahead(value) {
   return String(value || '')
@@ -9,6 +20,11 @@ function normalizeTypeahead(value) {
     .trim();
 }
 
+/**
+ * A lista de opções do sistema. `floating`: dentro de um painel que rola (Popover), a lista abre por cima dele em vez de
+ * ser cortada, usa o espaço que houver na tela e pode ser mais larga que o campo.
+ * Cada opção: { value, label, icon, disabled, group, muted (o "qualquer" de um filtro) }.
+ */
 export default function FancySelect({
   options = [],
   value = '',
@@ -22,6 +38,7 @@ export default function FancySelect({
   searchable = false,
   searchPlaceholder = 'Buscar opção...',
   inlineMenu = false,
+  floating = false,
   id,
   describedBy = '',
 }) {
@@ -31,6 +48,9 @@ export default function FancySelect({
   const [dropUp, setDropUp] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const containerRef = useRef(null);
+  const triggerRef = useRef(null);
+  const menuRef = useRef(null);
+  const [place, setPlace] = useState(null);
   const selectedOptionRef = useRef(null);
   const searchInputRef = useRef(null);
   const typeBufferRef = useRef('');
@@ -49,11 +69,33 @@ export default function FancySelect({
     const closeOnEscape = (event) => {
       if (event.key !== 'Escape') return;
       event.preventDefault(); // o Esc fecha só a lista, não o diálogo que contém o select
+      if (floating) {
+        event.stopPropagation(); // nem o painel de filtros
+        triggerRef.current?.focus({ preventScroll: true });
+      }
       setOpen(false);
     };
-    document.addEventListener('keydown', closeOnEscape);
-    return () => document.removeEventListener('keydown', closeOnEscape);
-  }, [open]);
+    document.addEventListener('keydown', closeOnEscape, floating);
+    return () => document.removeEventListener('keydown', closeOnEscape, floating);
+  }, [open, floating]);
+
+  useLayoutEffect(() => {
+    if (!open || !floating) return undefined;
+    const field = triggerRef.current.getBoundingClientRect();
+    const menu = menuRef.current.getBoundingClientRect();
+    const below = window.innerHeight - field.bottom - GAP - EDGE;
+    const above = field.top - GAP - EDGE;
+    const up = menu.height > below && above > below;
+    const width = Math.max(menu.width, field.width);
+    setPlace({
+      left: Math.max(EDGE, Math.min(field.left, window.innerWidth - width - EDGE)), minWidth: field.width, maxHeight: up ? above : below,
+      ...(up ? { bottom: window.innerHeight - field.top + GAP } : { top: field.bottom + GAP }),
+    });
+    // Presa à tela, a lista não acompanha o painel quando ele rola.
+    const close = event => { if (!menuRef.current?.contains(event.target)) setOpen(false); };
+    window.addEventListener('scroll', close, true);
+    return () => { window.removeEventListener('scroll', close, true); setPlace(null); };
+  }, [open, floating]);
 
   useEffect(() => {
     if (!open) return;
@@ -115,9 +157,37 @@ export default function FancySelect({
     onChange?.(enabledOptions[nextIndex].value);
   };
 
+  const renderOption = (option) => {
+    const isSelected = option.value === value;
+    return (
+      <button
+        ref={isSelected ? selectedOptionRef : null}
+        type="button"
+        key={option.value ?? option.label}
+        role="option"
+        aria-selected={isSelected}
+        disabled={option.disabled}
+        onClick={(event) => {
+          // Prevent an enclosing label from clicking the trigger and reopening the menu.
+          event.preventDefault();
+          if (option.disabled) return;
+          onChange?.(option.value);
+          setOpen(false);
+          if (floating) triggerRef.current?.focus({ preventScroll: true });
+        }}
+        className={`ui-select-option flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-sm transition-all ${floating ? 'min-h-9 max-lg:min-h-11' : 'min-h-10'} ${option.disabled ? 'cursor-not-allowed text-gray-300' : isSelected ? 'bg-primary/10 font-semibold text-primary' : 'text-gray-800 hover:bg-slate-50'}`}
+      >
+        {isSelected ? <Check className="h-4 w-4 shrink-0 text-primary" /> : <span className="w-4 shrink-0" />}
+        {option.icon}
+        <span className="truncate">{option.label}</span>
+      </button>
+    );
+  };
+
   return (
     <div ref={containerRef} className={`relative ${className}`}>
       <button
+        ref={triggerRef}
         type="button"
         id={id}
         aria-describedby={`${valueId} ${describedBy}`.trim()}
@@ -137,7 +207,7 @@ export default function FancySelect({
         aria-expanded={open}
         className={`ui-select-trigger flex w-full items-center justify-between rounded-xl border border-gray-200 bg-white text-sm shadow-[0_1px_2px_rgba(23,47,67,0.04)] outline-none transition-all focus:border-primary focus:ring-4 focus:ring-primary/10 ${size === 'compact' ? 'h-10 px-3' : 'h-11 px-3.5'} ${disabled ? 'cursor-not-allowed bg-gray-100 text-gray-400 opacity-70' : 'cursor-pointer hover:border-gray-300 hover:bg-slate-50/60'}`}
       >
-        <span id={valueId} className={`flex min-w-0 items-center gap-2 ${selected ? 'text-gray-800' : 'text-gray-500'}`}>
+        <span id={valueId} className={`flex min-w-0 items-center gap-2 ${selected && !selected.muted ? 'text-gray-800' : 'text-gray-500'}`}>
           {selected?.icon}
           <span className="truncate">{selected ? selected.label : placeholder}</span>
         </span>
@@ -145,7 +215,7 @@ export default function FancySelect({
       </button>
 
       {open && (
-        <div role="listbox" aria-label={ariaLabel} className={`ui-select-menu ${inlineMenu ? 'relative mt-2' : `absolute z-[70] min-w-full ${dropUp ? 'bottom-full mb-2' : 'mt-2'}`} overflow-hidden rounded-2xl border border-gray-200 bg-white p-1.5 shadow-[0_18px_45px_rgba(23,47,67,0.18)]`}>
+        <div ref={menuRef} role="listbox" aria-label={ariaLabel} style={floating ? { position: 'fixed', ...(place || { visibility: 'hidden' }) } : undefined} className={`ui-select-menu ${floating ? 'z-[70] flex w-max max-w-[calc(100vw-1rem)] flex-col' : inlineMenu ? 'relative mt-2' : `absolute z-[70] min-w-full ${dropUp ? 'bottom-full mb-2' : 'mt-2'}`} overflow-hidden rounded-2xl border border-gray-200 bg-white p-1.5 shadow-[0_18px_45px_rgba(23,47,67,0.18)]`}>
           {searchable && (
             <div className="relative mb-1.5">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
@@ -169,35 +239,13 @@ export default function FancySelect({
               />
             </div>
           )}
-          <div className="max-h-60 overflow-y-auto">
+          <div className={`overflow-y-auto ${floating ? 'min-h-0' : 'max-h-60'}`}>
             {filteredOptions.length === 0 ? (
               <div className="px-3 py-3 text-center text-sm text-gray-400">Nenhuma opção encontrada</div>
             ) : (
-              filteredOptions.map((option) => {
-                const isSelected = option.value === value;
-                return (
-                  <button
-                    ref={isSelected ? selectedOptionRef : null}
-                    type="button"
-                    key={option.value ?? option.label}
-                    role="option"
-                    aria-selected={isSelected}
-                    disabled={option.disabled}
-                    onClick={(event) => {
-                      // Prevent an enclosing label from clicking the trigger and reopening the menu.
-                      event.preventDefault();
-                      if (option.disabled) return;
-                      onChange?.(option.value);
-                      setOpen(false);
-                    }}
-                    className={`ui-select-option flex min-h-10 w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-sm transition-all ${option.disabled ? 'cursor-not-allowed text-gray-300' : isSelected ? 'bg-primary/10 font-semibold text-primary' : 'text-gray-800 hover:bg-slate-50'}`}
-                  >
-                    {isSelected ? <Check size={16} className="shrink-0 text-primary" /> : <span className="w-4 shrink-0" />}
-                    {option.icon}
-                    <span className="truncate">{option.label}</span>
-                  </button>
-                );
-              })
+              inGroups(filteredOptions).map((group, index) => (group.name
+                ? <div key={group.name} role="group" aria-label={group.name}><p aria-hidden="true" className="px-3 pb-0.5 pt-2 text-xs font-semibold text-slate-600">{group.name}</p>{group.options.map(renderOption)}</div>
+                : <Fragment key={index}>{group.options.map(renderOption)}</Fragment>))
             )}
           </div>
         </div>

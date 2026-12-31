@@ -1,59 +1,66 @@
-// Padronizar nomes na API de verdade: o que muda, o que fica registrado e quem pode.
+// Os nomes dos clientes no padrão, na API de verdade: ao salvar e, uma vez, nos que já estavam cadastrados.
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
+import { nameFixes, standardizeClientNames } from '../api/clientNames.js';
 import { startLocalApi } from './support/localApi.mjs';
 
 let api;
 let admin;
-let assistant;
 const long = new Date('2026-10-01T12:00:00Z');
 const newClient = (data = {}) => api.prisma.client.create({ data: { nome: 'QA PESSOA DE TESTE', corretor: 'QA', status: 'Aprovado', ultimaAtualizacao: long, ultimoUsuarioAlteracao: 'Outra pessoa', ...data } });
 const read = client => api.prisma.client.findUnique({ where: { id: client.id } });
+const renames = client => api.prisma.activityLog.findMany({ where: { clientId: client.id, action: 'renamed' } });
+// O banco de teste é dividido com outros testes ao mesmo tempo: só mexe nos clientes criados aqui.
+const standardize = clients => standardizeClientNames(api.prisma, { id: { in: clients.map(client => client.id) } });
 // Um CPF válido, novo a cada execução: o banco de teste guarda os clientes das anteriores.
 const freeCpf = () => {
   const digits = Array.from({ length: 9 }, () => Math.floor(Math.random() * 10));
   for (const size of [9, 10]) digits.push((digits.slice(0, size).reduce((sum, digit, index) => sum + digit * (size + 1 - index), 0) * 10) % 11 % 10);
   return digits.join('');
 };
-const rename = (user, items) => user.call('POST', '/api/clients/names', { items });
 
-before(async () => { api = await startLocalApi(); admin = await api.login('ADM'); assistant = await api.login('ASSISTENTE'); });
+before(async () => { api = await startLocalApi(); admin = await api.login('ADM'); });
 after(() => api?.stop());
 
-test('troca o nome sem mexer na última alteração, guarda o antigo e não reinicia a etapa', async () => {
-  const [first, second] = [await newClient(), await newClient({ nome: "QA D'ÁVILA" })];
+test('a lista de correções traz só quem muda', () => {
+  const list = [{ id: 1, nome: 'ZECA EXEMPLO' }, { id: 2, nome: 'Ana Exemplo' }, { id: 3, nome: 'bia exemplo' }, { id: 4, nome: null }, { id: 5, nome: 'Caio  Exemplo ' }];
+  assert.deepEqual(nameFixes(list), [{ id: 1, from: 'ZECA EXEMPLO', to: 'Zeca Exemplo' }, { id: 3, from: 'bia exemplo', to: 'Bia Exemplo' }], 'Espaço a mais, que ninguém vê, não vira correção');
+});
+
+test('quem já estava cadastrado é acertado sem mexer na última alteração nem nos dias na etapa', async () => {
+  const [active, trashed, chosen] = [await newClient(), await newClient({ nome: "QA D'ÁVILA", excluidoEm: new Date() }), await newClient({ nome: 'Qa McDonald' })];
   const since = new Date('2026-11-01T12:00:00Z');
-  await api.prisma.activityLog.create({ data: { clientId: first.id, clientNome: first.nome, action: 'status_changed', statusAntes: 'Inconforme', statusDepois: 'Aprovado', userName: 'QA', createdAt: since } });
-  const items = [{ id: first.id, from: first.nome, to: 'Qa Pessoa de Teste' }, { id: second.id, from: second.nome, to: "Qa D'Ávila" }];
-  const { status, data } = await rename(admin, items);
-  assert.equal(status, 200);
-  assert.deepEqual(data.renamed.toSorted((a, b) => a.id - b.id), items);
-  const saved = await read(first);
+  await api.prisma.activityLog.create({ data: { clientId: active.id, clientNome: active.nome, action: 'status_changed', statusAntes: 'Inconforme', statusDepois: 'Aprovado', userName: 'QA', createdAt: since } });
+  assert.equal(await standardize([active, trashed, chosen]), 2);
+  const saved = await read(active);
   assert.deepEqual([saved.nome, saved.ultimaAtualizacao.toISOString(), saved.ultimoUsuarioAlteracao], ['Qa Pessoa de Teste', long.toISOString(), 'Outra pessoa']);
-  assert.equal((await read(second)).nome, "Qa D'Ávila");
-  const shown = (await admin.call('GET', `/api/clients/${first.id}`)).data;
+  assert.deepEqual([(await read(trashed)).nome, (await read(chosen)).nome], ["Qa D'Ávila", 'Qa McDonald'], 'quem está na lixeira pode voltar');
+  const shown = (await admin.call('GET', `/api/clients/${active.id}`)).data;
   assert.equal(new Date(shown.statusSince).toISOString(), since.toISOString());
-  const [log] = (await admin.call('GET', `/api/clients/${first.id}/activities`)).data;
-  assert.deepEqual([log.action, log.clientNome, log.userName], ['renamed', 'QA PESSOA DE TESTE', admin.nome]);
+
+  const [log] = (await admin.call('GET', `/api/clients/${active.id}/activities`)).data;
+  assert.deepEqual([log.action, log.clientNome, log.userName], ['renamed', 'QA PESSOA DE TESTE', 'Sistema'], 'o nome de antes fica no histórico');
   const recent = (await admin.call('GET', '/api/activities/recent?limit=50')).data;
   assert.equal(recent.some(item => item.action === 'renamed'), false, 'muitos nomes de uma vez não tomam o Dashboard');
+
+  assert.equal(await standardize([active, trashed, chosen]), 0, 'de novo, não há o que mudar');
+  assert.equal((await renames(active)).length, 1);
 });
 
-test('quem mudou enquanto isso ou está na lixeira fica como está', async () => {
-  const [changed, trashed] = [await newClient({ nome: 'Nome Novo' }), await newClient({ excluidoEm: new Date() })];
-  const { status, data } = await rename(admin, [{ id: changed.id, from: 'QA PESSOA DE TESTE', to: 'Errado' }, { id: trashed.id, from: trashed.nome, to: 'Errado' }, { id: 2147483647, from: 'X', to: 'Errado' }]);
-  assert.deepEqual([status, data.renamed], [200, []]);
-  assert.deepEqual([(await read(changed)).nome, (await read(trashed)).nome], ['Nome Novo', trashed.nome]);
-  assert.equal(await api.prisma.activityLog.count({ where: { clientId: { in: [changed.id, trashed.id] } } }), 0);
-});
-
-test('só administradores padronizam, e pedidos errados não gravam nada', async () => {
+test('dois servidores ao mesmo tempo não registram a troca duas vezes', async () => {
   const client = await newClient();
-  assert.equal((await rename(assistant, [{ id: client.id, from: client.nome, to: 'Errado' }])).status, 403);
-  const wrong = [undefined, [], 'x', [{ id: 'a', from: 'A', to: 'B' }], [{ id: client.id, from: client.nome, to: '  ' }], [{ id: client.id, from: client.nome, to: 'a'.repeat(161) }], [{ id: client.id, from: client.nome }],
-    [{ id: client.id, from: client.nome, to: 'Errado' }, { id: client.id, from: client.nome, to: 'Errado 2' }]];
-  for (const items of wrong) assert.equal((await rename(admin, items)).status, 400, JSON.stringify(items)?.slice(0, 80));
-  assert.equal((await read(client)).nome, client.nome);
+  const counts = await Promise.all([standardize([client]), standardize([client])]);
+  assert.equal(counts[0] + counts[1], 1);
+  assert.equal((await renames(client)).length, 1);
+});
+
+test('ao criar e ao editar, o nome é salvo no padrão', async () => {
+  const created = await admin.call('POST', '/api/clients', { nome: '  QA CLIENTE DOS SANTOS ', corretor: 'QA', status: 'Aprovado' });
+  assert.deepEqual([created.status, created.data.nome], [201, 'Qa Cliente dos Santos']);
+  const path = `/api/clients/${created.data.id}`;
+  assert.equal((await admin.call('PUT', path, { nome: 'qa outro nome' })).data.nome, 'Qa Outro Nome');
+  assert.equal((await admin.call('PUT', path, { nome: 'Qa McDonald' })).data.nome, 'Qa McDonald', 'maiúsculas escolhidas ficam');
+  assert.equal((await admin.call('PUT', path, { cidade: 'Sumaré' })).data.nome, 'Qa McDonald');
 });
 
 test('cliente criado pelo gerador de contratos nasce com o nome no padrão, e o contrato fica como foi digitado', async () => {

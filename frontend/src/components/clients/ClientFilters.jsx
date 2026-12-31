@@ -1,11 +1,13 @@
 import { useMemo, useRef, useState } from 'react';
 import { ArrowDownUp, Check, SlidersHorizontal, X } from 'lucide-react';
-import { ACTIVE_CLIENT_STATUSES } from '../../utils/clientStatus';
+import { CLIENT_STATUS_PHASES } from '../../utils/clientStatus';
 import { EMPTY_FILTERS, FILTER_LABELS, filterOptions, filterValueLabel, NEEDS_COMMISSION, NO_STAGE } from '../../utils/clientList';
-import { SIGNED_STAGES } from '../../utils/signedStage';
+import { SIGNED_STAGE_PHASES } from '../../utils/signedStage';
+import FancySelect from '../FancySelect';
 import Button from '../ui/Button';
 import Popover from '../ui/Popover';
-import { compactControlClass, formLabelClass } from '../ui/styles';
+import { getStatusDefinition, statusToneIconClasses } from '../ui/statusDefinitions';
+import { formLabelClass } from '../ui/styles';
 
 const focusWhite = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white';
 
@@ -22,11 +24,18 @@ export function QuickFilters({ items, value, onChange, known }) {
   </div>;
 }
 
-const FilterSelect = ({ name, value, options, onChange }) => <label className="block min-w-0"><span className={formLabelClass}>{FILTER_LABELS[name]}</span>
-  <select value={value} onChange={event => onChange(event.target.value)} className={`${compactControlClass} max-lg:h-11`}>
-    <option value="">Qualquer</option>{options.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
-  </select>
-</label>;
+const ANY = { value: '', label: 'Qualquer', muted: true };
+const FilterSelect = ({ name, value, options, onChange }) => <div className="min-w-0"><span aria-hidden="true" className={formLabelClass}>{FILTER_LABELS[name]}</span>
+  <FancySelect floating typeahead size="compact" className="max-lg:[&_.ui-select-trigger]:h-11" ariaLabel={FILTER_LABELS[name]} value={value} onChange={onChange} options={[ANY, ...options]} />
+</div>;
+
+// As etapas com o mesmo desenho e as mesmas fases do menu que muda a etapa de um cliente.
+const stageOption = (value, group, look = value) => {
+  const { icon: Icon, tone } = getStatusDefinition(look);
+  return { value, label: filterValueLabel('status', value), group, icon: <Icon size={16} aria-hidden="true" className={`shrink-0 ${statusToneIconClasses[tone] || 'text-gray-500'}`} /> };
+};
+const inPhases = phases => phases.flatMap(phase => phase.statuses.map(status => stageOption(status, phase.label)));
+const STAGES = { active: inPhases(CLIENT_STATUS_PHASES), signed: [stageOption(NO_STAGE, undefined, 'Assinado'), ...inPhases(SIGNED_STAGE_PHASES)] };
 
 export function FiltersButton({ clients, tab, filters, isAdmin, onChange }) {
   const [open, setOpen] = useState(false);
@@ -36,7 +45,6 @@ export function FiltersButton({ clients, tab, filters, isAdmin, onChange }) {
     const listed = key => filterOptions(clients, key).map(value => ({ value, label: filterValueLabel(key, value) }));
     return Object.fromEntries(['responsavel', 'corretor', 'cidade', 'agencia', 'modalidade', 'mes'].map(key => [key, listed(key)]));
   }, [clients]);
-  const stages = tab === 'signed' ? [{ value: NO_STAGE, label: 'Sem etapa' }, ...SIGNED_STAGES.map(value => ({ value, label: value }))] : ACTIVE_CLIENT_STATUSES.map(value => ({ value, label: value }));
   // Um atalho de outra tela pode pedir um mês ainda sem assinaturas.
   const months = filters.mes && !options.mes.some(item => item.value === filters.mes) ? [{ value: filters.mes, label: filterValueLabel('mes', filters.mes) }, ...options.mes] : options.mes;
   const select = (name, list) => (list.length > 0 || filters[name]) && <FilterSelect key={name} name={name} value={filters[name]} options={list} onChange={value => onChange({ ...filters, [name]: value })} />;
@@ -44,7 +52,7 @@ export function FiltersButton({ clients, tab, filters, isAdmin, onChange }) {
     <Button ref={buttonRef} variant="bandSoft" className="max-lg:h-11" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(value => !value)}><SlidersHorizontal size={16} aria-hidden="true" />Filtros{count > 0 && <span className="tabular-nums">({count})</span>}</Button>
     {open && <Popover anchorRef={buttonRef} align="right" label="Filtros de clientes" onClose={() => setOpen(false)} className="w-[30rem] p-4">
       <div className="grid gap-3 sm:grid-cols-2">
-        {tab !== 'archived' && select('status', stages)}
+        {tab !== 'archived' && select('status', STAGES[tab])}
         {tab !== 'active' && select('mes', months)}
         {select('responsavel', options.responsavel)}
         {select('corretor', options.corretor)}

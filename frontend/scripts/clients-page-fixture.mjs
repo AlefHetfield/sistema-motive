@@ -15,7 +15,6 @@ const API = {
   fetchClients: '()=>page().list()',
   saveClient: 'payload=>page().save(payload)',
   deleteClient: 'id=>page().remove(id)',
-  renameClients: 'items=>page().rename(items)',
   fetchProperties: 'async()=>page().properties',
   fetchPropertyDetails: 'async id=>page().properties.find(item=>item.id===id)',
   fetchClientActivities: 'async id=>page().activities[id]||[]',
@@ -66,7 +65,7 @@ export async function openClients({ clients = [], url = '/clients', now, mobile 
   let clock = now.getTime();
   const page = {
     user: { id: 1, name: 'Pessoa de teste', role }, mobile, properties, activities, contracts, simulations, failure, refusal: '',
-    toasts: [], original: structuredClone(clients), database: structuredClone(clients), writes: [], renames: [], removed: [], requests: 0, held: false, waiting: [], location: null,
+    toasts: [], database: structuredClone(clients), writes: [], removed: [], requests: 0, held: false, waiting: [], location: null,
     async list() {
       page.requests += 1;
       if (page.failure) throw new Error(page.failure);
@@ -83,14 +82,6 @@ export async function openClients({ clients = [], url = '/clients', now, mobile 
       if ('etapaPosAssinatura' in payload) saved.etapaPosAssinaturaEm = payload.etapaPosAssinatura ? at : null;
       page.database = before ? page.database.map(client => (client.id === saved.id ? saved : client)) : [saved, ...page.database];
       return structuredClone(saved);
-    },
-    // Como a API: só muda quem ainda tem o nome conferido.
-    async rename(items) {
-      page.renames.push(structuredClone(items));
-      if (page.refusal) throw new Error(page.refusal);
-      const renamed = items.filter(item => page.database.some(client => client.id === item.id && client.nome === item.from));
-      page.database = page.database.map(client => ({ ...client, nome: renamed.find(item => item.id === client.id)?.to ?? client.nome }));
-      return structuredClone(renamed);
     },
     async remove(id) { page.removed.push(id); page.database = page.database.filter(client => client.id !== id); },
   };

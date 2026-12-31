@@ -32,9 +32,3 @@ export function clientName(value) {
   const outside = parts.filter((_, index) => index % 2 === 0).join(' ');
   return parts.map((part, index) => (index % 2 ? part : oneCase(outside) ? capitalize(part) : fixParticles(part))).join('');
 }
-
-/** Os clientes com o nome fora do padrão: como está (`from`) e como fica (`to`). */
-export const nameFixes = clients => clients
-  .filter(client => client.nome && clientName(client.nome) !== plain(client.nome))
-  .map(client => ({ id: client.id, from: client.nome, to: clientName(client.nome) }))
-  .sort((a, b) => a.to.localeCompare(b.to, 'pt-BR'));
