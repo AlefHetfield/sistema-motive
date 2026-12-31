@@ -9,6 +9,7 @@ import { checkPropertyPhotos, downloadEnhancedPhotosZip, preferredPreset } from 
 import { watermarkJob } from '../utils/watermark';
 import { photoSourceNames } from '../utils/photoSource';
 import { arrangePhotos } from '../utils/photoSelection';
+import { showablePhotoUrl } from '../utils/propertyCover';
 import useWatermarkSettings, { WATERMARK_LOGO_URL } from './useWatermarkSettings';
 import usePhotoOutput from './usePhotoOutput';
 
@@ -93,10 +94,11 @@ export default function usePropertyPhotos(property, { title = '', toastOptions }
     ? { ...photoHealthSummary(adPhotos.map(file => photoEdits.get(file.id)?.analysis || null)), checking: edits.checking }
     : null;
 
-  const siteCover = property?.photoUrl ? [{ id: 'site-cover', name: property.title, url: property.photoUrl }] : [];
+  const sitePhoto = showablePhotoUrl(property?.photoUrl);
+  const siteCover = sitePhoto ? [{ id: 'site-cover', name: property.title, url: sitePhoto }] : [];
   const driveGallery = drivePhotos.map(file => ({ id: file.id, name: file.name, url: propertyDriveImageUrl(file.id), downloadable: true }));
   const gallery = [...siteCover, ...driveGallery].filter(photo => !failedPhotoIds.has(photo.id));
-  const storedCover = property?.photoUrl || (property?.driveCoverFileId ? propertyDriveImageUrl(property.driveCoverFileId) : '');
+  const storedCover = sitePhoto || (property?.driveCoverFileId ? propertyDriveImageUrl(property.driveCoverFileId) : '');
   if (!gallery.length && !siteCover.length && !isLoadingPhotos && storedCover && !failedPhotoIds.has('cover')) gallery.push({ id: 'cover', name: property.title, url: storedCover });
   const photoFailed = id => setFailedPhotoIds(current => new Set(current).add(id));
 

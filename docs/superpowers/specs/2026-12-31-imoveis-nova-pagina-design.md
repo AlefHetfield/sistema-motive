@@ -4,7 +4,7 @@ Aprovado em 31/12/2026. Trabalho no branch `visual-novo`; nada vai para produç�
 
 ## Intenção
 
-A página serve principalmente para achar opções para um cliente. Hoje o mapa ocupa a tela e as fotos ficam do tamanho de um selo, embora 96% dos imóveis tenham foto. A página nova parte das fotos e do orçamento; o mapa acompanha.
+A página serve principalmente para achar opções para um cliente. Hoje o mapa ocupa a tela e as fotos ficam do tamanho de um selo, embora quase todos os imóveis tenham foto. A página nova parte das fotos e do orçamento; o mapa acompanha.
 
 ## O que a pessoa vê e faz
 
@@ -27,6 +27,9 @@ Busca de imóvel ou endereço, todos os filtros, favoritos, cadastro (inclusive 
 - Incompletos vão para o fim, menos na ordem "Mais recentes" (quem acabou de cadastrar precisa achar o imóvel). Favorito continua na frente.
 - Precisa confirmar: o mesmo critério do Dashboard (nunca confirmada, ou há 15 dias ou mais).
 - Mensagem ao cliente: só bairro e cidade; o endereço exato fica com a imobiliária.
+- Link de pasta do Google (Drive ou Fotos) no campo do anúncio é da equipe: abre como pasta de fotos na ficha e não vai na mensagem nem no resumo.
+- Capa: a foto do cadastro; se o navegador não puder mostrá-la, a primeira foto da pasta do Drive, buscada só quando o cartão chega perto da tela. Medido em 31/12/2026: de 274 fotos de cadastro, 175 abrem, 93 são do Google My Maps (o Google não deixa aparecer em outros sites), 4 dão erro e 2 são links de pasta. As 99 têm pasta no Drive.
+- "Só a área do mapa" começa a valer quando alguém mexe no mapa; ao abrir, as fotos mostram todos os imóveis.
 - Os separados ficam guardados só na aba do navegador, por usuário, como os filtros.
 
 ## Abordagens

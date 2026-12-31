@@ -28,7 +28,7 @@ const fixtures = {
       return requiredRole.includes(globalThis.__propertiesWorkspaceScenario.role) ? children : <p role="alert">Acesso negado</p>;
     }`,
   LoadingAnimation: "export default function Loading() { return <p>Carregando…</p>; }",
-  PropertiesMap: `import { useEffect, useState } from 'react';
+  PropertiesCatalog: `import { useEffect, useState } from 'react';
     export default function Map({ active, engineeringRevision, onOpenEngineering, onCreateEngineering }) {
       const [filter, setFilter] = useState('');
       useEffect(() => { globalThis.__propertiesWorkspaceScenario.mapMounts++; }, []);
@@ -69,7 +69,7 @@ try {
       }`, loader: 'jsx' },
     plugins: [{ name: 'workspace-fixtures', setup(builder) {
       builder.onResolve({ filter: /^react(?:\/.*)?$/ }, args => ({ path: args.path, external: true }));
-      builder.onResolve({ filter: /\/(AuthContext|PrivateRoute|LoadingAnimation|PropertiesMap|Engineerings|PropertyProspects)$/ }, args => ({ path: args.path.split('/').at(-1), namespace: 'fixture' }));
+      builder.onResolve({ filter: /\/(AuthContext|PrivateRoute|LoadingAnimation|PropertiesCatalog|Engineerings|PropertyProspects)$/ }, args => ({ path: args.path.split('/').at(-1), namespace: 'fixture' }));
       builder.onLoad({ filter: /.*/, namespace: 'fixture' }, args => ({ contents: fixtures[args.path], loader: 'jsx' }));
     } }],
   });
@@ -107,7 +107,7 @@ try {
   const originalEngineerings = element('engineerings');
   const engineeringFilter = await fill('Filtro de engenharias', 'Sumaré');
   await click(button('Salvar engenharia de teste'));
-  await click(link('Mapa'));
+  await click(link('Imóveis'));
   assert.equal(element('map'), originalMap, 'Mapa conserva a mesma instância DOM');
   assert.equal(mapFilter.value, 'SO0040');
   assert.equal(element('revision').textContent, '1', 'Salvar solicita atualização do resumo vinculado');
@@ -116,10 +116,10 @@ try {
   assert.equal(engineeringFilter.value, 'Sumaré');
   assert.equal(scenario.mapMounts, 1, 'Alternar e voltar não remonta o mapa');
   assert.equal(scenario.engineeringMounts, 1, 'Alternar e voltar não remonta Engenharias');
-  await click(link('Mapa'));
+  await click(link('Imóveis'));
   await click(button('Abrir engenharia pelo mapa'));
   assert.equal(element('url').textContent, '/properties-map?tab=engineerings&engineering=71');
-  await click(link('Mapa'));
+  await click(link('Imóveis'));
   assert.equal(element('url').textContent, '/properties-map', 'Alternar remove o comando de abertura já consumível');
   await click(button('Cadastrar engenharia pelo mapa'));
   assert.equal(element('url').textContent, '/properties-map?tab=engineerings&newProperty=43');
@@ -127,7 +127,7 @@ try {
   assert.equal(element('url').textContent, '/properties-map?tab=captacao', 'Captação remove os comandos pendentes das engenharias.');
   assert.equal(scenario.prospectMounts, 1);
   const prospectFilter = await fill('Filtro de captação', 'Rua Jatobá');
-  await click(link('Mapa'));
+  await click(link('Imóveis'));
   await click(link('Captação'));
   assert.equal(prospectFilter.value, 'Rua Jatobá');
   assert.equal(scenario.prospectMounts, 1, 'Alternar de aba mantém a busca da captação.');
@@ -135,7 +135,7 @@ try {
   await mount('ASSISTENTE', '/properties-map?tab=engineerings&engineering=71');
   assert.equal(scenario.engineeringMounts, 1, 'Link direto funciona para assistente');
   assert.equal(scenario.mapMounts, 0, 'Link direto não carrega o mapa antes de sua visita');
-  await click(link('Mapa'));
+  await click(link('Imóveis'));
   assert.equal(scenario.mapMounts, 1);
   await mount('CORRETOR');
   assert.ok(link('Engenharias'), 'Corretor acompanha as engenharias.');

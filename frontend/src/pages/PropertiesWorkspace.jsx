@@ -5,7 +5,7 @@ import PrivateRoute from '../components/PrivateRoute';
 import LoadingAnimation from '../components/LoadingAnimation';
 import Band, { BandTabs } from '../components/ui/Band';
 
-const PropertiesMap = lazy(() => import('./PropertiesMap'));
+const PropertiesCatalog = lazy(() => import('./PropertiesCatalog'));
 const Engineerings = lazy(() => import('./Engineerings'));
 const PropertyProspects = lazy(() => import('./PropertyProspects'));
 
@@ -58,7 +58,7 @@ export default function PropertiesWorkspace() {
   }
 
   const tabs = [
-    { value: 'map', label: 'Mapa' },
+    { value: 'map', label: 'Imóveis' },
     ...(canManageEngineerings ? [{ value: 'engineerings', label: 'Engenharias' }] : []),
     ...(canAccessProspects ? [{ value: 'captacao', label: 'Captação' }] : []),
   ].map(tab => ({ ...tab, id: `properties-tab-${tab.value}`, to: tabUrl(tab.value) }));
@@ -70,8 +70,8 @@ export default function PropertiesWorkspace() {
       actions={<div ref={setToolbarTarget} role="group" aria-label="Ações da área de imóveis" className="hidden shrink-0 items-center lg:flex" />}
     />
     <section aria-labelledby="properties-tab-map" hidden={activeTab !== 'map'} className={`${activeTab === 'map' ? 'block' : 'hidden'} min-h-0 min-w-0 flex-1`}>
-      {visitedTabs.map && <Suspense fallback={<LoadingAnimation message="Carregando mapa…" />}>
-        <PropertiesMap active={activeTab === 'map'} toolbarTarget={toolbarTarget} engineeringRevision={engineeringRevision}
+      {visitedTabs.map && <Suspense fallback={<LoadingAnimation message="Carregando imóveis…" />}>
+        <PropertiesCatalog active={activeTab === 'map'} toolbarTarget={toolbarTarget} engineeringRevision={engineeringRevision}
           onOpenEngineering={item => openEngineering('engineering', item.id)}
           onCreateEngineering={property => openEngineering('newProperty', property.id)} />
       </Suspense>}

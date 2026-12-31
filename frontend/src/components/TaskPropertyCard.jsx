@@ -23,7 +23,7 @@ export default function TaskPropertyCard({ property, compact = false }) {
       {unavailable && <p role="status" className={`${compact ? 'mt-1' : 'mt-2'} flex items-start gap-1.5 text-xs font-semibold text-amber-700`}><AlertTriangle size={15} className="shrink-0" />Imóvel indisponível. Revise esta publicação antes de postar.</p>}
       <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
         <button type="button" aria-haspopup="dialog" aria-expanded={detailsOpen} aria-label={`Ver dados do imóvel ${property.code || property.title}`} onClick={() => setDetailsOpen(true)} className="inline-flex min-h-8 items-center gap-1.5 rounded-md text-xs font-semibold text-primary underline underline-offset-2 outline-none hover:text-secondary focus-visible:ring-2 focus-visible:ring-primary/30"><Eye size={14} aria-hidden="true" />Ver dados do imóvel</button>
-        <Link to={`/properties-map?property=${property.id}`} className="inline-flex min-h-8 items-center rounded-md text-xs text-slate-500 underline underline-offset-2 outline-none hover:text-primary focus-visible:ring-2 focus-visible:ring-primary/30">{compact ? 'Ver no mapa' : 'Abrir imóvel no mapa'}</Link>
+        <Link to={`/properties-map?property=${property.id}`} className="inline-flex min-h-8 items-center rounded-md text-xs text-slate-500 underline underline-offset-2 outline-none hover:text-primary focus-visible:ring-2 focus-visible:ring-primary/30">{compact ? 'Ver imóvel' : 'Abrir imóvel'}</Link>
       </div>
     </div>
     {detailsOpen && <PropertyDetailsModal key={property.id} propertyId={property.id} onClose={() => setDetailsOpen(false)} />}

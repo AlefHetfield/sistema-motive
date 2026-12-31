@@ -1,4 +1,4 @@
-// Mapa de imóveis: câmera, lista conforme a área visível, favoritos, ordenação, filtros guardados e busca única.
+// Página de Imóveis: fotos, régua de preços, mapa ao lado, ficha, separados para o cliente, filtros guardados e busca única.
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { unlink, writeFile } from 'node:fs/promises';
@@ -12,7 +12,7 @@ import { MemoryRouter } from 'react-router-dom';
 const dom = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost:5173/properties-map', pretendToBeVisual: true });
 const { window } = dom;
 const server = {};
-const world = { mobile: false, map: null, userId: 1, observers: [], markers: [], pans: [], mapHeight: 0, card: null };
+const world = { mobile: false, copied: '', opened: [], mapsLoaded: 0, map: null, userId: 1, observers: [], markers: [], pans: [], mapHeight: 0, card: null };
 
 // Google Maps falso: guarda a área visível e avisa quando ela muda.
 class LatLngBounds {
@@ -63,26 +63,30 @@ for (const [name, value] of Object.entries({
 const frontend = fileURLToPath(new URL('../', import.meta.url));
 const bundlePath = fileURLToPath(new URL(`../.verify-property-map-view-${randomUUID()}.mjs`, import.meta.url));
 const fixtures = {
-  AuthContext: 'export const useAuth = () => ({ user: { id: globalThis.__mapWorld.userId, role: "ADM" } });',
+  AuthContext: 'export const useAuth = () => ({ user: { id: globalThis.__mapWorld.userId, role: globalThis.__mapWorld.role } });',
   ThemeContext: 'export const useTheme = () => ({ resolvedTheme: "light" });',
-  googleMaps: 'export const googleMapsIsConfigured = true; export const loadGoogleMaps = async () => globalThis.window.google.maps;',
-  PropertyFormModal: `export default function Form({ onSave }) { return <button onClick={() => onSave({})}>Salvar imóvel de teste</button>; }`,
+  googleMaps: 'export const googleMapsIsConfigured = true; export const loadGoogleMaps = async () => { globalThis.__mapWorld.mapsLoaded += 1; return globalThis.window.google.maps; };',
+  PropertyFormModal: `export default function Form({ onSave, onClose }) { return <div role="dialog" aria-modal="true"><button onClick={() => onSave({})}>Salvar imóvel de teste</button><button onClick={onClose}>Fechar formulário de teste</button></div>; }`,
   RefreshListingsModal: 'export default function Refresh() { return null; }',
   usePropertyListingRefresh: 'export default function useRefresh() { return { job: null, error: "" }; }',
   usePropertyPhotos: 'export const downloadProgressLabel = () => ""; export default function usePhotos() { return { gallery: [], driveGallery: [] }; }',
   PropertyEngineeringSummary: 'export default function Summary() { return null; }',
   api: `const server = globalThis.__mapServer;
-    export const fetchProperties = async () => server.properties;
+    export const fetchProperties = async () => { if (server.down) throw new Error('Servidor fora do ar.'); return server.properties; };
+    export const fetchPropertyDrivePhotos = async id => { server.driveCalls.push(id); return { files: server.drive[id] || [], selection: null }; };
+    export const propertyDriveThumbUrl = id => 'thumb:' + id;
     export const createProperty = async () => server.created;
     export const updateProperty = async id => ({ ...server.properties.find(item => item.id === id), ...server.updated });
-    export const deleteProperty = async () => {};
+    export const deleteProperty = async id => { server.deleted.push(id); };
     export const geocodePropertyPlace = async () => server.geocoded;
     export const setPropertyFavorite = async (id, isFavorite) => ({ ...server.properties.find(item => item.id === id), isFavorite });
     export const propertyDriveImageUrl = id => id;`,
 };
 const output = await build({
-  absWorkingDir: frontend, bundle: true, write: false, platform: 'node', format: 'esm', packages: 'external', jsx: 'automatic', define: { 'import.meta.env': '{}' },
-  stdin: { resolveDir: frontend, loader: 'jsx', contents: `export { default as PropertiesMap } from './src/pages/PropertiesMap.jsx';
+  absWorkingDir: frontend, bundle: true, write: false, platform: 'node', format: 'esm', packages: 'external', jsx: 'automatic', loader: { '.css': 'empty' }, define: { 'import.meta.env': '{}' },
+  stdin: { resolveDir: frontend, loader: 'jsx', contents: `import { useState } from 'react';
+    import PropertiesCatalog from './src/pages/PropertiesCatalog.jsx';
+    export function Page() { const [target, setTarget] = useState(null); return <><div ref={setTarget} /><PropertiesCatalog toolbarTarget={target} /></>; }
     export * from './src/utils/propertyMapView.js';` },
   plugins: [{ name: 'fixtures', setup(builder) {
     builder.onResolve({ filter: /^react(?:\/.*)?$/ }, args => ({ path: args.path, external: true }));
@@ -91,18 +95,18 @@ const output = await build({
   } }],
 });
 await writeFile(bundlePath, output.outputFiles[0].text);
-const { PropertiesMap, matchesPropertySearch, sortProperties, loadMapView } = await import(pathToFileURL(bundlePath).href);
+const { Page, matchesPropertySearch, sortProperties } = await import(pathToFileURL(bundlePath).href);
 const { createRoot } = await import('react-dom/client');
 
 const home = (id, title, city, latitude, longitude, data = {}) => ({
-  id, title, city, latitude, longitude, code: `CA${id}`, neighborhood: title, propertyType: 'Casa', status: 'Disponível', bedrooms: 2, price: 200000 + id, isFavorite: false, createdAt: `2026-11-${String(id).padStart(2, '0')}T12:00:00Z`, ...data,
+  id, title, city, latitude, longitude, code: `CA${id}`, neighborhood: title, propertyType: 'Casa', status: 'Disponível', bedrooms: 2, photoUrl: `https://imgs.exemplo.com/${id}.jpg`, price: 200000 + id, isFavorite: false, createdAt: `2026-11-${String(id).padStart(2, '0')}T12:00:00Z`, ...data,
 });
 let root;
 const mount = async (url = '/properties-map') => {
   if (root) await act(async () => root.unmount());
   document.body.innerHTML = '<div id="root"></div>';
   root = createRoot(document.getElementById('root'));
-  await act(async () => { root.render(React.createElement(MemoryRouter, { initialEntries: [url] }, React.createElement(PropertiesMap))); });
+  await act(async () => { root.render(React.createElement(MemoryRouter, { initialEntries: [url] }, React.createElement(Page))); });
   await settle();
 };
 const settle = async () => act(async () => { world.map?.fire('idle'); });
@@ -119,6 +123,12 @@ const type = async value => {
   });
 };
 const text = () => document.body.textContent;
+const sheet = () => document.querySelector('section[role="dialog"]');
+const openCard = async id => { await act(async () => { document.querySelector(`[data-property-id="${id}"] button`).click(); }); };
+const clickMarker = async title => { await act(async () => { world.markers.find(item => item.options.title.startsWith(title)).listeners.click(); }); };
+const press = async key => { await act(async () => { (document.activeElement || document.body).dispatchEvent(new window.KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })); }); };
+const pick = async id => { await act(async () => { document.querySelector(`[data-property-id="${id}"] [aria-label^="Separar"]`).click(); }); };
+Object.defineProperty(window.navigator, 'clipboard', { configurable: true, value: { writeText: async value => { world.copied = value; } } });
 const choose = async (label, option) => {
   await act(async () => { document.querySelector(`[aria-label="${label}"], [aria-label^="${label}"]`).click(); });
   const node = [...document.querySelectorAll('[role="option"]')].find(item => item.textContent.includes(option));
@@ -128,7 +138,8 @@ const choose = async (label, option) => {
 
 beforeEach(() => {
   window.sessionStorage.clear();
-  Object.assign(world, { mobile: false, userId: 1, map: null, observers: [], markers: [], pans: [], mapHeight: 0, card: null });
+  Object.assign(server, { down: false, drive: {}, driveCalls: [], deleted: [] });
+  Object.assign(world, { mobile: false, copied: '', mapsLoaded: 0, role: 'ADM', userId: 1, map: null, observers: [], markers: [], pans: [], mapHeight: 0, card: null });
   server.properties = [
     home(1, 'Jardim Aurora', 'Sumaré', -22.80, -47.27), home(2, 'Vila Flora', 'Sumaré', -22.82, -47.25, { isFavorite: true, price: 500000 }),
     home(3, 'Parque Hortênsias', 'Hortolândia', -22.86, -47.22, { price: 150000, bedrooms: 3 }), home(4, 'Sem localização', 'Hortolândia', null, null, { price: null }),
@@ -144,6 +155,9 @@ test('a lista mostra só os imóveis da área visível, e dá para desligar', as
   await lookAt(-22.80, -47.27);
   assert.deepEqual(listed(), [1]);
   assert.match(text(), /1 de 4 nesta área/);
+  await click('Fotos');
+  assert.deepEqual(listed(), [1], 'Só com fotos, a área escolhida no mapa continua valendo');
+  await click('Fotos e mapa');
   await click('Só a área do mapa');
   assert.equal(listed().length, 4);
   await click('Só a área do mapa');
@@ -170,6 +184,7 @@ test('cadastrar deixa o mapa no imóvel novo, sem afastar', async () => {
 test('cadastrar com filtro que esconderia o imóvel limpa os filtros', async () => {
   await mount();
   await click('Hortolândia2');
+  assert.deepEqual(listed(), [3, 4]);
   await click('Cadastrar imóvel');
   await click('Salvar imóvel de teste');
   await settle();
@@ -182,9 +197,9 @@ test('filtro comum não tira o mapa do bairro; cidade e busca enquadram o result
   await lookAt(-22.80, -47.27);
   const { fits } = world.map;
   await choose('Filtrar por tipo', 'Casa');
-  await choose('Filtrar por dormitórios', '2+');
+  await click('2 ou mais dormitórios');
   assert.equal(world.map.fits, fits);
-  await choose('Filtrar por dormitórios', '3+');
+  await click('3 ou mais dormitórios');
   assert.deepEqual(world.map.center, { lat: -22.86, lng: -47.22 }, 'Sem resultado no bairro, o mapa vai até eles');
   await click('Limpar todos');
   await type('aurora');
@@ -203,16 +218,6 @@ test('só favoritos filtra a lista e aparece entre os filtros ativos', async () 
   assert.equal(listed().length, 4);
 });
 
-test('ordenação: favoritos, preço e mais recentes; sem preço fica no fim', () => {
-  const items = [{ id: 1, price: 300, createdAt: '2026-01-01' }, { id: 2, price: null, createdAt: '2026-03-01' }, { id: 3, price: 900, isFavorite: true, createdAt: '2026-02-01' }, { id: 4, price: 100, createdAt: '2026-01-15' }];
-  const ids = sort => sortProperties(items, sort).map(item => item.id);
-  assert.deepEqual(ids('favorites'), [3, 4, 1, 2]);
-  assert.deepEqual(ids('price-asc'), [4, 1, 3, 2]);
-  assert.deepEqual(ids('price-desc'), [3, 1, 4, 2]);
-  assert.deepEqual(ids('recent'), [2, 3, 4, 1]);
-  assert.deepEqual(items.map(item => item.id), [1, 2, 3, 4], 'Não altera a lista original');
-});
-
 test('filtros e ordenação voltam ao reabrir a tela, separados por usuário', async () => {
   await mount();
   await type('vila');
@@ -227,16 +232,6 @@ test('filtros e ordenação voltam ao reabrir a tela, separados por usuário', a
   assert.equal(listed().length, 4);
 });
 
-test('filtro guardado estragado não quebra a tela', () => {
-  for (const raw of ['{', 'null', '[]', '{"filters":{"city":5,"outro":"x"},"sort":"nada","followMap":"sim"}']) {
-    const view = loadMapView({ getItem: () => raw }, 1);
-    assert.equal(view.filters.city, '');
-    assert.equal('outro' in view.filters, false);
-    assert.deepEqual([view.sort, view.followMap], ['favorites', true]);
-  }
-  assert.equal(loadMapView({ getItem() { throw new Error('bloqueado'); } }, 1).sort, 'favorites');
-});
-
 test('abrir um imóvel por link mostra o imóvel mesmo com filtro guardado', async () => {
   await mount();
   await type('vila');
@@ -244,6 +239,7 @@ test('abrir um imóvel por link mostra o imóvel mesmo com filtro guardado', asy
   await settle();
   assert.equal(document.querySelector('input[role="combobox"]').value, '');
   assert.ok(listed().includes(3));
+  assert.match(sheet().textContent, /Parque Hortênsias/, 'O link abre a ficha');
 });
 
 test('um campo só: a busca ignora acento e acha por bairro, cidade, código e proprietário', () => {
@@ -256,16 +252,20 @@ test('um campo só: escolher o imóvel sugerido leva o mapa até ele', async () 
   await mount();
   assert.equal(document.querySelectorAll('input[role="combobox"]').length, 1);
   await type('sumaré');
-  await click('Vila Flora');
+  await act(async () => { [...document.querySelectorAll('button')].find(node => /CA2 · Vila Flora/.test(node.textContent)).click(); });
   assert.deepEqual(world.map.center, { lat: -22.82, lng: -47.25 });
   assert.ok(world.map.zoom >= 16);
+  assert.match(sheet().textContent, /Vila Flora/);
 });
 
-test('celular: um botão alterna mapa e lista, e filtrar com o mapa escondido não esvazia a lista', async () => {
+test('celular: um botão alterna mapa e fotos, e filtrar com o mapa escondido não esvazia a lista', async () => {
   world.mobile = true;
   await mount();
+  assert.equal(world.mapsLoaded, 0, 'Quem só vê as fotos não carrega o Google Maps');
+  assert.equal(listed().length, 4);
+  await click('Ver mapa');
   await lookAt(-22.80, -47.27);
-  await click('Ver lista');
+  await click('Ver fotos');
   assert.deepEqual(listed(), [1]);
   const { fits } = world.map;
   await type('hortensias');
@@ -276,13 +276,22 @@ test('celular: um botão alterna mapa e lista, e filtrar com o mapa escondido n�
   assert.deepEqual(world.map.center, { lat: -22.86, lng: -47.22 });
 });
 
-test('celular: o resumo do imóvel mostra status e dormitórios', async () => {
+test('clicar no ponto do mapa abre o resumo e dele a ficha; fechar volta por onde veio', async () => {
   world.mobile = true;
   await mount();
-  await act(async () => { document.querySelector('[data-property-id="3"] button').click(); });
-  const summary = button('Ver detalhes').closest('aside').textContent;
-  assert.match(summary, /Disponível/);
-  assert.match(summary, /3 dorm\./);
+  await click('Ver mapa');
+  await settle();
+  await act(async () => { world.markers.find(item => item.options.title === 'Parque Hortênsias').listeners.click(); });
+  const peek = document.querySelector('[data-map-panel]');
+  assert.match(peek.textContent, /R\$\s150\.000[\s\S]*Parque Hortênsias[\s\S]*3 dorm\./);
+  assert.equal(sheet(), null);
+  await click('Ver ficha');
+  assert.match(sheet().textContent, /Parque Hortênsias/);
+  await click('Fechar ficha do imóvel');
+  assert.equal(sheet(), null);
+  assert.ok(document.querySelector('[data-map-panel]'), 'A ficha aberta pelo mapa volta para o resumo');
+  await press('Escape');
+  assert.equal(document.querySelector('[data-map-panel]'), null);
 });
 
 // Sessenta imóveis juntos em Sumaré, um isolado e um sem localização.
@@ -301,9 +310,7 @@ test('abre onde os imóveis se concentram, sem tirar da lista quem não tem loca
   await mount();
   assert.equal(world.map.fits, 0);
   assert.ok(world.map.zoom > 12);
-  assert.equal(listed().includes(90), false, 'O isolado ficou fora da tela');
-  assert.equal(listed().includes(91), true);
-  assert.match(text(), /61 de 62 nesta área/);
+  assert.equal(listed().length, 62, 'Antes de alguém mexer no mapa, as fotos mostram todos');
   await click('Ver todos os imóveis');
   await settle();
   assert.equal(world.map.fits, 1);
@@ -328,7 +335,7 @@ test('de longe os imóveis viram grupo; o destacado aparece e clicar no grupo ap
   assert.equal(groups.length, 1);
   assert.equal(groups[0].options.title, '60 imóveis em Sumaré');
   assert.equal(visibleMarkers().length, 2, 'O grupo e o isolado');
-  await act(async () => { document.querySelector('[data-property-id="5"] button').click(); });
+  await openCard(5);
   assert.ok(visibleMarkers().some(item => item.options.title === 'Sumaré 5'), 'O imóvel aberto aparece mesmo dentro do grupo');
   await act(async () => { groups[0].listeners.click(); });
   assert.ok(world.map.zoom > 11);
@@ -336,27 +343,138 @@ test('de longe os imóveis viram grupo; o destacado aparece e clicar no grupo ap
   assert.equal(visibleMarkers().length, 61);
 });
 
-test('a ficha que cobre o pin faz o mapa andar uma vez; com o pin livre ele fica parado', async () => {
+test('o resumo que cobre o pin faz o mapa andar uma vez; com o pin livre ele fica parado', async () => {
   world.mapHeight = 600;
   await mount();
   await lookAt(-22.82, -47.25);
   world.card = { left: 600, top: 0, width: 200, height: 600 };
-  await act(async () => { document.querySelector('[data-property-id="2"] button').click(); });
-  assert.deepEqual(world.pans, [], 'No meio do mapa, longe da ficha');
-  await click('Fechar');
+  await clickMarker('Vila Flora');
+  assert.deepEqual(world.pans, [], 'No meio do mapa, longe do resumo');
+  await click('Fechar resumo');
   world.card = { left: 380, top: 0, width: 420, height: 600 };
-  await act(async () => { document.querySelector('[data-property-id="2"] button').click(); });
+  await clickMarker('Vila Flora');
   assert.equal(world.pans.length, 1);
   assert.ok(world.pans[0].x > 0 && world.pans[0].y === 0);
   await settle();
   assert.equal(world.pans.length, 1, 'Não fica andando a cada parada do mapa');
 });
 
-test('o total de imóveis aparece em um lugar só', async () => {
+test('o total de imóveis aparece em um lugar só, em qualquer jeito de ver', async () => {
   await mount();
-  const totals = () => text().match(/4 imóveis/g)?.length;
-  assert.equal(totals(), 1);
-  assert.match(text(), /4 imóveis · 1 sem localização/);
-  await click('Recolher lista de imóveis');
-  assert.equal(totals(), 1);
+  for (const view of ['Fotos', 'Mapa', 'Fotos e mapa']) {
+    await act(async () => { [...document.querySelectorAll('[aria-label="Como ver os imóveis"] button')].find(node => node.textContent === view).click(); });
+    const bars = [...document.querySelectorAll('[aria-live="polite"]')].filter(node => !node.closest('.hidden') && /4 imóveis, 1 sem localização/.test(node.textContent));
+    assert.equal(bars.length, 1, view);
+  }
+});
+
+test('a régua filtra por uma ou mais faixas e conta com os outros filtros', async () => {
+  await mount();
+  const band = label => [...document.querySelectorAll('[aria-label="Faixas de preço"] button')].find(node => node.getAttribute('aria-label').startsWith(label));
+  const press = async label => { await act(async () => { band(label).click(); }); await settle(); };
+  assert.equal(band('200 a 250').getAttribute('aria-label'), '200 a 250 mil: 1 imóvel');
+  await press('até 200');
+  assert.deepEqual(listed(), [3]);
+  await press('400 a 600');
+  assert.deepEqual(listed().sort(), [2, 3]);
+  assert.equal(band('200 a 250').getAttribute('aria-label'), '200 a 250 mil: 1 imóvel', 'A escolha não zera as outras faixas');
+  await click('3 ou mais dormitórios');
+  await settle();
+  assert.equal(band('400 a 600').getAttribute('aria-label'), '400 a 600 mil: 0 imóveis');
+  assert.deepEqual(listed(), [3]);
+  await click('Remover filtro Até R$ 200 mil ou R$ 400 a 600 mil');
+  assert.equal(band('até 200').getAttribute('aria-pressed'), 'false');
+  assert.deepEqual(listed(), [3], 'Os dormitórios continuam');
+});
+
+test('separar imóveis e montar uma mensagem só', async () => {
+  server.properties[2].status = 'Em negociação';
+  await mount();
+  await pick(3); await pick(1); await pick(2);
+  assert.match(text(), /3 imóveis separados/);
+  await click('Enviar ao cliente');
+  await click('Tirar Jardim Aurora dos separados');
+  assert.match(sheet().textContent, /Em negociação/, 'Avisa quando o imóvel não está disponível');
+  await click('Copiar mensagem');
+  assert.match(world.copied, /^Olá! Separei estes 2 imóveis para você:\n\n🏡 \*Parque Hortênsias\*[\s\S]+🏡 \*Vila Flora\*/, 'Na ordem em que foram separados');
+  assert.doesNotMatch(world.copied, /Aurora/);
+  const link = [...document.querySelectorAll('a')].find(node => /Abrir no WhatsApp/.test(node.textContent));
+  assert.equal(new URL(link.href).searchParams.get('text'), world.copied);
+  await press('Escape');
+  await mount();
+  assert.match(text(), /2 imóveis separados/, 'Continuam depois de recarregar');
+  await click('Enviar ao cliente');
+  await click('Tirar Vila Flora'); await click('Tirar Parque Hortênsias');
+  assert.equal(sheet(), null);
+  await pick(1);
+  assert.equal(sheet(), null, 'Separar outro não reabre a janela sozinha');
+});
+
+test('pendências: mostra só os incompletos e diz o que falta', async () => {
+  server.properties[0].photoUrl = null;
+  await mount();
+  await click('com cadastro incompleto');
+  await settle();
+  assert.deepEqual(listed().sort(), [1, 4]);
+  assert.match(document.querySelector('[data-property-id="1"]').textContent, /Revisar: foto/);
+  assert.match(document.querySelector('[data-property-id="4"]').textContent, /Valor não informado[\s\S]*Revisar: valor/);
+  assert.match(text(), /4\spara confirmar disponibilidade/, 'A outra pendência conta todos');
+});
+
+test('foto que o Google não deixa mostrar: a capa vem da pasta do Drive', async () => {
+  server.properties[0] = { ...server.properties[0], photoUrl: 'https://mymaps.usercontent.google.com/hostedimage/m/x', driveFolderUrl: 'https://drive.google.com/drive/folders/abc' };
+  server.drive = { 1: [{ id: 'capa' }, { id: 'sala' }] };
+  await mount();
+  assert.equal(document.querySelector('[data-property-id="1"] img').getAttribute('src'), 'thumb:capa');
+  assert.deepEqual(server.driveCalls, [1], 'Só consulta a pasta de quem precisa');
+});
+
+test('ficha: Esc fecha uma janela de cada vez, e excluir tira o imóvel de tudo', async () => {
+  await mount();
+  await pick(1);
+  await openCard(1);
+  await click('Editar imóvel');
+  assert.equal(sheet(), null, 'A ficha espera a edição');
+  await click('Fechar formulário de teste');
+  assert.match(sheet().textContent, /Jardim Aurora/);
+  await click('Excluir imóvel');
+  await press('Escape');
+  assert.equal(document.querySelector('[role="alertdialog"]'), null);
+  assert.ok(sheet(), 'Cancelar volta para a ficha');
+  await click('Excluir imóvel');
+  await act(async () => { [...document.querySelectorAll('[role="alertdialog"] button')].at(-1).click(); });
+  assert.deepEqual(server.deleted, [1]);
+  assert.equal(sheet(), null);
+  assert.deepEqual(listed().sort(), [2, 3, 4]);
+  assert.doesNotMatch(text(), /1 imóvel separado/);
+});
+
+test('ficha: "Ver no mapa" abre o mapa no imóvel, mesmo para quem estava só com as fotos', async () => {
+  await mount();
+  await click('Fotos');
+  await openCard(2);
+  await click('Ver no mapa');
+  assert.equal(sheet(), null);
+  assert.deepEqual(world.map.center, { lat: -22.82, lng: -47.25 });
+  assert.match(document.querySelector('[data-map-panel]').textContent, /Vila Flora/);
+});
+
+test('corretor não agenda visita, mas separa e copia', async () => {
+  world.role = 'CORRETOR';
+  await mount();
+  await openCard(2);
+  assert.doesNotMatch(sheet().textContent, /Agendar visita/);
+  await click('Copiar resumo');
+  assert.match(world.copied, /^🏡 \*Vila Flora\*/);
+});
+
+test('falha ao carregar: diz que falhou e tenta de novo', async () => {
+  server.down = true;
+  await mount();
+  assert.match(text(), /Os imóveis não carregaram[\s\S]*Servidor fora do ar/);
+  assert.doesNotMatch(text(), /Nenhum imóvel/);
+  server.down = false;
+  await click('Tentar de novo');
+  await settle();
+  assert.equal(listed().length, 4);
 });

@@ -353,7 +353,7 @@ const Settings = () => {
                                 </ul>
                             </div>
                         </FormSection>
-                        <FormSection wide columns={1} title="Backup do Mapa de Imóveis" description="Baixe uma cópia completa dos imóveis cadastrados em um arquivo JSON para guardar com segurança.">
+                        <FormSection wide columns={1} title="Backup dos imóveis" description="Baixe uma cópia completa dos imóveis cadastrados em um arquivo JSON para guardar com segurança.">
                             <div><Button variant="secondary" onClick={handleMapBackup} loading={downloadingMapBackup} loadingLabel="Preparando backup..."><Download size={18} aria-hidden="true" />Baixar backup dos imóveis</Button></div>
                         </FormSection>
                     </>

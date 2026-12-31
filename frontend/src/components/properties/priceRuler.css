@@ -1,0 +1,42 @@
+/* Régua de preços: as mesmas barras inclinadas da faixa das etapas, com o preço em destaque e a quantidade embaixo. */
+.price-ruler { --track-height: 62px; --track-lean: 14px; }
+.price-ruler .process-track-step {
+    flex: var(--grow, 1) 1 0;
+    min-width: max-content;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    gap: 3px;
+    padding: 0 18px 2px 20px;
+    white-space: nowrap;
+}
+.price-ruler-range { font-size: 17px; font-weight: 600; font-stretch: 116%; line-height: 20px; letter-spacing: -.01em; font-variant-numeric: tabular-nums; }
+.price-ruler-count { font-size: 13px; font-weight: 450; line-height: 15px; font-variant-numeric: tabular-nums; }
+.price-ruler-short { display: none; }
+
+@media (min-width: 1024px) {
+    html[data-density="compact"] .price-ruler { --track-height: 46px; --track-lean: 10px; }
+    html[data-density="compact"] .price-ruler .process-track-step { min-width: max-content; padding: 0 14px 1px 15px; gap: 1px; }
+    html[data-density="compact"] .price-ruler-range { font-size: 14px; line-height: 17px; }
+    html[data-density="compact"] .price-ruler-count { font-size: 12px; line-height: 13px; }
+}
+
+/* Notebook baixo: preço e quantidade na mesma linha, para as fotos começarem mais cedo. */
+@media (min-width: 1024px) and (max-height: 760px) {
+    .price-ruler, html[data-density="compact"] .price-ruler { --track-height: 38px; --track-lean: 8px; }
+    .price-ruler .process-track-step, html[data-density="compact"] .price-ruler .process-track-step { min-width: max-content; flex-direction: row; align-items: center; justify-content: flex-start; gap: 8px; padding: 0 12px; }
+    .price-ruler-range { font-size: 15px; }
+    .price-ruler-unit { display: none; }
+}
+
+@media (max-width: 1023px) {
+    .price-ruler { --track-height: 50px; --track-lean: 6px; }
+    .price-ruler .process-track-step { flex: 1 1 0; min-width: 0; align-items: center; gap: 2px; padding: 0 0 2px; }
+    .price-ruler-range { font-size: 12.5px; font-stretch: 100%; line-height: 15px; letter-spacing: -.02em; }
+    .price-ruler-count { font-size: 12px; line-height: 14px; }
+    .price-ruler-full, .price-ruler-unit { display: none; }
+    .price-ruler-short { display: inline; }
+}
+@media (max-width: 379px) {
+    .price-ruler-range { font-size: 11.5px; letter-spacing: -.02em; }
+}

@@ -20,7 +20,7 @@ const SHORTCUTS = [
     { label: 'Novo cliente', to: '/clients?new=1', icon: UserPlus, main: true },
     { label: 'Simular crédito', to: '/simulador', icon: Calculator },
     { label: 'Gerar contrato', to: '/contract-generator', icon: FileText },
-    { label: 'Mapa de imóveis', to: '/properties-map', icon: MapPinned },
+    { label: 'Imóveis', to: '/properties-map', icon: MapPinned },
 ];
 
 // "Sexta-feira, 04 de dezembro": só a primeira letra em maiúscula.

@@ -935,7 +935,7 @@ export default function PhotoEditor() {
     </section>
 
     <div className="space-y-5 rounded-xl bg-white px-4 py-5 sm:px-5">
-      <Section title="Imóvel" action={property && <Link to={`/properties-map?property=${property.id}`} className="text-xs font-semibold text-primary hover:underline">Ver no mapa</Link>}>
+      <Section title="Imóvel" action={property && <Link to={`/properties-map?property=${property.id}`} className="text-xs font-semibold text-primary hover:underline">Ver imóvel</Link>}>
         <TaskPropertyPicker property={property} onSelect={selectProperty} showSelectedProperty={false} />
         {propertyId && <div className="flex items-start gap-3 rounded-lg bg-slate-50 p-3">
           <Home className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
