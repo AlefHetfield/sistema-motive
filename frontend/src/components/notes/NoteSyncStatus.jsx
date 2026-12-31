@@ -21,17 +21,17 @@ export default function NoteSyncStatus() {
     catch { notify.error('Selecione o texto da cópia local e copie manualmente.'); }
   };
   return <>
-    <div className={`mx-3 mt-3 flex flex-wrap items-center gap-3 rounded-xl border px-4 py-3 text-sm sm:mx-6 ${failed || sync.error ? 'border-amber-200 bg-amber-50 text-amber-900' : 'border-slate-200 bg-slate-50 text-slate-600'}`} role="status">
+    <div className={`mx-3 mt-3 flex flex-wrap items-center gap-3 rounded-lg px-4 py-3 text-sm lg:mx-7 compact:mx-4 ${failed || sync.error ? 'bg-amber-50 text-amber-900' : 'bg-white text-slate-700'}`} role="status">
       {sending ? <LoaderCircle size={17} className="animate-spin" /> : failed ? <CloudOff size={17} /> : <Cloud size={17} />}
       <span className="flex-1">{sync.error ? 'Não foi possível acessar as cópias locais.' : `${entries.length} ${entries.length === 1 ? 'nota pendente' : 'notas pendentes'} · ${sending ? 'Sincronizando…' : failed ? 'Há alterações que precisam de atenção.' : 'Cópia guardada neste navegador.'}`}</span>
       <button className="font-medium underline" onClick={() => setOpened(true)}>Ver pendentes</button>
     </div>
     {opened && <NoteDialog titleId="note-sync-title" onClose={() => setOpened(false)}>
-      <div className="flex items-center gap-3 border-b p-5"><h2 id="note-sync-title" className="flex-1 font-semibold">Sincronização das notas</h2><button className="note-icon" aria-label="Fechar sincronização" onClick={() => setOpened(false)}><X size={20} /></button></div>
+      <div className="flex items-center gap-3 border-b p-5"><h2 id="note-sync-title" className="flex-1 font-wide text-lg font-semibold">Sincronização das notas</h2><button className="note-icon" aria-label="Fechar sincronização" onClick={() => setOpened(false)}><X size={20} /></button></div>
       <div className="space-y-4 p-5"><p className="text-sm text-slate-500">As cópias pendentes ficam neste navegador e nesta conta. Conflitos precisam ser resolvidos no editor da nota; o texto não será enviado por cima de outra versão.</p>
         {sync.error && <p role="alert" className="text-sm text-amber-800">{sync.error} Mantenha o editor aberto se ele ainda indicar alterações não preservadas.</p>}
         {!entries.length && <p className="text-sm text-slate-500">Nenhuma nota pendente.</p>}
-        {entries.map(entry => <article key={entry.id} className="space-y-3 rounded-xl border p-4">
+        {entries.map(entry => <article key={entry.id} className="space-y-3 border-t border-slate-200 pt-4">
           <div><h3 className="font-medium">{entry.form.title || 'Sem título'}</h3><p className="text-xs text-slate-500">{noteSyncLabel(entry.status)}</p></div>
           <textarea className="note-input min-h-24 text-sm" readOnly aria-label={`Cópia pendente: ${entry.form.title || 'Sem título'}`} value={[entry.form.content ? noteContentText(entry.form.content) : '', ...entry.form.items.map(item => `${item.checked ? '[x]' : '[ ]'} ${item.text}`)].join('\n')} />
           {entry.error && <p className="text-xs text-amber-800">{entry.error}</p>}

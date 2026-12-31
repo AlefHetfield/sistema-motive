@@ -19,6 +19,7 @@ for (const [key, value] of Object.entries({ window: dom.window, document: dom.wi
   descriptors.set(key, Object.getOwnPropertyDescriptor(globalThis, key));
   Object.defineProperty(globalThis, key, { configurable: true, writable: true, value });
 }
+dom.window.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
 const originalFetch = globalThis.fetch;
 const bundlePath = fileURLToPath(new URL(`.verify-workspace-${randomUUID()}.mjs`, import.meta.url));
 const output = await build({

@@ -16,7 +16,7 @@ export default function NoteChecklist({ items = [], onChange, disabled }) {
     </div>);
   return <div className="note-checklist space-y-1">
     {rows(pending)}
-    {!disabled && items.length < 100 && <button className="note-button !border-transparent !bg-transparent !text-slate-400" onClick={add}><Plus size={16} />Item da lista</button>}
-    {completed.length > 0 && <section className="border-t border-slate-200/60 pt-2 mt-3"><button type="button" className="flex items-center gap-2 text-xs text-slate-400" aria-expanded={showCompleted} onClick={() => setShowCompleted(value => !value)}><ChevronDown size={14} className={showCompleted ? '' : '-rotate-90'} />{completed.length} {completed.length === 1 ? 'item concluído' : 'itens concluídos'}</button>{showCompleted && rows(completed)}</section>}
+    {!disabled && items.length < 100 && <button className="note-button !border-transparent !bg-transparent !text-slate-600" onClick={add}><Plus size={16} />Item da lista</button>}
+    {completed.length > 0 && <section className="border-t border-slate-200/60 pt-2 mt-3"><button type="button" className="flex items-center gap-2 text-[13px] text-slate-600" aria-expanded={showCompleted} onClick={() => setShowCompleted(value => !value)}><ChevronDown size={14} className={showCompleted ? '' : '-rotate-90'} />{completed.length} {completed.length === 1 ? 'item concluído' : 'itens concluídos'}</button>{showCompleted && rows(completed)}</section>}
   </div>;
 }
