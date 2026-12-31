@@ -1,262 +1,368 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { unlink, writeFile } from 'node:fs/promises';
+import { after, before, beforeEach, test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
 import { JSDOM } from 'jsdom';
 import React, { act } from 'react';
+import { simulate } from '../src/utils/simulatorForm.js';
 
 const dom = new JSDOM('<!doctype html><html><body><div id="root"></div></body></html>', { url: 'http://localhost:5173/simulador', pretendToBeVisual: true });
-dom.window.scrollTo = () => {};
-const descriptors = new Map();
-const forbidSideEffect = () => { globalThis.__simulatorSideEffects++; throw Error('Unexpected external action in navigation test'); };
-const globals = { window: dom.window, document: dom.window.document, navigator: dom.window.navigator, HTMLElement: dom.window.HTMLElement, IS_REACT_ACT_ENVIRONMENT: true, __simulatorSideEffects: 0, fetch: forbidSideEffect };
-for (const [name, value] of Object.entries(globals)) {
-  descriptors.set(name, Object.getOwnPropertyDescriptor(globalThis, name));
-  Object.defineProperty(globalThis, name, { configurable: true, writable: true, value });
-}
+const { document } = dom.window;
+// A página monta de verdade; só a rede, o PDF, o diálogo de salvar e a largura da tela são de mentira.
+const state = { location: null, mobile: false, clientAccess: true, pdf: [], saved: [], toasts: [], copied: [] };
+Object.defineProperty(dom.window.navigator, 'clipboard', { value: { writeText: async text => { state.copied.push(text); } } });
+const globals = { window: dom.window, document, navigator: dom.window.navigator, HTMLElement: dom.window.HTMLElement, IS_REACT_ACT_ENVIRONMENT: true, __simulator: state, fetch: () => { throw Error('A tela não fala com o servidor'); } };
+const previous = new Map(Object.keys(globals).map(name => [name, Object.getOwnPropertyDescriptor(globalThis, name)]));
+for (const [name, value] of Object.entries(globals)) Object.defineProperty(globalThis, name, { configurable: true, writable: true, value });
 
-const frontend = fileURLToPath(new URL('../', import.meta.url));
-const bundlePaths = [];
-// Monta a página com o Bradesco ligado ou desligado (config/features.js) e a simulação reaberta em location.state.
-async function loadSimulator(bradescoEnabled) {
-  const bundlePath = fileURLToPath(new URL(`../.verify-simulator-navigation-${randomUUID()}.mjs`, import.meta.url));
-  bundlePaths.push(bundlePath);
+const FIXTURES = {
+  'react-router-dom': 'export const Link=()=>null;export const useLocation=()=>({state:globalThis.__simulator.location});',
+  sonner: 'const add=text=>globalThis.__simulator.toasts.push(text);export const toast={error:add,success:add};',
+  AuthContext: 'export const useAuth=()=>({canAccessClients:()=>globalThis.__simulator.clientAccess});',
+  useMobileLayout: 'export default()=>globalThis.__simulator.mobile;',
+  housingSimulationPdf: 'export const downloadHousingSimulationPdf=(...args)=>globalThis.__simulator.pdf.push(args);',
+  SaveSimulationModal: 'import React from "react";export default props=>{globalThis.__simulator.dialog=props;return React.createElement("div",{role:"dialog"})};',
+};
+const bundles = [];
+async function loadPage(bradesco) {
+  const path = fileURLToPath(new URL(`../.verify-simulator-navigation-${randomUUID()}.mjs`, import.meta.url));
+  bundles.push(path);
   const output = await build({
-    absWorkingDir: frontend, entryPoints: ['src/pages/HousingSimulator.jsx'], bundle: true, write: false,
-    platform: 'node', format: 'esm', packages: 'external', jsx: 'automatic',
-    plugins: [{ name: 'local-simulator-fixtures', setup(builder) {
+    absWorkingDir: fileURLToPath(new URL('../', import.meta.url)), entryPoints: ['src/pages/HousingSimulator.jsx'], bundle: true, write: false,
+    platform: 'node', format: 'esm', packages: 'external', jsx: 'automatic', loader: { '.css': 'empty' },
+    plugins: [{ name: 'fixtures', setup(builder) {
       builder.onResolve({ filter: /^react(?:\/.*)?$/ }, args => ({ path: args.path, external: true }));
-      builder.onResolve({ filter: /(?:\/housingSimulationPdf|\/SaveSimulationModal|\/FancySelect|\/useMobileLayout|\/config\/features|\/AuthContext)$|^react-router-dom$|^sonner$/ }, args => ({ path: args.path, namespace: 'fixture' }));
-      builder.onLoad({ filter: /.*/, namespace: 'fixture' }, ({ path }) => {
-        if (path === 'react-router-dom') return { contents: 'export const Link=()=>null;export const useLocation=()=>({state:globalThis.__simulatorLocationState??null});' };
-        if (path === 'sonner') return { contents: 'export const toast={error(){},success(){}};' };
-        if (path.endsWith('/AuthContext')) return { contents: 'export const useAuth=()=>({user:{id:1,role:"ADM"},canAccessClients:()=>true});' };
-        if (path.endsWith('/config/features')) return { contents: `export const SIMULATOR_BRADESCO_ENABLED=${bradescoEnabled};` };
-        if (path.endsWith('/useMobileLayout')) return { contents: 'export default()=>true;' };
-        if (path.endsWith('/housingSimulationPdf')) return { contents: 'export const downloadHousingSimulationPdf=()=>{globalThis.__simulatorSideEffects++;throw Error("Unexpected PDF export");};' };
-        if (path.endsWith('/SaveSimulationModal')) return { contents: 'export default()=>{globalThis.__simulatorSideEffects++;throw Error("Unexpected save dialog");};' };
-        return { contents: 'import React from "react";export default function Select({options=[],value,onChange,ariaLabel,disabled}){return React.createElement("select",{value,disabled,onChange:event=>onChange(event.target.value),"aria-label":ariaLabel},React.createElement("option",{value:""},"Selecione"),options.filter(item=>item.value!=="").map(item=>React.createElement("option",{key:item.value,value:item.value},item.label)));}' };
-      });
+      builder.onResolve({ filter: /(?:^|\/)(?:react-router-dom|sonner|AuthContext|useMobileLayout|housingSimulationPdf|SaveSimulationModal|config\/features)$/ }, args => ({ path: args.path, namespace: 'fixture' }));
+      builder.onLoad({ filter: /.*/, namespace: 'fixture' }, ({ path }) => ({ contents: path.endsWith('features') ? `export const SIMULATOR_BRADESCO_ENABLED=${bradesco};` : FIXTURES[path.split('/').at(-1)], resolveDir: fileURLToPath(new URL('../', import.meta.url)) }));
     } }],
   });
-  await writeFile(bundlePath, output.outputFiles[0].text);
-  return (await import(pathToFileURL(bundlePath).href)).default;
+  await writeFile(path, output.outputFiles[0].text);
+  return (await import(pathToFileURL(path).href)).default;
 }
 
+let Page;
+let WithBradesco;
 let root;
-try {
-  const { createRoot } = await import('react-dom/client');
-  const { calculateHousingSimulation } = await import('../src/utils/housingSimulator.js');
-  const HousingSimulator = await loadSimulator(false);
-  const mount = async (Component, locationState = null) => {
-    if (root) await act(async () => root.unmount());
-    globalThis.__simulatorLocationState = locationState;
-    root = createRoot(document.getElementById('root'));
-    await act(async () => root.render(React.createElement(Component)));
-  };
-  await mount(HousingSimulator);
-
-  const button = label => [...document.querySelectorAll('button')].find(item => item.textContent.trim() === label);
-  const bar = () => document.querySelector('[data-result-bar]');
-  const form = () => document.getElementById('housing-simulator-form');
-  // As modalidades são as abas da faixa azul; o banco aparece ao lado, como informação ou como escolha.
-  const modalities = () => document.querySelector('[role="tablist"][aria-label="Modalidade"]');
-  const bankChoice = () => document.querySelector('[role="group"][aria-label="Banco"]');
-  const aside = () => document.querySelector('aside[aria-label="Resultado da simulação"]');
-  const onResult = () => form().classList.contains('hidden') && !aside().classList.contains('hidden');
-  const click = async element => {
-    assert.ok(element, 'Controle esperado presente');
-    await act(async () => element.click());
-  };
-  const fill = async (selector, value) => {
-    const input = document.querySelector(selector);
-    assert.ok(input, `Campo ${selector} presente`);
-    await act(async () => {
-      Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, 'value').set.call(input, value);
-      input.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
-    });
-  };
-  const select = async (label, value) => {
-    const element = document.querySelector(`select[aria-label="${label}"]`);
-    assert.ok(element, `Lista ${label} presente`);
-    await act(async () => {
-      element.value = value;
-      element.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
-    });
-  };
-  // Espera o recálculo (feito após uma pausa na digitação) e o foco agendado para o próximo quadro.
-  const settle = () => act(async () => new Promise(resolve => setTimeout(resolve, 400)));
-  const nativeSubmit = async () => act(async () => form().requestSubmit());
-  const fillClient = async () => { await fill('#sim-birth-date', '20051990'); await fill('#sim-income', '800000'); };
-
-  // Página única no celular: sem etapas, sem abas e sem Continuar.
-  assert.equal(document.querySelector('nav[aria-label="Etapas dos dados da simulação"]'), null, 'Sem etapas no celular');
-  assert.equal(button('Continuar'), undefined);
-  assert.equal(button('2. Resultado'), undefined);
-  for (const id of ['sim-birth-date', 'sim-income', 'sim-property-value', 'sim-down-payment', 'sim-target-installment']) {
-    assert.ok(document.getElementById(id), `${id} na mesma página`);
-  }
-  assert.match(bar().textContent, /Faltam 3 dados para calcular/);
-  assert.doesNotMatch(form().textContent, /Informe a data de nascimento/, 'Erros só aparecem depois de tentar ver o resultado');
-
-  await click(bar());
-  await settle();
-  assert.equal(onResult(), false, 'Sem dados não abre o resultado');
-  assert.match(form().textContent, /Informe a data de nascimento\./);
-  assert.match(form().textContent, /Informe a renda familiar\./);
-  assert.match(form().textContent, /Informe o valor do imóvel\./);
-  assert.equal(document.activeElement?.id, 'sim-birth-date', 'A barra leva ao primeiro dado que falta');
-  assert.equal(document.getElementById('sim-birth-date').getAttribute('aria-invalid'), 'true');
-
-  await fill('#sim-birth-date', '31022990');
-  assert.match(form().textContent, /Data de nascimento inválida/);
-  await fillClient();
-  await settle();
-  assert.doesNotMatch(form().textContent, /Informe a data de nascimento\.|Informe a renda familiar\./, 'Erro some ao preencher');
-  assert.match(form().textContent, /\d+ anos · prazo máximo de 420 meses\./, 'Idade e prazo máximo ao lado da data');
-  assert.match(bar().textContent, /Falta 1 dado para calcular/);
-  await click(bar());
-  await settle();
-  assert.equal(document.activeElement?.id, 'sim-property-value');
-  await fill('#sim-property-value', '35000000');
-  assert.match(bar().textContent, /Calculando/, 'Enquanto espera a pausa da digitação');
-  await settle();
-  assert.match(bar().textContent, /1ª parcela\s*R\$/, 'A barra mostra a parcela ao vivo');
-  assert.match(bar().textContent, /Financiado\s*R\$/);
-  assert.equal(onResult(), false, 'O cálculo ao vivo não troca de tela sozinho');
-
-  await fill('#sim-down-payment', '40000000');
-  await settle();
-  assert.match(bar().textContent, /Revise os dados informados/);
-  await click(bar());
-  await settle();
-  assert.equal(onResult(), false, 'Entrada maior que o imóvel não abre o resultado');
-  assert.match(form().textContent, /A entrada não pode ser maior que o valor do imóvel\./);
-  assert.equal(document.activeElement?.id, 'sim-down-payment');
-  await fill('#sim-down-payment', '7000000');
-
-  // Sistema e prazo em botões.
-  await click(button('PRICE'));
-  assert.equal(button('PRICE').getAttribute('aria-pressed'), 'true');
-  assert.equal(button('420').disabled, true, 'SBPE PRICE vai até 360 meses');
-  assert.match(form().textContent, /prazo máximo de 360 meses\./);
-  await click(button('300'));
-  assert.equal(button('300').getAttribute('aria-pressed'), 'true');
-  await click(button('Outro'));
-  assert.equal(document.getElementById('sim-term').value, '300', 'Outro abre o campo com o prazo atual');
-  await fill('#sim-term', '200');
-  await settle();
-  assert.equal(button('Outro').getAttribute('aria-pressed'), 'true');
-  await click(button('Máximo'));
-  assert.equal(document.getElementById('sim-term'), null);
-  assert.equal(button('Máximo').getAttribute('aria-pressed'), 'true');
-
-  await click(bar());
-  assert.equal(onResult(), true, 'A barra abre o resultado completo na hora');
-  const resultText = aside().textContent;
-  assert.match(resultText, /1ª parcela[\s\S]*Entrada necessária[\s\S]*Valor financiado/, 'Destaque com parcela, entrada e financiamento');
-  assert.match(resultText, /Praticamente estável; a última fica em cerca de R\$\s*[\d.,]+ \(PRICE\)/);
-  assert.match(resultText, /% do imóvel/);
-  assert.doesNotMatch(resultText, /Cota utilizada|Limite pela renda|Ajustar cenário/, 'Termos antigos e ajuste duplicado removidos');
-  assert.doesNotMatch(resultText, /Comparar com|Bradesco/, 'Sem comparação com o Bradesco');
-  assert.equal(bar(), null, 'A barra some no resultado');
-  await click(button('Editar dados'));
-  assert.equal(onResult(), false);
-  assert.equal(document.getElementById('sim-property-value').value, '350.000,00', 'Dados preservados');
-  assert.equal(document.getElementById('sim-income').value, '8.000,00');
-  for (const id of ['sim-income', 'sim-property-value', 'sim-down-payment', 'sim-target-installment']) {
-    assert.equal(document.getElementById(id).placeholder, '', `${id} sem exemplo que pareça valor preenchido`);
-  }
-
-  // MCMV: perguntas em botões, faixa pela renda e teto do município.
-  await click(button('MCMV'));
-  assert.equal(button('MCMV').title, 'Minha Casa, Minha Vida', 'Nome completo no celular');
-  assert.ok(button('Sim') && button('Não'), 'FGTS e subsídio em botões');
-  assert.match(form().textContent, /Pela renda: Faixa 3 do MCMV\./);
-  await select('Estado', 'SP');
-  await select('Município', 'Campinas');
-  assert.match(form().textContent, /Teto do MCMV em Campinas: R\$\s*[\d.,]+\./);
-
-  // Pró-Cotista: só a pergunta do FGTS, sem estado e município, e a cota pela condição do imóvel.
-  await click(button('Pró-Cotista'));
-  assert.equal(button('Pró-Cotista').getAttribute('aria-selected'), 'true');
-  assert.equal(document.querySelector('select[aria-label="Estado"]'), null, 'Pró-Cotista não pede município');
-  assert.doesNotMatch(form().textContent, /subsídio|Pela renda/, 'Sem perguntas e faixas do MCMV');
-  assert.match(form().textContent, /Pró-Cotista: financia até 50% no SAC e 40% no PRICE\./, 'Cota do usado');
-  await click(button('Novo'));
-  assert.match(form().textContent, /Pró-Cotista: financia até 80% no SAC e 60% no PRICE\./, 'Cota do novo');
-  await click(button('Não'));
-  assert.match(form().textContent, /Sem 3 anos de FGTS o cliente não pode usar o Pró-Cotista\./);
-  await click(button('Sim'));
-  await fill('#sim-property-value', '120000000');
-  assert.match(form().textContent, /Acima do teto de R\$ 1\.000\.000 do Pró-Cotista\./);
-  await fill('#sim-property-value', '35000000');
-  await click(button('Usado'));
-  await fill('#sim-income', '1300000');
-  assert.match(form().textContent, /Renda acima do limite de R\$ 12\.000 do Pró-Cotista para imóvel usado\./);
-  await fill('#sim-income', '800000');
-
-  // Só a CAIXA: sem escolha de banco, com a etiqueta no título.
-  assert.equal(button('Bradesco'), undefined, 'Sem o Bradesco');
-  assert.doesNotMatch(form().textContent, /Bradesco|Banco/, 'Sem escolha de banco');
-  assert.equal(modalities().querySelectorAll('[aria-selected="true"]').length, 1, 'Uma modalidade escolhida');
-  assert.equal(bankChoice(), null);
-  assert.ok([...document.querySelectorAll('span')].some(item => item.textContent.trim() === 'CAIXA'), 'Etiqueta da CAIXA junto das modalidades');
-
-  await click([...document.querySelectorAll('button')].find(item => item.textContent.includes('Limpar simulação')));
-  assert.match(bar().textContent, /Faltam 3 dados para calcular/, 'Limpar apaga os dados');
-  assert.doesNotMatch(form().textContent, /Informe a data de nascimento/, 'Limpar também esconde os erros');
-  assert.equal(document.getElementById('sim-income').value, '');
-  await nativeSubmit();
-  await settle();
-  assert.equal(onResult(), false, 'Enter sem dados não abre o resultado');
-  assert.equal(document.activeElement?.id, 'sim-birth-date');
-  await fillClient();
-  await fill('#sim-property-value', '35000000');
-  await nativeSubmit();
-  assert.equal(onResult(), true, 'Enter com os dados completos abre o resultado');
-  await settle();
-
-  // Simulação salva no Bradesco: abre como foi gravada e, na primeira alteração, é refeita na CAIXA.
-  const savedInput = { bank: 'BRADESCO', modality: 'MCMV', birthDate: '20/05/1990', income: '8.000,00', fgts3y: true, previousSubsidy: 'no', uf: '', municipality: '', propertyValue: '350.000,00', downPayment: '70.000,00', propertyCondition: 'Usado', system: 'SAC', term: '', targetInstallment: '', relationship: 'b1' };
-  const savedResult = calculateHousingSimulation({ ...savedInput, birthDate: '1990-05-20', income: 8000, propertyValue: 350000, downPayment: 70000 });
-  await mount(HousingSimulator, { housingSimulation: { inputSnapshot: savedInput, resultSnapshot: savedResult } });
-  assert.equal(onResult(), true, 'Simulação salva abre no resultado');
-  assert.match(aside().textContent, /Enquadramento:?\s*Bradesco SAC/, 'Mostra o resultado gravado');
-  assert.match(aside().textContent, /Simulação salva no Bradesco, que não faz mais parte do simulador\. Ao alterar qualquer dado, ela é refeita na CAIXA\./);
-  await click(button('Editar dados'));
-  assert.equal(button('SBPE').getAttribute('aria-selected'), 'true', 'Volta para a modalidade SBPE da CAIXA');
-  await fill('#sim-income', '900000');
-  await settle();
-  assert.match(aside().textContent, /Enquadramento:?\s*SBPE/, 'Recalculada na CAIXA');
-  assert.doesNotMatch(aside().textContent, /Bradesco/, 'Aviso some após a alteração');
-
-  // Com o Bradesco ligado em config/features.js, a escolha do banco e a comparação voltam.
-  await mount(await loadSimulator(true));
-  assert.ok(bankChoice(), 'Com dois bancos, a escolha volta');
-  await click(button('Bradesco'));
-  assert.equal(button('MCMV').disabled, true, 'MCMV só na CAIXA');
-  assert.equal(button('Pró-Cotista').disabled, true, 'Pró-Cotista só na CAIXA');
-  assert.equal(button('SBPE').getAttribute('aria-selected'), 'true');
-  await fillClient();
-  await fill('#sim-property-value', '35000000');
-  await settle();
-  await click(bar());
-  assert.match(aside().textContent, /Enquadramento:?\s*Bradesco SAC/);
-  assert.ok(button('Comparar com CAIXA'), 'Comparação entre bancos');
-
-  assert.equal(globalThis.__simulatorSideEffects, 0);
-  assert.equal(window.localStorage.length, 0, 'Dados sintéticos não são persistidos');
-  assert.equal(window.sessionStorage.length, 0);
-  console.log('Simulador validado: celular em página única com barra de resultado ao vivo, erros por campo e foco no dado que falta, sistema e prazo em botões, retorno de idade, faixa e teto, resultado com dados preservados, só a CAIXA (simulação salva no Bradesco refeita na CAIXA), Bradesco de volta pela chave e nenhuma persistência.');
-} finally {
-  if (root) await act(async () => root.unmount());
-  await Promise.all(bundlePaths.map(path => unlink(path).catch(() => {})));
-  delete globalThis.__simulatorLocationState;
+let createRoot;
+before(async () => {
+  ({ createRoot } = await import('react-dom/client'));
+  [Page, WithBradesco] = await Promise.all([loadPage(false), loadPage(true)]);
+});
+after(async () => {
+  await act(async () => root?.unmount());
+  await Promise.all(bundles.map(path => unlink(path).catch(() => {})));
   dom.window.close();
-  for (const [name, descriptor] of descriptors) {
+  for (const [name, descriptor] of previous) {
     if (descriptor) Object.defineProperty(globalThis, name, descriptor);
     else delete globalThis[name];
   }
-}
+});
+beforeEach(() => Object.assign(state, { location: null, mobile: false, clientAccess: true, pdf: [], saved: [], toasts: [], copied: [], dialog: null }));
+
+const mount = async (Component = Page) => {
+  if (root) await act(async () => root.unmount());
+  root = createRoot(document.getElementById('root'));
+  await act(async () => root.render(React.createElement(Component)));
+};
+const plain = text => String(text).replace(/\u00a0/g, ' ');
+const field = id => document.getElementById(id);
+const pageText = () => plain(document.getElementById('root').textContent);
+const result = () => plain(field('simulation-result').textContent);
+const answer = () => [...document.querySelectorAll('.answer-top h2 + p')].map(item => plain(item.textContent));
+const button = (label, scope = document) => [...scope.querySelectorAll('button')].find(item => item.textContent.trim() === label || item.getAttribute('aria-label') === label);
+const group = label => document.querySelector(`[role="group"][aria-label="${label}"]`);
+const bar = () => document.querySelector('[data-result-bar]');
+const line = id => field(`line-${id}`);
+const slider = label => document.querySelector(`[role="slider"][aria-label="${label}"]`);
+const click = async element => {
+  assert.ok(element, 'Controle esperado na tela');
+  await act(async () => element.click());
+};
+const fill = async (id, value) => {
+  assert.ok(field(id), `Campo ${id} na tela`);
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, 'value').set.call(field(id), value);
+    field(id).dispatchEvent(new dom.window.Event('input', { bubbles: true }));
+  });
+};
+const press = (element, key) => act(async () => element.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })));
+const point = (element, type, position) => act(async () => element.dispatchEvent(Object.assign(new dom.window.MouseEvent(type, { bubbles: true, cancelable: true, button: 0, ...position }), { pointerId: 1 })));
+const box = (element, size) => { element.getBoundingClientRect = () => ({ left: 0, top: 0, right: size.width, bottom: size.height, ...size }); };
+// O recálculo depois da digitação e o foco agendado para o próximo quadro.
+const settle = () => act(async () => new Promise(resolve => setTimeout(resolve, 360)));
+const submit = () => act(async () => field('housing-simulator-form').requestSubmit());
+const client = async (over = {}) => {
+  const data = { 'sim-birth-date': '20051990', 'sim-income': '800000', 'sim-property-value': '35000000', ...over };
+  for (const [id, value] of Object.entries(data)) await fill(id, value);
+  await settle();
+};
+const chooseCity = async text => {
+  await act(async () => field('sim-municipality').focus());
+  await fill('sim-municipality', text);
+  await press(field('sim-municipality'), 'Enter');
+  await act(async () => field('sim-municipality').blur());
+};
+
+test('sem dados: as regras de cada linha e o que falta, sem erros antes da hora', async () => {
+  await mount();
+  assert.match(plain(line('SBPE').textContent), /Sem limite de renda nem de valor\. Taxa de 11,19% a 11,49%\./);
+  assert.match(plain(line('MCMV').textContent), /Renda de até R\$ 13\.000/);
+  assert.match(plain(line('PROCOTISTA').textContent), /3 anos de FGTS/);
+  assert.match(result(), /Faltam 3 dados para calcular/);
+  assert.doesNotMatch(pageText(), /Informe a|Informe o/);
+  await submit();
+  await settle();
+  assert.match(pageText(), /Informe a data de nascimento\./);
+  assert.match(pageText(), /Informe a renda familiar\./);
+  assert.match(pageText(), /Informe o valor do imóvel\./);
+  assert.equal(document.activeElement.id, 'sim-birth-date', 'Enter leva ao primeiro dado que falta');
+  await click(button('Preencher valor do imóvel'));
+  await settle();
+  assert.equal(document.activeElement.id, 'sim-property-value');
+  assert.equal(button('Bradesco'), undefined);
+  assert.doesNotMatch(pageText(), /Bradesco/);
+});
+
+test('o resultado acompanha a digitação', async () => {
+  await mount();
+  await fill('sim-birth-date', '31022990');
+  assert.match(pageText(), /Essa data não existe/);
+  await client({ 'sim-birth-date': '20051990' });
+  assert.equal(field('sim-income').value, '8.000,00');
+  assert.match(pageText(), /\d+ anos, até 420 meses/);
+  assert.match(pageText(), /Faixa 3 no Minha Casa/);
+  const [entry, first] = answer();
+  assert.match(plain(line('SBPE').textContent), new RegExp(`${first.replace(/[$.]/g, '\\$&')}1ª parcela.*Entrada de ${entry.replace(/[$.]/g, '\\$&')}, taxa de 11,29%`));
+  await fill('sim-income', '2000000');
+  assert.deepEqual(answer(), [entry, first], 'Espera a pausa na digitação');
+  await settle();
+  assert.equal(answer()[0], 'R$ 70.000,00');
+  assert.match(result(), /Dentro dos parâmetros/);
+  await fill('sim-down-payment', '40000000');
+  await settle();
+  assert.match(pageText(), /A entrada é maior que o valor do imóvel\./);
+  assert.match(result(), /Revise os dados/);
+});
+
+test('as três linhas lado a lado: escolher uma muda a folha e o município entra só no Minha Casa, Minha Vida', async () => {
+  await mount();
+  await client();
+  assert.match(line('MCMV').textContent, /Escolha o município/);
+  assert.match(line('PROCOTISTA').textContent, /1ª parcela/, 'As outras linhas já aparecem calculadas');
+  assert.ok(button('Bonificação 111,29%'), 'O relacionamento é do SBPE');
+  await click(line('MCMV'));
+  await settle();
+  assert.equal(line('MCMV').getAttribute('aria-selected'), 'true');
+  assert.equal(document.activeElement.id, 'sim-municipality', 'Sem município, o cursor vai para ele');
+  assert.match(result(), /Falta o município para calcular/);
+  assert.equal(button('Bonificação 111,29%'), undefined);
+  assert.deepEqual([...document.querySelectorAll('[role="option"]')].slice(0, 2).map(item => plain(item.textContent)), ['Sumaré, SPteto R$ 264.000', 'Nova Odessa, SPteto R$ 220.000'], 'Antes de digitar, as cidades da região');
+  await chooseCity('hortolandia');
+  assert.equal(field('sim-municipality').value, 'Hortolândia, SP');
+  assert.match(result(), /MCMV, Faixa 3/);
+  await fill('sim-municipality', 'xyz');
+  assert.match(pageText(), /Nenhuma cidade com esse nome/);
+  await press(field('sim-municipality'), 'Escape');
+  assert.equal(field('sim-municipality').value, 'Hortolândia, SP', 'Esc devolve a cidade escolhida');
+  await fill('sim-municipality', '');
+  assert.match(result(), /Falta o município/, 'Apagar o texto tira a cidade');
+});
+
+test('linha que não atende: o motivo e o atalho para a que atende', async () => {
+  await mount();
+  await client({ 'sim-income': '1500000' });
+  await click(line('MCMV'));
+  assert.match(line('MCMV').textContent, /Renda acima de R\$\s13\.000/);
+  assert.match(result(), /Minha Casa, Minha Vida não atende este cliente/);
+  assert.match(result(), /A renda ultrapassa o limite de R\$ 13\.000 do programa/);
+  assert.equal(button('Gerar PDF'), undefined);
+  assert.equal(button('Simular no Pró-Cotista'), undefined, 'Imóvel usado: renda acima de R$ 12.000');
+  await click(button('Novo', group('Condição do imóvel')));
+  assert.ok(button('Simular no Pró-Cotista'), 'No novo, o Pró-Cotista não tem limite de renda');
+  await click(button('Não', group('Tem 3 anos de FGTS?')));
+  assert.match(line('PROCOTISTA').textContent, /Exige 3 anos de FGTS/);
+  await click(button('Simular no SBPE'));
+  assert.equal(line('SBPE').getAttribute('aria-selected'), 'true');
+  assert.equal(answer().length, 2);
+});
+
+test('sistema, prazo e entrada pelos campos', async () => {
+  await mount();
+  await client();
+  await click(button('PRICE'));
+  assert.equal(button('PRICE').getAttribute('aria-pressed'), 'true');
+  assert.match(result(), /fica em R\$ [\d.,]+ na última/);
+  assert.equal(button('420').disabled, true, 'SBPE no PRICE vai até 360 meses');
+  await click(button('300'));
+  assert.match(result(), /300 meses/);
+  await click(button('Outro'));
+  await settle();
+  assert.equal(field('sim-term').value, '300', 'Começa do prazo atual');
+  assert.equal(document.activeElement.id, 'sim-term');
+  await fill('sim-term', '200');
+  await settle();
+  assert.match(result(), /200 meses/);
+  await click(button('Máximo'));
+  assert.equal(field('sim-term'), null);
+  await fill('sim-down-payment', '7000000');
+  await settle();
+  assert.match(pageText(), /Faltam R\$ [\d.,]+: a menor é R\$/);
+  assert.match(result(), /Ainda falta/);
+  assert.match(result(), /Para dar menos entrada.*Com renda familiar de R\$ [\d.]+, a entrada cai para R\$ 105\.000,00/);
+});
+
+test('puxar a entrada e o prazo no desenho', async () => {
+  await mount();
+  await client({ 'sim-income': '2000000' });
+  box(document.querySelector('.tower-body'), { width: 100, height: 350 });
+  const entry = slider('Entrada');
+  await point(entry, 'pointerdown', { clientX: 90, clientY: 280 });
+  await point(entry, 'pointermove', { clientX: 90, clientY: 200 });
+  assert.equal(field('sim-down-payment').value, '150.000,00', 'Cada pixel vale mil reais aqui');
+  assert.equal(answer()[0], 'R$ 150.000,00');
+  await point(entry, 'pointermove', { clientX: 90, clientY: 345 });
+  assert.equal(field('sim-down-payment').value, '', 'Encostar na menor entrada deixa o campo vazio');
+  assert.equal(answer()[0], 'R$ 70.000,00');
+  await point(entry, 'pointerup');
+  await point(entry, 'pointermove', { clientX: 90, clientY: 100 });
+  assert.equal(answer()[0], 'R$ 70.000,00', 'Depois de soltar, o mouse não muda nada');
+  await press(slider('Entrada'), 'ArrowUp');
+  assert.equal(field('sim-down-payment').value, '71.000,00');
+  await press(slider('Entrada'), 'Home');
+  assert.equal(field('sim-down-payment').value, '');
+
+  box(document.querySelector('.slope-plot'), { width: 420, height: 200 });
+  const term = slider('Prazo');
+  assert.equal(term.getAttribute('aria-valuetext'), '420 meses, 35 anos');
+  await point(term, 'pointerdown', { clientX: 420, clientY: 100 });
+  await point(term, 'pointermove', { clientX: 243, clientY: 100 });
+  assert.equal(slider('Prazo').getAttribute('aria-valuenow'), '240', 'De 12 em 12 meses');
+  assert.equal(button('240').getAttribute('aria-pressed'), 'true');
+  await point(term, 'pointermove', { clientX: 900, clientY: 100 });
+  assert.equal(button('Máximo').getAttribute('aria-pressed'), 'true');
+  await point(term, 'pointerup');
+  await press(slider('Prazo'), 'ArrowLeft');
+  assert.equal(slider('Prazo').getAttribute('aria-valuenow'), '408');
+  await press(slider('Prazo'), 'End');
+  assert.equal(slider('Prazo').getAttribute('aria-valuenow'), '420');
+});
+
+test('por dentro da parcela: o mês embaixo do mouse, a composição e o ano a ano', async () => {
+  await mount();
+  await client();
+  const plot = document.querySelector('.slope-plot');
+  box(plot, { width: 420, height: 200 });
+  await point(plot, 'pointermove', { clientX: 120, clientY: 50 });
+  assert.match(plain(document.querySelector('.slope-tip').textContent), /^Parcela 120: R\$ [\d.,]+.*aos \d+ anos.*Amortização.*Juros.*Saldo devedor/);
+  const sum = [...document.querySelectorAll('.details section:first-child dd')].map(item => Number(plain(item.textContent).replace(/[^\d,]/g, '').replace(',', '.')));
+  assert.ok(Math.abs(sum.slice(0, -1).reduce((total, value) => total + value, 0) - sum.at(-1)) < .02, 'As partes somam a parcela');
+  assert.match(result(), /Limite da renda: R\$ 2\.400,00/);
+  assert.equal(document.querySelector('table'), null);
+  await click(button('Ver ano a ano'));
+  assert.equal(document.querySelectorAll('tbody tr').length, 35);
+});
+
+test('PDF, resumo e cadastro do cliente recebem os mesmos dados de sempre', async () => {
+  await mount();
+  await client({ 'sim-down-payment': '15000000' });
+  await click(button('Copiar resumo'));
+  assert.match(state.copied[0], /^🏠 \*SIMULAÇÃO HABITACIONAL\*/);
+  await click(button('Gerar PDF'));
+  await settle();
+  const [pdfResult, date, input] = state.pdf[0];
+  const { inputSnapshot, resultSnapshot } = await (async () => { await click(button('Salvar no cliente')); return state.dialog.simulationData; })();
+  assert.deepEqual(pdfResult, simulate(inputSnapshot));
+  assert.deepEqual(resultSnapshot, pdfResult);
+  assert.ok(date instanceof Date);
+  assert.deepEqual(input, { ...inputSnapshot, income: 8000 });
+  assert.deepEqual(inputSnapshot, { bank: 'CAIXA', modality: 'SBPE', birthDate: '20/05/1990', income: '8.000,00', fgts3y: true, previousSubsidy: 'no', uf: '', municipality: '', propertyValue: '350.000,00', downPayment: '150.000,00', propertyCondition: 'Usado', system: 'SAC', term: '', targetInstallment: '', relationship: 'b1' });
+  await act(async () => state.dialog.onSaved({}, { nome: 'Pessoa de Teste' }));
+  assert.equal(document.querySelector('[role="dialog"]'), null);
+  assert.deepEqual(state.toasts, ['Resumo copiado.', 'PDF da simulação gerado.', 'Simulação salva no cadastro de Pessoa de Teste.']);
+  await click(button('Limpar simulação'));
+  await settle();
+  assert.equal(field('sim-income').value, '');
+  assert.match(result(), /Faltam 3 dados/);
+  assert.equal(document.activeElement.id, 'sim-birth-date');
+});
+
+test('sem acesso aos clientes não há como salvar', async () => {
+  state.clientAccess = false;
+  await mount();
+  await client();
+  assert.equal(button('Salvar no cliente'), undefined);
+  assert.ok(button('Gerar PDF') && button('Copiar resumo'));
+});
+
+const savedInput = { bank: 'CAIXA', modality: 'SBPE', birthDate: '20/05/1990', income: '8.000,00', fgts3y: true, previousSubsidy: 'no', uf: '', municipality: '', propertyValue: '350.000,00', downPayment: '70.000,00', propertyCondition: 'Usado', system: 'SAC', term: '360', targetInstallment: '', relationship: 'b1' };
+const reopen = (inputSnapshot, resultSnapshot) => { state.location = { housingSimulation: { id: 9, inputSnapshot, resultSnapshot, createdAt: '2026-10-08T15:00:00.000Z' } }; };
+
+test('simulação salva abre com os valores gravados até alguém mexer', async () => {
+  const today = simulate(savedInput);
+  reopen(savedInput, { ...today, requiredEntry: today.requiredEntry + 1000, financed: today.financed - 1000 });
+  await mount();
+  const [entry] = answer();
+  assert.match(result(), /Valores gravados em 08\/10\/2026\. Hoje, com os mesmos dados, a 1ª parcela é de/);
+  await click(button('Atualizar para hoje'));
+  assert.notEqual(answer()[0], entry);
+  assert.doesNotMatch(result(), /Valores gravados/);
+  reopen(savedInput, today);
+  await mount();
+  assert.match(result(), /Simulação salva em 08\/10\/2026\. Hoje os valores seriam os mesmos\./);
+  assert.equal(button('Atualizar para hoje'), undefined);
+});
+
+test('simulação salva no Bradesco: abre como foi gravada e volta para a CAIXA na primeira alteração', async () => {
+  const input = { ...savedInput, bank: 'BRADESCO', modality: 'MCMV' };
+  reopen(input, simulate(input));
+  await mount();
+  assert.match(result(), /Simulação salva no Bradesco, que não faz mais parte do simulador\. Ao alterar qualquer dado, ela é refeita na CAIXA\./);
+  assert.match(result(), /Bradesco SAC/);
+  assert.equal(document.querySelectorAll('[role="tab"][aria-selected="true"]').length, 0);
+  await fill('sim-income', '900000');
+  await settle();
+  assert.equal(line('SBPE').getAttribute('aria-selected'), 'true');
+  assert.doesNotMatch(pageText(), /Bradesco/);
+});
+
+test('com o Bradesco ligado, ele é mais uma linha na comparação', async () => {
+  await mount(WithBradesco);
+  await client();
+  assert.match(plain(line('BRADESCO').textContent), /^Bradesco.*R\$ [\d.,]+1ª parcela/);
+  await click(line('BRADESCO'));
+  assert.match(result(), /Bradesco SAC/);
+  await click(line('SBPE'));
+  assert.match(result(), /EnquadramentoSBPE/);
+});
+
+test('celular: a barra de baixo leva ao dado que falta ou à resposta', async () => {
+  state.mobile = true;
+  await mount();
+  assert.match(bar().textContent, /Faltam 3 dados para calcular/);
+  await click(bar());
+  await settle();
+  assert.equal(document.activeElement.id, 'sim-birth-date');
+  await fill('sim-birth-date', '20051990');
+  await fill('sim-income', '800000');
+  assert.match(bar().textContent, /Falta o valor do imóvel para calcular/);
+  await fill('sim-property-value', '35000000');
+  assert.match(bar().textContent, /Calculando/);
+  await settle();
+  assert.match(plain(bar().textContent), /Entrada\s*R\$ [\d.,]+1ª parcela\s*R\$/);
+  let scrolled = 0;
+  field('simulation-result').scrollIntoView = () => { scrolled += 1; };
+  await click(bar());
+  await settle();
+  await submit();
+  await settle();
+  assert.equal(scrolled, 2, 'A barra e o Enter mostram a resposta');
+  await fill('sim-birth-date', '20051940');
+  await settle();
+  assert.match(bar().textContent, /Esta linha não atende/);
+});
+
+test('nada fica guardado no navegador', () => {
+  assert.equal(dom.window.localStorage.length + dom.window.sessionStorage.length, 0);
+});
