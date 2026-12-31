@@ -5,7 +5,7 @@ import { moneyFromNumber } from './moneyInput.js';
 // O formato do formulário é o mesmo gravado no cadastro do cliente (inputSnapshot): não renomear campos.
 export const INITIAL_FORM = {
   bank: 'CAIXA',
-  modality: 'SBPE',
+  modality: 'MCMV',
   birthDate: '',
   income: '',
   // MCMV e Pró-Cotista: a maioria dos clientes tem 3 anos de FGTS, então a simulação já começa em "Sim".

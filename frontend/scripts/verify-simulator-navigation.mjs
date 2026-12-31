@@ -96,7 +96,8 @@ const submit = () => act(async () => field('housing-simulator-form').requestSubm
 const client = async (over = {}) => {
   const data = { 'sim-birth-date': '20051990', 'sim-income': '800000', 'sim-property-value': '35000000', ...over };
   for (const [id, value] of Object.entries(data)) await fill(id, value);
-  // A tela começa no PRICE; os números destes testes são do SAC.
+  // A tela começa no Minha Casa, Minha Vida e no PRICE; os números destes testes são do SBPE no SAC.
+  await click(line('SBPE'));
   await click(button('SAC'));
   await settle();
 };
@@ -112,7 +113,8 @@ test('sem dados: as regras de cada linha e o que falta, sem erros antes da hora'
   assert.match(plain(line('SBPE').textContent), /Sem limite de renda nem de valor\. Taxa de 11,19% a 11,49%\./);
   assert.match(plain(line('MCMV').textContent), /Renda de até R\$ 13\.000/);
   assert.match(plain(line('PROCOTISTA').textContent), /3 anos de FGTS/);
-  assert.match(result(), /Faltam 3 dados para calcular/);
+  assert.equal(line('MCMV').getAttribute('aria-selected'), 'true', 'O Minha Casa, Minha Vida já vem escolhido');
+  assert.match(result(), /Faltam 4 dados para calcular/);
   assert.doesNotMatch(pageText(), /Informe a|Informe o/);
   assert.deepEqual([...document.querySelectorAll('[role="tab"]')].map(item => item.id), ['line-MCMV', 'line-SBPE', 'line-PROCOTISTA']);
   assert.deepEqual(['PRICE', 'SAC'].map(system => button(system).getAttribute('aria-pressed')), ['true', 'false'], 'O PRICE já vem escolhido');
@@ -122,6 +124,7 @@ test('sem dados: as regras de cada linha e o que falta, sem erros antes da hora'
   assert.match(pageText(), /Informe a data de nascimento\./);
   assert.match(pageText(), /Informe a renda familiar\./);
   assert.match(pageText(), /Informe o valor do imóvel\./);
+  assert.match(pageText(), /Escolha o município do imóvel\./);
   assert.equal(document.activeElement.id, 'sim-birth-date', 'Enter leva ao primeiro dado que falta');
   await click(button('Preencher valor do imóvel'));
   await settle();
@@ -326,7 +329,8 @@ test('PDF, resumo e cadastro do cliente recebem os mesmos dados de sempre', asyn
   await click(button('Limpar simulação'));
   await settle();
   assert.equal(field('sim-income').value, '');
-  assert.match(result(), /Faltam 3 dados/);
+  assert.match(result(), /Faltam 4 dados/);
+  assert.equal(line('MCMV').getAttribute('aria-selected'), 'true', 'Limpar volta ao Minha Casa, Minha Vida');
   assert.equal(document.activeElement.id, 'sim-birth-date');
   assert.equal(button('PRICE').getAttribute('aria-pressed'), 'true', 'Limpar volta ao PRICE');
 });
@@ -383,12 +387,24 @@ test('com o Bradesco ligado, ele é mais uma linha na comparação', async () =>
 test('celular: a barra de baixo leva ao dado que falta ou à resposta', async () => {
   state.mobile = true;
   await mount();
-  assert.match(bar().textContent, /Faltam 3 dados para calcular/);
+  assert.match(bar().textContent, /Faltam 4 dados para calcular/);
   await click(bar());
   await settle();
   assert.equal(document.activeElement.id, 'sim-birth-date');
   await fill('sim-birth-date', '20051990');
   await fill('sim-income', '800000');
+  assert.match(bar().textContent, /Faltam 2 dados para calcular/);
+  await fill('sim-property-value', '35000000');
+  await settle();
+  assert.match(bar().textContent, /Falta o município para calcular/);
+  assert.match(line('SBPE').textContent, /1ª parcela/, 'As outras linhas não esperam o município');
+  await click(bar());
+  await settle();
+  assert.equal(document.activeElement.id, 'sim-municipality');
+  await chooseCity('sumare');
+  assert.match(result(), /MCMV, Faixa 3/);
+  await fill('sim-property-value', '');
+  await settle();
   assert.match(bar().textContent, /Falta o valor do imóvel para calcular/);
   await fill('sim-property-value', '35000000');
   assert.match(bar().textContent, /Calculando/);

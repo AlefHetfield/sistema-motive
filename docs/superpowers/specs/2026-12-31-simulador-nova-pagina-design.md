@@ -21,7 +21,7 @@ Laranja é só para o que falta (de entrada, de dado ou de requisito).
 
 - **Valor financiado**: para quando já se sabe quanto a pessoa quer financiar. A entrada e o valor financiado são os dois lados da mesma conta: preencher um calcula o outro. O último preenchido fica como está quando o valor do imóvel muda.
 - **Puxar a divisa do prédio** muda a entrada; **puxar o fim das parcelas** muda o prazo, de 12 em 12 meses. Os dois funcionam pelo teclado.
-- **Menor entrada**: marca a linha que pede menos entrada. Quando todas pedem a mesma, marca a de **menor parcela**.
+- **Menor entrada**: marca a linha que pede menos entrada. Quando todas pedem a mesma, marca a de **menor parcela**. Enquanto falta o município, não marca nenhuma.
 - **Para dar menos entrada**: quando a renda limita o financiamento, mostra a renda que resolveria, o prazo máximo e o outro sistema, com botão para usar. Só aparece o que muda a entrada em pelo menos 1% do valor do imóvel.
 - **Município em um campo só**, com busca e o teto ao lado. Antes de digitar, mostra as cidades da região.
 - **Cada mês**: passar o mouse nas parcelas mostra o mês, a idade do cliente, a composição e o saldo. "Ver ano a ano" abre a tabela.
@@ -30,7 +30,7 @@ Laranja é só para o que falta (de entrada, de dado ou de requisito).
 ## Regras
 
 - O cálculo (`housingSimulator.js`), o PDF e a mensagem do WhatsApp não mudaram. O formato gravado no cadastro do cliente ganhou só `financedAmount`, vazio quando a pessoa preenche a entrada; `downPayment` continua sendo o que o cálculo usa.
-- A simulação começa no PRICE, que também aparece antes do SAC. As salvas mantêm o sistema delas. A linha aberta no início é a SBPE, a única que não depende de município nem de FGTS.
+- A simulação começa no Minha Casa, Minha Vida e no PRICE, que também aparece antes do SAC. As salvas mantêm a linha e o sistema delas. Sem o município, as outras duas linhas já aparecem calculadas.
 - As parcelas mês a mês usam a taxa, os seguros e a tarifa da primeira, a mesma premissa da última parcela estimada. A TR não entra, e a página avisa.
 - Campos digitados recalculam depois de uma pausa; botões, listas e o desenho, na hora.
 - Entrada vazia vale a menor possível. Encostar o prédio na menor entrada deixa o campo vazio.

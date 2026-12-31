@@ -29,7 +29,8 @@ const hasAlert = (result, code) => result.alerts.some(alert => alert.code === co
 /**
  * As linhas calculadas com os mesmos dados. `status`: `waiting` (faltam dados do cliente), `city` (falta só o
  * município), `blocked` (não atende, com o motivo em `reason`) ou `ok`. `best` marca a de menor entrada ou, quando a
- * entrada é a mesma, a de menor parcela.
+ * entrada é a mesma, a de menor parcela. Enquanto falta o município, ninguém é marcado: a melhor pode ser a que não foi
+ * calculada.
  */
 export function compareLines(form, bradescoEnabled) {
   const { ready } = readinessOf({ ...form, bank: 'CAIXA', modality: 'SBPE' });
@@ -43,7 +44,7 @@ export function compareLines(form, bradescoEnabled) {
     return { ...line, status: 'ok', result };
   });
   const candidates = lines.filter(line => line.status === 'ok' && line.result.financed >= 1 && !hasAlert(line.result, 'min-financing'));
-  if (candidates.length < 2) return lines;
+  if (candidates.length < 2 || lines.some(line => line.status === 'city')) return lines;
   const lowestEntry = Math.min(...candidates.map(line => line.result.requiredEntry));
   const sameEntry = candidates.filter(line => line.result.requiredEntry - lowestEntry < 1);
   const best = sameEntry.reduce((lowest, line) => (line.result.installment.total < lowest.result.installment.total ? line : lowest));

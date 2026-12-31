@@ -6,8 +6,8 @@ import { compareLines, lineIdOf, lowestEntry, waysToFinanceMore } from '../src/u
 import { installmentSchedule, monthAfter, scheduleByYear, scheduleTotals } from '../src/utils/simulatorSchedule.js';
 import { buildShareSummary, diagnose } from '../src/utils/simulatorSummary.js';
 
-// Os números destes testes são do SAC; o padrão da tela é o PRICE.
-const client = { ...INITIAL_FORM, system: 'SAC', birthDate: '20/05/1990', income: '8.000,00', propertyValue: '350.000,00' };
+// Os números destes testes são do SBPE no SAC; a tela começa no Minha Casa, Minha Vida e no PRICE.
+const client = { ...INITIAL_FORM, modality: 'SBPE', system: 'SAC', birthDate: '20/05/1990', income: '8.000,00', propertyValue: '350.000,00' };
 const inSumare = { uf: 'SP', municipality: 'Sumaré' };
 const byId = (form, enabled) => Object.fromEntries(compareLines(form, enabled).map(line => [line.id, line]));
 const near = (actual, expected, tolerance = .05) => assert.ok(Math.abs(actual - expected) <= tolerance, `${actual} perto de ${expected}`);
@@ -16,10 +16,11 @@ test('a tela usa o cálculo de sempre', () => {
   assert.deepEqual(simulate(client), calculateHousingSimulation({ ...client, birthDate: '1990-05-20', income: 8000, propertyValue: 350000, downPayment: 0, targetInstallment: 0 }));
 });
 
-test('a simulação começa no PRICE, e as linhas vêm na ordem pedida', () => {
-  assert.equal(INITIAL_FORM.system, 'PRICE');
+test('a simulação começa no Minha Casa, Minha Vida e no PRICE, e as linhas vêm na ordem pedida', () => {
+  assert.deepEqual([lineIdOf(INITIAL_FORM), INITIAL_FORM.system], ['MCMV', 'PRICE']);
   assert.deepEqual(compareLines(INITIAL_FORM, true).map(line => line.id), ['MCMV', 'SBPE', 'PROCOTISTA', 'BRADESCO']);
-  assert.equal(restoreForm({ system: 'SAC' }, false).system, 'SAC', 'A simulação salva mantém o sistema dela');
+  const saved = restoreForm({ modality: 'PROCOTISTA', system: 'SAC' }, false);
+  assert.deepEqual([saved.modality, saved.system], ['PROCOTISTA', 'SAC'], 'A simulação salva mantém a linha e o sistema dela');
 });
 
 test('entrada e valor financiado: o último preenchido manda e o outro é o resto do imóvel', () => {
@@ -61,8 +62,9 @@ test('campos: máscara da data, dinheiro e prazo por extenso', () => {
 });
 
 test('o que falta para calcular', () => {
-  assert.deepEqual(readinessOf(INITIAL_FORM).missing.map(item => item.key), ['birthDate', 'income', 'propertyValue']);
-  assert.equal(missingText(readinessOf(INITIAL_FORM).missing), 'Faltam 3 dados');
+  assert.deepEqual(readinessOf(INITIAL_FORM).missing.map(item => item.key), ['birthDate', 'income', 'propertyValue', 'municipality']);
+  assert.equal(missingText(readinessOf(INITIAL_FORM).missing), 'Faltam 4 dados');
+  assert.equal(missingText(readinessOf({ ...INITIAL_FORM, modality: 'SBPE' }).missing), 'Faltam 3 dados');
   assert.equal(readinessOf(client).ready, true);
   assert.equal(missingText(readinessOf({ ...client, income: '' }).missing), 'Falta a renda familiar');
   assert.equal(missingText(readinessOf({ ...client, propertyValue: '' }).missing), 'Falta o valor do imóvel');
@@ -108,6 +110,8 @@ test('a melhor linha: menor entrada e, no empate, menor parcela', () => {
   assert.equal(cheapest.best, 'Menor parcela');
   assert.equal(cheapest.result.installment.total, Math.min(...tie.map(line => line.result.installment.total)));
   assert.ok(Object.values(byId({ ...client, income: '15.000,00' })).every(line => !line.best), 'Uma linha só não tem com quem comparar');
+  assert.ok(Object.values(byId(client)).every(line => !line.best), 'Sem o município, a melhor pode ser justo a que falta calcular');
+  assert.equal(byId({ ...client, income: '15.000,00', propertyCondition: 'Novo' }).PROCOTISTA.best, 'Menor parcela', 'Fora do Minha Casa, o município não faz falta');
 });
 
 test('o Bradesco só entra na comparação quando está ligado', () => {
