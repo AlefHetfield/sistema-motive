@@ -11,6 +11,7 @@ const ACTIONS = {
 const describe = item => {
   if (item.action === 'status_changed') return `Passou para ${status(item.statusDepois)}`;
   if (item.action === 'stage_changed') return `Passou para ${item.etapaDepois || NO_SIGNED_STAGE_LABEL}`;
+  if (item.action === 'renamed') return `Nome alterado. Antes: ${item.clientNome}`;
   return ACTIONS[item.action] || 'Cadastro alterado';
 };
 const stayed = ({ days, stage }) => `${days === 0 ? 'Menos de um dia' : `${days} ${days === 1 ? 'dia' : 'dias'}`} em ${status(stage)}`;

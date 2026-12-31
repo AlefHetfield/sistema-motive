@@ -22,11 +22,13 @@ import { createMarketRouter } from './marketOverview.js';
 import { createWeatherRouter } from './weather.js';
 import { lookupReceiptCompany } from './receiptCompany.js';
 import { createAuth, createSession, destroySession } from './auth.js';
+import { createClientNamesRouter } from './clientNames.js';
 import { createClientTrashRouter, NOT_IN_TRASH, purgeExpiredClients, reportClients } from './clientTrash.js';
 import { withClientStatusSince } from './clientStatusAge.js';
 import { clientWriteData, presentClient, currentClientUser, createCommissionReportHandler, canAccessClients, requireClientAccess } from './clientCommission.js';
 import { withSignedStage } from './clientSignedStage.js';
 import { userLookupCache } from './userLookupCache.js';
+import { clientName } from '../frontend/src/utils/clientName.js';
 
 // Configurar Prisma com pool de conexões para Vercel
 const prisma = new PrismaClient({
@@ -83,6 +85,7 @@ app.post('/api/receipts/company', requireAuth, async (req, res) => {
 const resolveClientUser = currentClientUser(prisma);
 // Todas as rotas /api/clients/* (dados, contratos, simulações e histórico) ficam fora do alcance do corretor.
 app.use('/api/clients', requireAuth, resolveClientUser, requireClientAccess);
+app.use('/api/clients', createClientNamesRouter(prisma));
 // Lixeira: exclusão, restauração e o bloqueio das rotas /api/clients/:id de quem está nela.
 app.use('/api/clients', createClientTrashRouter(prisma));
 
@@ -389,6 +392,8 @@ app.get('/api/activities/recent', requireRole('ADM', 'ASSISTENTE'), async (req, 
   try {
     const limit = parseInt(req.query.limit) || 9;
     const activities = await prisma.activityLog.findMany({
+      // Padronizar os nomes de muitos clientes de uma vez não pode tomar a lista inteira.
+      where: { action: { not: 'renamed' } },
       take: limit,
       orderBy: {
         createdAt: 'desc'
@@ -684,7 +689,7 @@ app.post('/api/contracts/from-new-client', requireAuth, resolveClientUser, requi
     const result = await prisma.$transaction(async (tx) => {
       const client = await tx.client.create({
         data: {
-          nome: buyer.nome,
+          nome: clientName(buyer.nome),
           cpf: cpfFormatted,
           imovel: contractData.imovel.endereco || contractData.imovel.descricao,
           matricula: contractData.imovel.matricula || null,
@@ -708,8 +713,8 @@ app.post('/api/contracts/from-new-client', requireAuth, resolveClientUser, requi
       });
       await tx.activityLog.createMany({
         data: [
-          { clientId: client.id, clientNome: buyer.nome, action: 'created', statusDepois: client.status, userName: req.user.nome },
-          { clientId: client.id, clientNome: buyer.nome, action: 'contract_created', userName: req.user.nome },
+          { clientId: client.id, clientNome: client.nome, action: 'created', statusDepois: client.status, userName: req.user.nome },
+          { clientId: client.id, clientNome: client.nome, action: 'contract_created', userName: req.user.nome },
         ],
       });
       return { client, contract };

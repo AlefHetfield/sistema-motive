@@ -6,6 +6,7 @@
   "type": "module",
   "scripts": {
     "test:clients": "node --test scripts/verify-client-status-age.mjs",
+    "test:client-names": "node --test scripts/verify-client-names.mjs",
     "test:client-trash": "node --test scripts/verify-client-trash.mjs",
     "test:user-access": "node --test scripts/verify-user-access.mjs",
     "test:dashboard": "node --test scripts/verify-dashboard.mjs",

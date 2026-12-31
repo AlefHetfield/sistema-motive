@@ -6,6 +6,7 @@ import copyText from '../components/agenda/copyText';
 import ClientBoard from '../components/clients/ClientBoard';
 import { FilterChips, FiltersButton, QuickFilters, SortButton } from '../components/clients/ClientFilters';
 import ClientForm from '../components/clients/ClientForm';
+import ClientNamesModal from '../components/clients/ClientNamesModal';
 import ClientRows from '../components/clients/ClientRows';
 import ClientSheet from '../components/clients/ClientSheet';
 import ClientTotals from '../components/clients/ClientTotals';
@@ -23,8 +24,9 @@ import { useAuth } from '../context/AuthContext';
 import useActivityLog from '../hooks/useActivityLog';
 import useClients from '../hooks/useClients';
 import useMobileLayout from '../hooks/useMobileLayout';
+import useNameFixes from '../hooks/useNameFixes';
 import { summarizeClientCommissions } from '../utils/clientCommission';
-import { PAYMENTS } from '../utils/clientFormat';
+import { PAYMENTS, plural } from '../utils/clientFormat';
 import { readClientsLink, withoutClientsLink } from '../utils/clientLinks';
 import { clientTotals, clientView, CLIENT_TABS, EMPTY_FILTERS, FILTER_LABELS, filterValueLabel, NEEDS_COMMISSION, sortsFor, tabCounts } from '../utils/clientList';
 import { clientTab, PATHS, progressText, stageFields, stagePatch } from '../utils/clientPath';
@@ -54,7 +56,7 @@ export default function Clients() {
   const mobile = useMobileLayout();
   const [params, setParams] = useSearchParams();
   const { logActivity } = useActivityLog();
-  const { clients, error, reload, change, save, settle } = useClients();
+  const { clients, error, reload, change, save, rename, settle } = useClients();
   const isAdmin = user?.role === 'ADM';
   // Assistente não vê financiamento, remuneração nem comissão.
   const showMoney = user?.role !== 'ASSISTENTE';
@@ -69,11 +71,12 @@ export default function Clients() {
   const [openId, setOpenId] = useState(null);
   // Cadastro aberto: { client } edita, { client: null } cria.
   const [form, setForm] = useState(null);
-  // Janela por cima: { kind: 'finish' | 'pause' | 'confirm' | 'trash' | 'report', … }.
+  // Janela por cima: { kind: 'finish' | 'pause' | 'confirm' | 'trash' | 'report' | 'names', … }.
   const [dialog, setDialog] = useState(null);
 
   const list = useMemo(() => clients || [], [clients]);
   const counts = useMemo(() => tabCounts(list), [list]);
+  const names = useNameFixes(list, isAdmin);
   const sort = sorts[tab];
   const shown = useMemo(() => clientView(list, { tab, query, filters, quick, phase, sort, money: showMoney }), [list, tab, query, filters, quick, phase, sort, showMoney]);
   const board = tab === 'active' && view === 'board' && !mobile;
@@ -177,6 +180,16 @@ export default function Clients() {
     setForm(null);
   };
 
+  // Nomes conferidos um a um na janela; "Desfazer" devolve os de antes.
+  const applyNames = async ({ items, kept }) => {
+    const renamed = items.length ? await rename(items) : [];
+    names.keep(kept);
+    setDialog(null);
+    const left = items.length - renamed.length;
+    const undo = () => rename(renamed.map(({ id, from, to }) => ({ id, from: to, to: from }))).catch(problem => toast.error(`Não foi possível desfazer: ${problem.message}`));
+    if (items.length) toast.success(`${plural(renamed.length, 'nome padronizado', 'nomes padronizados')}.${left ? ` ${left === 1 ? 'Outro mudou enquanto isso e ficou como está' : `Outros ${left} mudaram enquanto isso e ficaram como estão`}.` : ''}`, renamed.length ? { duration: 10000, action: { label: 'Desfazer', onClick: undo } } : undefined);
+  };
+
   const totals = useMemo(() => (showMoney ? clientTotals(shown.shown) : null), [shown.shown, showMoney]);
   const commission = useMemo(() => (isAdmin ? summarizeClientCommissions(shown.shown, { excludePaid: true }) : null), [shown.shown, isAdmin]);
   const report = () => setDialog({
@@ -222,6 +235,7 @@ export default function Clients() {
     {error && (loaded
       ? <div role="alert" className="flex flex-wrap items-center justify-between gap-2 bg-red-50 px-4 py-2 text-sm text-red-700 lg:px-7">A lista pode estar desatualizada: {error}<Button size="sm" variant="secondary" onClick={reload}>Atualizar</Button></div>
       : <EmptyState icon={SearchX} title="Não foi possível abrir os clientes" description={error} action={<Button onClick={reload}>Tentar de novo</Button>} className="m-4 lg:mx-7 lg:my-6" />)}
+    {names.fixes.length > 0 && <div data-name-notice className="border-b border-slate-200 bg-slate-50"><div className="mx-auto flex max-w-[1600px] flex-wrap items-center gap-x-4 gap-y-1 px-4 py-1.5 text-sm text-slate-800 lg:px-7">{plural(names.fixes.length, 'cliente está', 'clientes estão')} com o nome em maiúsculas ou fora do padrão.<Button size="sm" variant="primarySoft" className="max-lg:h-11" onClick={() => setDialog({ kind: 'names' })}>Conferir nomes</Button></div></div>}
     {!loaded && !error && <Skeleton />}
     {loaded && order.length > 0 && (board
       ? <ClientBoard clients={order} phase={phase} showMoney={showMoney} actions={actions} />
@@ -237,6 +251,7 @@ export default function Clients() {
     {dialog?.kind === 'finish' && <CompleteProcessModal client={dialog.client} onClose={() => setDialog(null)} onConfirm={finish} />}
     {dialog?.kind === 'pause' && <PauseClientModal client={dialog.client} onClose={() => setDialog(null)} onConfirm={pause} />}
     {dialog?.kind === 'trash' && <ClientTrashModal canPurge={isAdmin} onClose={() => setDialog(null)} onChange={reload} />}
+    {dialog?.kind === 'names' && <ClientNamesModal fixes={names.fixes} onApply={applyNames} onClose={() => setDialog(null)} />}
     {dialog?.kind === 'report' && <ClientCommissionReport clients={dialog.clients} scope={dialog.scope} onClose={() => setDialog(null)} />}
     {dialog?.kind === 'confirm' && <ConfirmModal isOpen onClose={() => setDialog(null)} onConfirm={dialog.onConfirm} title={dialog.title} message={dialog.message} warning={dialog.warning} confirmText={dialog.confirmText} confirmColor={dialog.confirmColor} />}
   </div>;

@@ -103,7 +103,7 @@ model ActivityLog {
   id           Int      @id @default(autoincrement())
   clientId     Int
   clientNome   String
-  action       String // "created", "updated", "status_changed", "stage_changed", "deleted", "restored", "purged"
+  action       String // "created", "updated", "status_changed", "stage_changed", "renamed" (clientNome é o nome de antes), "deleted", "restored", "purged"
   statusAntes  String?
   statusDepois String?
   etapaAntes   String?

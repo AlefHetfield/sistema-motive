@@ -13,6 +13,7 @@ COPY --chown=node:node frontend/src/utils/engineeringValidity.js ./frontend/src/
 COPY --chown=node:node frontend/src/utils/engineeringEntry.js ./frontend/src/utils/engineeringEntry.js
 COPY --chown=node:node frontend/src/utils/engineeringTabs.js ./frontend/src/utils/engineeringTabs.js
 COPY --chown=node:node frontend/src/utils/clientCommission.js ./frontend/src/utils/clientCommission.js
+COPY --chown=node:node frontend/src/utils/clientName.js ./frontend/src/utils/clientName.js
 COPY --chown=node:node frontend/src/utils/signedStage.js ./frontend/src/utils/signedStage.js
 COPY --chown=node:node frontend/src/utils/noteContent.js ./frontend/src/utils/noteContent.js
 COPY --chown=node:node frontend/src/utils/matriculaStreets.js ./frontend/src/utils/matriculaStreets.js
