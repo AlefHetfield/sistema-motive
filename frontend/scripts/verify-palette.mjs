@@ -1,6 +1,6 @@
 // Paleta do sistema: valores aprovados, contraste dos textos e nenhum resto do azul antigo nas telas refeitas.
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { readFile, readdir } from 'node:fs/promises';
 import { test } from 'node:test';
 import { brand, contrast, darkTheme, lightTheme, scales } from '../src/theme/palette.js';
 
@@ -68,8 +68,22 @@ const REDONE = [
   'src/components/processTrack.css', 'src/components/LoadingAnimation.jsx', 'src/components/LoadingSpinner.jsx', 'src/components/AppLayout.jsx', 'src/components/ui/Button.jsx', 'src/components/ui/styles.js', 'src/pages/Dashboard.jsx', 'src/pages/Login.jsx', 'src/components/loginSteps.css', 'src/pages/ClientsList.jsx',
   'src/components/KanbanBoard.jsx', 'src/components/KanbanColumn.jsx', 'src/components/KanbanCard.jsx',
 ];
+// Etapa 2: Tarefas, Agenda, Imóveis e Notas.
+const WORK_SCREENS = [
+  ...['Tasks', 'Calendar', 'Notes', 'PropertiesWorkspace', 'PropertiesMap', 'Engineerings', 'PropertyProspects'].map(name => `src/pages/${name}.jsx`),
+  'src/components/TaskEditor.jsx', 'src/components/ui/Band.jsx', 'src/components/ui/FeedbackState.jsx',
+];
+const WORK_FOLDERS = ['tasks', 'notes', 'engineering', 'prospects', 'properties'];
+const workFiles = async () => [...WORK_SCREENS, ...(await Promise.all(WORK_FOLDERS.map(async folder =>
+  (await readdir(new URL(`../src/components/${folder}`, import.meta.url))).filter(name => /\.(jsx|js|css)$/.test(name)).map(name => `src/components/${folder}/${name}`)))).flat()];
 const OLD_BLUES = /#(315B78|274D68|172F43|203F56|DDE4E8|BAC9D2|41779B|457B9F|EEF2F4|96C4E3|101923|192733)|rgba\((49, 91, 120|23, 47, 67)/i;
 
 test('nenhum azul antigo nos arquivos já refeitos', async () => {
-  for (const path of REDONE) assert.doesNotMatch(await read(path), OLD_BLUES, path);
+  for (const path of [...REDONE, ...await workFiles()]) assert.doesNotMatch(await read(path), OLD_BLUES, path);
+});
+
+test('telas de trabalho sem etiqueta em maiúsculas, degradê decorativo ou dourado', async () => {
+  const files = await workFiles();
+  assert.ok(files.length > 40, 'as pastas foram lidas');
+  for (const path of files) assert.doesNotMatch(await read(path), /\buppercase\b|\bbg-gradient-|#(C08C35|E2B867|D99A35)/i, path);
 });

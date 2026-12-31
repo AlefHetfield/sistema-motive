@@ -24,15 +24,15 @@ export default function PropertyImportModal({ onClose, onImport, isImporting }) 
           <button type="button" onClick={onClose} aria-label="Fechar" className="rounded-lg p-2 text-gray-400 hover:bg-gray-100"><X className="h-5 w-5" /></button>
         </header>
         <div className="p-5">
-          <div className="mb-4 flex gap-3 rounded-xl border border-blue-200 bg-blue-50 p-4 text-sm leading-6 text-blue-800"><MapPinned className="mt-0.5 h-5 w-5 shrink-0" /><p>No My Maps, abra o menu do mapa e escolha <strong>Exportar para KML/KMZ</strong>. Para preservar os pins, prefira o formato KML. Também aceitamos CSV de uma camada.</p></div>
-          <label className={`flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed p-8 text-center transition ${file ? 'border-emerald-300 bg-emerald-50' : 'border-gray-200 bg-gray-50 hover:border-primary/40 hover:bg-primary/5'}`}>
-            {file ? <FileUp className="h-9 w-9 text-emerald-600" /> : <Upload className="h-9 w-9 text-gray-400" />}
+          <div className="mb-4 flex gap-3 rounded-lg bg-slate-50 p-4 text-sm leading-6 text-slate-700"><MapPinned className="mt-0.5 h-5 w-5 shrink-0" /><p>No My Maps, abra o menu do mapa e escolha <strong>Exportar para KML/KMZ</strong>. Para preservar os pins, prefira o formato KML. Também aceitamos CSV de uma camada.</p></div>
+          <label className={`flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed p-8 text-center transition ${file ? 'border-primary/40 bg-primary/5' : 'border-gray-200 bg-gray-50 hover:border-primary/40 hover:bg-primary/5'}`}>
+            {file ? <FileUp className="h-9 w-9 text-primary" /> : <Upload className="h-9 w-9 text-gray-400" />}
             <span className="mt-3 text-sm font-bold text-gray-800">{file ? file.name : 'Selecionar arquivo KML ou CSV'}</span>
             <span className="mt-1 text-xs text-gray-500">Limite de 2.000 imóveis por importação</span>
             <input type="file" accept=".kml,.csv,text/csv,application/vnd.google-earth.kml+xml" onChange={event => setFile(event.target.files?.[0] || null)} className="hidden" />
           </label>
         </div>
-        <footer className="flex justify-end gap-2 border-t border-gray-100 bg-gray-50 px-5 py-4">
+        <footer className="flex justify-end gap-2 border-t border-gray-100 px-5 py-4">
           <button type="button" onClick={onClose} className="rounded-xl px-4 py-2.5 text-sm font-bold text-gray-600 hover:bg-gray-200">Cancelar</button>
           <button type="submit" disabled={!file || isImporting} className="inline-flex items-center gap-2 rounded-xl bg-primary px-5 py-2.5 text-sm font-bold text-white disabled:opacity-50">{isImporting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}{isImporting ? 'Importando...' : 'Importar imóveis'}</button>
         </footer>
