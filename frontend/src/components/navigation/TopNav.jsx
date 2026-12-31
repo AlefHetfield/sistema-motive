@@ -1,8 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { ChevronDown } from 'lucide-react';
-import logoDark from '../../assets/logo-wordmark-dark.png';
-import logoLight from '../../assets/logo-light.png';
+import logoSymbol from '../../assets/logo-symbol.png';
 import { groupItems, splitDesktop } from '../../utils/navigation';
 import AccountPanel from './AccountPanel';
 import useDisclosure from './useDisclosure';
@@ -67,7 +66,9 @@ function AccountMenu({ user, items, onLogout }) {
   );
 }
 
-// Menu do computador. `children` fica à direita, antes da conta (as notificações).
+// Menu do computador, só com o símbolo: no tamanho da barra a assinatura do logo não se lê, e ele inteiro está na
+// entrada. No tema escuro o grafite do símbolo vira cinza-claro (invert + hue-rotate) e o azul continua azul.
+// `children` fica à direita, antes da conta (as notificações).
 export default function TopNav({ items, user, onLogout, children }) {
   const { pathname } = useLocation();
   const limit = useSyncExternalStore(subscribe, barLimit);
@@ -75,8 +76,7 @@ export default function TopNav({ items, user, onLogout, children }) {
   return (
     <header className="top-nav">
       <Link to="/" aria-label="Motive, página inicial" className="mr-3 flex shrink-0 items-center rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary xl:mr-5">
-        <img src={logoDark} alt="" className="h-8 w-auto compact:h-7 dark:hidden" />
-        <img src={logoLight} alt="" className="hidden h-8 w-auto compact:h-7 dark:block" />
+        <img src={logoSymbol} alt="" className="h-7 w-auto compact:h-6 dark:hue-rotate-180 dark:invert" />
       </Link>
       <nav aria-label="Menu principal" className="flex min-w-0 flex-1 items-center">
         {direct.map(({ to, label, menuLabel }) => <Link key={to} to={to} aria-current={to === pathname ? 'page' : undefined} className="top-nav-link">{menuLabel || label}</Link>)}
