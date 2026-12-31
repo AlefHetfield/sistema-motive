@@ -530,7 +530,7 @@ const Settings = () => {
                                 <li><strong className="text-primary">4.</strong> Faça um novo deploy do servidor.</li>
                             </ol>
                         </div>
-                        <div className="mt-5 flex flex-wrap gap-2"><Link to="/agenda" className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-primary px-4 text-sm font-bold text-white hover:bg-[#274D68]"><CalendarDays className="h-4 w-4" />Abrir agenda</Link><a href="https://console.cloud.google.com/apis/library/calendar-json.googleapis.com" target="_blank" rel="noreferrer" className="inline-flex h-10 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-sm font-bold text-slate-700 hover:bg-slate-50">Abrir Google Cloud <ExternalLink className="h-4 w-4" /></a></div>
+                        <div className="mt-5 flex flex-wrap gap-2"><Link to="/agenda" className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-primary px-4 text-sm font-bold text-white hover:bg-primary-hover"><CalendarDays className="h-4 w-4" />Abrir agenda</Link><a href="https://console.cloud.google.com/apis/library/calendar-json.googleapis.com" target="_blank" rel="noreferrer" className="inline-flex h-10 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-sm font-bold text-slate-700 hover:bg-slate-50">Abrir Google Cloud <ExternalLink className="h-4 w-4" /></a></div>
                     </div>
                 )}
             </div>

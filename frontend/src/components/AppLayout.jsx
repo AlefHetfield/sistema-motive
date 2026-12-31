@@ -324,7 +324,7 @@ const AppLayout = () => {
     };
 
     return (
-        <div id="app-structure" className="flex h-dvh w-full min-w-0 overflow-hidden bg-[#EEF2F4]">
+        <div id="app-structure" className="flex h-dvh w-full min-w-0 overflow-hidden bg-gray-100">
             {mobile && <button type="button" tabIndex={-1} aria-hidden={!mobileOpen} aria-label="Fechar menu" onClick={() => setMobileMenu(false)} className={`fixed inset-0 z-[79] bg-slate-950/50 transition-opacity duration-200 motion-reduce:transition-none ${mobileOpen ? 'pointer-events-auto opacity-100' : 'pointer-events-none opacity-0'}`} />}
             {/* Sidebar (Menu Lateral) - Overlay com expansão ao hover */}
             <aside 
@@ -456,7 +456,7 @@ const AppLayout = () => {
                     <div className="flex shrink-0 items-center gap-2 lg:gap-3">
                         <ThemeMenu />
                         {isAuthenticated && user?.id && <TaskNotifications key={user.id} userId={user.id} suppressPrompts={suppressTaskPrompts} />}
-                        <div className="hidden border-l border-[#DDE4E8] pl-4 text-right lg:block">
+                        <div className="hidden border-l border-gray-200 pl-4 text-right lg:block">
                             <p className="font-semibold text-sm text-gray-800">{user?.nome || 'Usuário'}</p>
                             <p className="text-xs text-gray-500">
                                 {user?.email || ''} 

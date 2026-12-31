@@ -54,7 +54,7 @@ export default function WatermarkPanel({ settings, onChange, disabled = false })
       </div>
       <button type="button" role="switch" aria-checked={on} aria-labelledby={`${baseId}-title`} aria-describedby={`${baseId}-status`} disabled={disabled}
         onClick={() => onChange({ enabled: !on })}
-        className={`relative mt-0.5 inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/25 disabled:cursor-not-allowed disabled:opacity-60 ${on ? 'bg-[#315B78]' : 'bg-slate-300'}`}>
+        className={`relative mt-0.5 inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/25 disabled:cursor-not-allowed disabled:opacity-60 ${on ? 'bg-primary' : 'bg-slate-300'}`}>
         <span aria-hidden="true" className={`inline-block h-5 w-5 rounded-full bg-[#fff] shadow transition-transform ${on ? 'translate-x-[22px]' : 'translate-x-0.5'}`} />
       </button>
     </div>

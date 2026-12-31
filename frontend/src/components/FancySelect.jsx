@@ -135,7 +135,7 @@ export default function FancySelect({
         aria-label={ariaLabel}
         aria-haspopup="listbox"
         aria-expanded={open}
-        className={`ui-select-trigger flex w-full items-center justify-between rounded-xl border border-[#DDE4E8] bg-white text-sm shadow-[0_1px_2px_rgba(23,47,67,0.04)] outline-none transition-all focus:border-primary focus:ring-4 focus:ring-primary/10 ${size === 'compact' ? 'h-10 px-3' : 'h-11 px-3.5'} ${disabled ? 'cursor-not-allowed bg-gray-100 text-gray-400 opacity-70' : 'cursor-pointer hover:border-[#BAC9D2] hover:bg-slate-50/60'}`}
+        className={`ui-select-trigger flex w-full items-center justify-between rounded-xl border border-gray-200 bg-white text-sm shadow-[0_1px_2px_rgba(23,47,67,0.04)] outline-none transition-all focus:border-primary focus:ring-4 focus:ring-primary/10 ${size === 'compact' ? 'h-10 px-3' : 'h-11 px-3.5'} ${disabled ? 'cursor-not-allowed bg-gray-100 text-gray-400 opacity-70' : 'cursor-pointer hover:border-gray-300 hover:bg-slate-50/60'}`}
       >
         <span id={valueId} className={`flex min-w-0 items-center gap-2 ${selected ? 'text-gray-800' : 'text-gray-500'}`}>
           {selected?.icon}
@@ -145,7 +145,7 @@ export default function FancySelect({
       </button>
 
       {open && (
-        <div role="listbox" aria-label={ariaLabel} className={`ui-select-menu ${inlineMenu ? 'relative mt-2' : `absolute z-[70] min-w-full ${dropUp ? 'bottom-full mb-2' : 'mt-2'}`} overflow-hidden rounded-2xl border border-[#DDE4E8] bg-white/95 p-1.5 shadow-[0_18px_45px_rgba(23,47,67,0.18)] backdrop-blur-xl`}>
+        <div role="listbox" aria-label={ariaLabel} className={`ui-select-menu ${inlineMenu ? 'relative mt-2' : `absolute z-[70] min-w-full ${dropUp ? 'bottom-full mb-2' : 'mt-2'}`} overflow-hidden rounded-2xl border border-gray-200 bg-white/95 p-1.5 shadow-[0_18px_45px_rgba(23,47,67,0.18)] backdrop-blur-xl`}>
           {searchable && (
             <div className="relative mb-1.5">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />

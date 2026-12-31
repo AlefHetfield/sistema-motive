@@ -5,7 +5,7 @@ import { MAX_ZOOM } from '../../utils/stageZoom';
 
 const toolButton = 'inline-flex min-h-10 items-center gap-1.5 rounded-lg px-2 text-sm sm:px-3 font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 disabled:cursor-default disabled:opacity-40';
 const plain = `${toolButton} text-gray-600 hover:bg-slate-100 hover:text-gray-900 disabled:hover:bg-transparent`;
-const solid = `${toolButton} bg-primary text-white hover:bg-[#274D68]`;
+const solid = `${toolButton} bg-primary text-white hover:bg-primary-hover`;
 const icon = 'h-10 w-9 place-items-center sm:w-10 rounded-lg text-gray-600 transition hover:bg-slate-100 hover:text-gray-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 disabled:cursor-default disabled:opacity-40 disabled:hover:bg-transparent';
 const bar = 'flex min-h-14 flex-wrap items-center gap-x-1 gap-y-1 sm:gap-x-2 border-t border-slate-200 bg-white px-2 py-2 sm:px-3';
 

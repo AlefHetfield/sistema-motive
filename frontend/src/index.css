@@ -61,94 +61,68 @@ body { overflow-x: hidden; }
     }
 }
 
-/* Estilos personalizados e paleta de cores do logo */
+/* As cores (--color-*) vêm de theme/palette.js pelo tailwind.config.js. */
 :root {
-    --color-primary: #315B78; /* Azul petróleo Motive */
-    --color-primary-hover: #274D68;
-    --color-secondary: #172F43; /* Azul profundo */
-    --color-accent: #D99A35; /* Dourado de destaque */
-    --color-background: #F6F8F9;
-    --color-surface: #FFFFFF;
-    --color-text-primary: #17212B;
-    --color-text-secondary: #667583;
-    --color-border: #DDE4E8;
-    --shadow-surface: 0 1px 2px rgba(23, 47, 67, 0.035), 0 7px 20px rgba(23, 47, 67, 0.035);
+    /* Inclinação das barras do logo. */
+    --slant: -24deg;
+    --bottom-nav: 0px;
+    --shadow-floating: 0 1px 2px rgb(7 44 40 / 0.08), 0 16px 40px rgb(7 44 40 / 0.16);
+}
+
+:root[data-theme="dark"] {
+    --shadow-floating: 0 1px 2px rgb(0 0 0 / 0.3), 0 16px 40px rgb(0 0 0 / 0.45);
 }
 
 body {
-    font-family: 'Geist Variable', -apple-system, BlinkMacSystemFont, sans-serif;
+    font-family: 'Archivo Variable', Archivo, system-ui, sans-serif;
+    font-optical-sizing: auto;
     background-color: var(--color-background);
     color: var(--color-text-primary);
 }
 
-/* Superfícies compartilhadas entre as ferramentas do sistema. */
+/* Folha: superfície de leitura contínua, sem sombra nem contorno. O fundo névoa já a separa. */
 .app-card {
-    border-color: var(--color-border);
-    box-shadow: var(--shadow-surface);
+    border-color: transparent;
+    box-shadow: none;
 }
 
-.app-card-interactive {
-    transition: border-color 180ms ease, box-shadow 180ms ease, transform 180ms ease;
-}
+.app-card-interactive { transition: background-color 160ms ease; }
+.app-card-interactive:hover { background-color: var(--color-control-hover); }
 
-.app-card-interactive:hover {
-    border-color: rgba(49, 91, 120, 0.28);
-    box-shadow: 0 14px 34px rgba(23, 47, 67, 0.09);
-    transform: translateY(-1px);
-}
+.workspace-canvas { background: var(--color-background); }
 
-.workspace-topbar {
-    background: rgba(246, 248, 249, 0.9);
-    border-bottom: 1px solid rgba(221, 228, 232, 0.72);
-    backdrop-filter: blur(16px);
-}
-
-.workspace-canvas {
-    background:
-        radial-gradient(circle at 92% 0%, rgba(49, 91, 120, 0.055), transparent 27rem),
-        linear-gradient(180deg, rgba(255, 255, 255, 0.18), transparent 18rem),
-        var(--color-background);
-}
-
-.workspace-section {
-    border-top: 1px solid var(--color-border);
-}
+.workspace-section { border-top: 1px solid var(--color-border); }
 
 .app-page-title {
     color: var(--color-text-primary);
-    font-weight: 750;
-    letter-spacing: -0.025em;
+    font-weight: 650;
+    font-stretch: 125%;
+    letter-spacing: -0.015em;
 }
 
-.app-page-description {
-    color: var(--color-text-secondary);
+.app-page-description { color: var(--color-text-secondary); }
+
+/* O que flutua sobre a página: menus e painéis. */
+.app-floating {
+    border: 1px solid var(--color-border);
+    background: var(--color-surface-raised);
+    box-shadow: var(--shadow-floating);
 }
 
 @media (prefers-reduced-motion: reduce) {
     .app-card-interactive { transition: none; }
-    .app-card-interactive:hover { transform: none; }
 }
 
 /* Cores customizadas para o Tailwind */
-.bg-primary { background-color: var(--color-primary); }
-.text-primary { color: var(--color-primary); }
-.border-primary { border-color: var(--color-primary); }
-.bg-secondary { background-color: var(--color-secondary); }
-.text-secondary { color: var(--color-secondary); }
-.bg-accent { background-color: var(--color-accent); }
-.text-accent { color: var(--color-accent); }
 .bg-surface { background-color: var(--color-surface); }
 
 .btn-primary {
     background-color: var(--color-primary);
     color: white;
-    /* Efeito de transição mais completo */
-    transition: all 0.2s ease-in-out;
+    transition: background-color 0.16s ease;
 }
 .btn-primary:hover {
     background-color: var(--color-primary-hover);
-    transform: translateY(-2px); /* Efeito sutil de elevação */
-    box-shadow: 0 4px 8px rgba(0,0,0,0.1);
 }
 
 .form-input, .form-select {
@@ -158,7 +132,7 @@ body {
 
 .form-input:focus, .form-select:focus {
     border-color: var(--color-primary);
-    box-shadow: 0 0 0 2px rgba(49, 91, 120, 0.22);
+    box-shadow: 0 0 0 2px rgb(var(--primary-rgb) / 0.22);
     outline: none;
 }
 
@@ -212,32 +186,6 @@ body {
 .scrollbar-hide::-webkit-scrollbar {
     display: none; /* Chrome, Safari */
 }
-/* Scrollbar moderno para Kanban */
-.kanban-scroll {
-  scrollbar-width: thin;
-  scrollbar-color: rgba(59, 130, 246, 0.6) transparent;
-}
-
-.kanban-scroll::-webkit-scrollbar {
-  height: 8px;
-}
-
-.kanban-scroll::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-.kanban-scroll::-webkit-scrollbar-thumb {
-  background: linear-gradient(to right, rgba(59, 130, 246, 0.4), rgba(59, 130, 246, 0.6));
-  border-radius: 4px;
-  border: 2px solid transparent;
-  background-clip: padding-box;
-  transition: all 0.3s ease;
-}
-
-.kanban-scroll::-webkit-scrollbar-thumb:hover {
-  background: linear-gradient(to right, rgba(59, 130, 246, 0.7), rgba(59, 130, 246, 0.85));
-  background-clip: padding-box;
-}
 /* Cores para o <button> de Status */
 .status-badge { transition: background-color 0.3s, color 0.3s; }
 .status-aprovado { background-color: #e5e7eb; color: #374151; } /* Cinza */
@@ -248,24 +196,12 @@ body {
 
 /* Melhoria na legibilidade das tabelas */
 tbody tr:nth-child(even) {
-    background-color: #f9fafb; /* Cor suave para linhas pares (Tailwind gray-50) */
+    background-color: transparent;
 }
 
 /* Efeito de hover para todas as linhas do corpo da tabela */
 tbody tr:hover {
-    background-color: #f3f4f6; /* Cor de hover mais escura (Tailwind gray-100) */
-}
-
-/* Destaque moderno para o item ativo no menu lateral */
-aside nav a.bg-gray-700 {
-    font-weight: 600; /* Deixa o texto mais forte */
-    /* Adiciona uma barra lateral para indicar o item ativo */
-    box-shadow: inset 3px 0 0 0 var(--color-primary);
-}
-
-/* Transição suave para todos os links do menu lateral */
-aside nav a {
-    transition: background-color 0.2s ease-in-out, color 0.2s ease-in-out;
+    background-color: var(--color-control-hover);
 }
 
 /* Toast Notifications */
@@ -299,13 +235,11 @@ aside nav a {
     padding-top: 0.75rem;
     padding-bottom: 0.75rem;
     font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
 }
 
 /* Refinamento dos inputs de login */
 #login-page .form-input:focus {
-    box-shadow: 0 0 0 3px rgba(49, 91, 120, 0.28), 0 1px 2px 0 rgba(0, 0, 0, 0.05);
+    box-shadow: 0 0 0 3px rgb(var(--primary-rgb) / 0.22);
 }
 
 /* Estilos para o Gerador de Recibos */
@@ -331,8 +265,7 @@ aside nav a {
     transition: all 0.3s ease-in-out;
 }
 #generate-pdf-btn:hover {
-    box-shadow: 0 7px 14px rgba(49, 91, 120, 0.18), 0 3px 6px rgba(0, 0, 0, 0.08);
-    transform: translateY(-3px);
+    background-color: var(--color-primary-hover);
 }
 
 /* Estilos para o container de filtros */
@@ -343,40 +276,11 @@ aside nav a {
     border: 1px solid var(--color-border);
 }
 
-/* Scrollbar moderno para Kanban - Estilo Pílula */
-.kanban-scroll {
-  scrollbar-width: thin;
-  scrollbar-color: #315B78 transparent;
-}
-
-.kanban-scroll::-webkit-scrollbar {
-  height: 12px;
-}
-
-.kanban-scroll::-webkit-scrollbar-track {
-  background: rgba(49, 91, 120, 0.08);
-  border-radius: 10px;
-}
-
-.kanban-scroll::-webkit-scrollbar-thumb {
-  background: #315B78;
-  border-radius: 10px;
-  border: 3px solid transparent;
-  background-clip: padding-box;
-  box-shadow: 0 2px 6px rgba(49, 91, 120, 0.22);
-  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-  min-width: 40px;
-}
-
-.kanban-scroll::-webkit-scrollbar-thumb:hover {
-  background: #274D68;
-  box-shadow: 0 4px 12px rgba(49, 91, 120, 0.3);
-}
-
-.kanban-scroll::-webkit-scrollbar-thumb:active {
-  background: #203F56;
-  box-shadow: 0 2px 8px rgba(49, 91, 120, 0.35);
-}
+/* Barra de rolagem do Kanban: fina, na cor da marca. */
+.kanban-scroll { scrollbar-width: thin; scrollbar-color: rgb(var(--primary-rgb) / 0.55) transparent; }
+.kanban-scroll::-webkit-scrollbar { height: 10px; }
+.kanban-scroll::-webkit-scrollbar-thumb { border: 3px solid transparent; border-radius: 10px; background: rgb(var(--primary-rgb) / 0.55); background-clip: padding-box; }
+.kanban-scroll::-webkit-scrollbar-thumb:hover { background: rgb(var(--primary-rgb) / 0.8); background-clip: padding-box; }
 
 /* Tarefas: estrela e Meu dia aparecem ao passar o mouse no computador.
    Continuam visíveis quando ativos (estrela marcada, no Meu dia) ou com foco do teclado. */

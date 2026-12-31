@@ -32,7 +32,7 @@ const checkDom = theme => {
   assert.equal(rootElement.dataset.theme, theme);
   assert.equal(rootElement.classList.contains('dark'), theme === 'dark');
   assert.equal(rootElement.style.colorScheme, theme);
-  assert.equal(document.querySelector('meta[name="theme-color"]').content, theme === 'dark' ? '#101820' : '#F6F8F9');
+  assert.equal(document.querySelector('meta[name="theme-color"]').content, theme === 'dark' ? '#162A26' : '#FFFFFF');
   assert.ok(rootElement.classList.contains('existing'), 'Classes alheias ao tema são preservadas');
 };
 const bundlePath = fileURLToPath(new URL(`.verify-theme-${randomUUID()}.mjs`, import.meta.url));

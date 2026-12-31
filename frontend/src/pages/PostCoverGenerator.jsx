@@ -189,7 +189,7 @@ const canShareFiles = count => typeof navigator !== 'undefined' && typeof naviga
 function Field({ label, prefix, id, inputRef, ...props }) {
   return <div>
     <label htmlFor={id} className={formLabelClass}>{label}</label>
-    <div className="app-control flex h-11 items-center overflow-hidden rounded-xl border border-[#DDE4E8] bg-white/95 transition focus-within:border-primary focus-within:ring-4 focus-within:ring-primary/10 hover:border-[#BAC9D2]">
+    <div className="app-control flex h-11 items-center overflow-hidden rounded-xl border border-gray-200 bg-white/95 transition focus-within:border-primary focus-within:ring-4 focus-within:ring-primary/10 hover:border-gray-300">
       {prefix && <span className="pl-3.5 text-sm font-bold text-gray-400" aria-hidden="true">{prefix}</span>}
       <input ref={inputRef} id={id} type="text" autoComplete="off" {...props} className="h-full min-w-0 flex-1 bg-transparent px-3 text-sm text-gray-800 outline-none placeholder:text-gray-400" />
     </div>
@@ -908,7 +908,7 @@ export default function PostCoverGenerator() {
               <p id={fieldId('realce-status')} className="mt-0.5 text-xs leading-5 text-gray-500" aria-live="polite">{enhanceStatusText({ enhance, photos, enhancing, enhanced, failed: enhanceFailed })}</p>
             </div>
             <button type="button" role="switch" aria-checked={enhance} aria-labelledby={fieldId('realce')} aria-describedby={fieldId('realce-status')} onClick={() => setEnhance(on => !on)}
-              className={`relative mt-0.5 inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/25 ${enhance ? 'bg-[#315B78]' : 'bg-slate-300'}`}>
+              className={`relative mt-0.5 inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/25 ${enhance ? 'bg-primary' : 'bg-slate-300'}`}>
               <span aria-hidden="true" className={`inline-block h-5 w-5 rounded-full bg-[#fff] shadow transition-transform ${enhance ? 'translate-x-[22px]' : 'translate-x-0.5'}`} />
             </button>
           </div>

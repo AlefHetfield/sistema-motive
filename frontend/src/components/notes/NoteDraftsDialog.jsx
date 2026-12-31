@@ -27,7 +27,7 @@ function DraftItem({ draft, onChanged }) {
 
 export default function NoteDraftsDialog({ drafts, onChanged, onClose }) {
   return <NoteDialog titleId="note-drafts-title" onClose={onClose}>
-    <div className="flex items-center gap-3 p-5 border-b border-slate-100"><FileClock size={20} className="text-[#315b78]" /><h2 id="note-drafts-title" className="font-semibold flex-1">Recuperar rascunhos locais</h2><button className="note-icon" onClick={onClose} aria-label="Fechar rascunhos"><X size={20} /></button></div>
+    <div className="flex items-center gap-3 p-5 border-b border-slate-100"><FileClock size={20} className="text-primary" /><h2 id="note-drafts-title" className="font-semibold flex-1">Recuperar rascunhos locais</h2><button className="note-icon" onClick={onClose} aria-label="Fechar rascunhos"><X size={20} /></button></div>
     <div className="p-5 space-y-4"><p className="text-sm text-slate-500 leading-6">Estes textos ficaram pendentes nesta aba. Você pode copiá-los mesmo que a nota original tenha sido excluída ou seu acesso tenha mudado.</p><p className="text-xs text-amber-800 bg-amber-50 rounded-xl p-3 leading-5">Rascunhos são temporários e ficam disponíveis por até 30 minutos. Copie o texto que deseja preservar. Nenhuma cópia será salva automaticamente.</p>{drafts.length ? drafts.map(draft => <DraftItem key={draft.key} draft={draft} onChanged={onChanged} />) : <p className="py-8 text-center text-sm text-slate-400">Nenhum rascunho pendente nesta aba.</p>}</div>
   </NoteDialog>;
 }

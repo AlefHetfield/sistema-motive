@@ -980,7 +980,7 @@ export default function PhotoEditor() {
 
       <Section title="Baixar">
         {presetPicker}
-        {(stamp || original) && <p className="flex items-center gap-1.5 text-xs font-semibold text-[#315B78]">
+        {(stamp || original) && <p className="flex items-center gap-1.5 text-xs font-semibold text-primary">
           {stamp ? <Stamp className="h-3.5 w-3.5" aria-hidden="true" /> : <Images className="h-3.5 w-3.5" aria-hidden="true" />}
           {original ? (stamp ? "Originais, com marca d'água" : 'Originais, sem realce') : "Com marca d'água"}
         </p>}

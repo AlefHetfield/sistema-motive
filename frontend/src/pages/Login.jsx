@@ -189,7 +189,7 @@ const Login = () => {
                         {useRememberedEmail ? (
                             <div>
                                 <p className={formLabelClass}>Entrando como</p>
-                                <div className="flex h-11 items-center gap-2.5 rounded-xl border border-[#DDE4E8] bg-gray-50 pl-2 pr-1.5">
+                                <div className="flex h-11 items-center gap-2.5 rounded-xl border border-gray-200 bg-gray-50 pl-2 pr-1.5">
                                     <span aria-hidden="true" className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-bold uppercase text-primary">
                                         {email.charAt(0)}
                                     </span>

@@ -46,7 +46,7 @@ import {
 
 const MONTHS = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
 const WEEKDAYS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
-const inputClass = 'h-11 w-full rounded-xl border border-[#DDE4E8] bg-white px-3.5 text-sm text-slate-800 outline-none transition focus:border-primary focus:ring-4 focus:ring-primary/10';
+const inputClass = 'h-11 w-full rounded-xl border border-gray-200 bg-white px-3.5 text-sm text-slate-800 outline-none transition focus:border-primary focus:ring-4 focus:ring-primary/10';
 
 const dateKey = date => {
   const year = date.getFullYear();
@@ -137,10 +137,10 @@ const eventTypeInfo = value => EVENT_TYPES.find(type => type.value === value) ||
 // Ordem: visita, captação, engenharia, folga, outros.
 // "ring" contorna as iniciais do corretor no mês.
 const TYPE_PALETTE = [
-  { dot: 'bg-sky-500', ring: 'ring-sky-400', bar: 'border-l-sky-500 dark:!border-l-sky-400', pastBar: 'border-l-sky-300 dark:!border-l-sky-600', soft: 'bg-sky-50 dark:!bg-[#1e3f53]', text: 'text-sky-900 dark:!text-sky-50' },
-  { dot: 'bg-emerald-500', ring: 'ring-emerald-400', bar: 'border-l-emerald-500 dark:!border-l-emerald-400', pastBar: 'border-l-emerald-300 dark:!border-l-emerald-600', soft: 'bg-emerald-50 dark:!bg-[#1d4343]', text: 'text-emerald-900 dark:!text-emerald-50' },
-  { dot: 'bg-amber-500', ring: 'ring-amber-400', bar: 'border-l-amber-500 dark:!border-l-amber-400', pastBar: 'border-l-amber-300 dark:!border-l-amber-600', soft: 'bg-amber-50 dark:!bg-[#3d3f31]', text: 'text-amber-900 dark:!text-amber-50' },
-  { dot: 'bg-violet-500', ring: 'ring-violet-400', bar: 'border-l-violet-500 dark:!border-l-violet-400', pastBar: 'border-l-violet-300 dark:!border-l-violet-600', soft: 'bg-violet-50 dark:!bg-[#303753]', text: 'text-violet-900 dark:!text-violet-50' },
+  { dot: 'bg-evento-azul-500', ring: 'ring-evento-azul-400', bar: 'border-l-evento-azul-500 dark:!border-l-evento-azul-400', pastBar: 'border-l-evento-azul-300 dark:!border-l-evento-azul-600', soft: 'bg-evento-azul-50 dark:!bg-[#1e3f53]', text: 'text-evento-azul-900 dark:!text-evento-azul-50' },
+  { dot: 'bg-evento-verde-500', ring: 'ring-evento-verde-400', bar: 'border-l-evento-verde-500 dark:!border-l-evento-verde-400', pastBar: 'border-l-evento-verde-300 dark:!border-l-evento-verde-600', soft: 'bg-evento-verde-50 dark:!bg-[#1d4343]', text: 'text-evento-verde-900 dark:!text-evento-verde-50' },
+  { dot: 'bg-evento-ambar-500', ring: 'ring-evento-ambar-400', bar: 'border-l-evento-ambar-500 dark:!border-l-evento-ambar-400', pastBar: 'border-l-evento-ambar-300 dark:!border-l-evento-ambar-600', soft: 'bg-evento-ambar-50 dark:!bg-[#3d3f31]', text: 'text-evento-ambar-900 dark:!text-evento-ambar-50' },
+  { dot: 'bg-evento-roxo-500', ring: 'ring-evento-roxo-400', bar: 'border-l-evento-roxo-500 dark:!border-l-evento-roxo-400', pastBar: 'border-l-evento-roxo-300 dark:!border-l-evento-roxo-600', soft: 'bg-evento-roxo-50 dark:!bg-[#303753]', text: 'text-evento-roxo-900 dark:!text-evento-roxo-50' },
   { dot: 'bg-slate-400', ring: 'ring-slate-400', bar: 'border-l-slate-400 dark:!border-l-slate-400', pastBar: 'border-l-slate-300 dark:!border-l-slate-600', soft: 'bg-slate-100 dark:!bg-[#2d3b48]', text: 'text-slate-800 dark:!text-slate-100' },
 ];
 // Passado: cinza e legível nos dois temas; a barra à esquerda mantém, mais clara, a cor do tipo.

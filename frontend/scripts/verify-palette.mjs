@@ -1,0 +1,53 @@
+// Paleta do sistema: valores aprovados, contraste dos textos e nenhum resto do azul antigo nas telas refeitas.
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { test } from 'node:test';
+import { brand, contrast, darkTheme, lightTheme, scales } from '../src/theme/palette.js';
+
+const read = path => readFile(new URL(`../${path}`, import.meta.url), 'utf8');
+const MINIMUM = 4.5;
+const readable = (text, background, where) => {
+  const ratio = contrast(text, background);
+  assert.ok(ratio >= MINIMUM, `${where}: ${text} em ${background} tem ${ratio.toFixed(2)}:1`);
+};
+
+test('as cores da marca são as aprovadas', () => {
+  assert.deepEqual(brand, { mata: '#0E4D45', menta: '#CFEBDD', grafite: '#343F4D', nevoa: '#EDF1F0', folha: '#FFFFFF', tijolo: '#C8501E' });
+});
+
+test('contrast segue a fórmula da WCAG', () => {
+  assert.equal(contrast('#000000', '#FFFFFF'), 21);
+  assert.equal(contrast('#FFFFFF', '#FFFFFF'), 1);
+});
+
+test('texto legível em toda escala: tons 400 a 900 no branco, 700 no tom 50 e 100, branco nos tons cheios', () => {
+  for (const [name, scale] of Object.entries(scales)) {
+    for (const step of [600, 700, 800, 900]) readable(scale[step], '#FFFFFF', `${name}-${step} no branco`);
+    readable(scale[700], scale[50], `${name}-700 em ${name}-50`);
+    readable(scale[700], scale[100], `${name}-700 em ${name}-100`);
+    readable('#FFFFFF', scale[600], `branco em ${name}-600`);
+  }
+  for (const step of [400, 500]) readable(scales.grafite[step], '#FFFFFF', `grafite-${step} no branco`);
+  readable(scales.grafite[500], brand.nevoa, 'texto secundário na névoa');
+  readable('#FFFFFF', brand.tijolo, 'branco no tijolo');
+});
+
+test('texto legível nas superfícies dos dois temas', () => {
+  for (const [name, theme] of Object.entries({ claro: lightTheme, escuro: darkTheme })) {
+    for (const surface of ['background', 'surface', 'surface-muted', 'surface-raised']) {
+      for (const text of ['text-primary', 'text-secondary', 'text-muted', 'link', 'alert']) readable(theme[text], theme[surface], `${name}: ${text} em ${surface}`);
+    }
+    readable('#FFFFFF', theme.primary, `${name}: branco no botão principal`);
+  }
+});
+
+// Cada etapa do visual novo acrescenta aqui os arquivos que refez.
+const REDONE = [
+  'index.html', 'tailwind.config.js', 'src/index.css', 'src/theme.css', 'src/toasts.css', 'src/utils/theme.js',
+  'src/components/ui/Button.jsx', 'src/components/ui/styles.js',
+];
+const OLD_BLUES = /#(315B78|274D68|172F43|203F56|DDE4E8|BAC9D2|41779B|457B9F|EEF2F4|96C4E3|101923|192733)|rgba\((49, 91, 120|23, 47, 67)/i;
+
+test('nenhum azul antigo nos arquivos já refeitos', async () => {
+  for (const path of REDONE) assert.doesNotMatch(await read(path), OLD_BLUES, path);
+});

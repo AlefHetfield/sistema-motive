@@ -1,4 +1,10 @@
+import tailwindColors from 'tailwindcss/colors.js';
 import plugin from 'tailwindcss/plugin.js';
+import { darkTheme, lightTheme, rgbChannels, scales } from './src/theme/palette.js';
+
+// Variáveis de CSS de cada tema: --color-surface e, para as cores com transparência, --surface-rgb.
+const themeVariables = theme => Object.fromEntries(Object.entries(theme).flatMap(([name, hex]) => [[`--color-${name}`, hex], [`--${name}-rgb`, rgbChannels(hex)]]));
+const themed = name => `rgb(var(--${name}-rgb) / <alpha-value>)`;
 
 /** @type {import('tailwindcss').Config} */
 export default {
@@ -13,12 +19,29 @@ export default {
         // No modo compacto a base encolhe, mas a letra pequena para em 11px.
         xs: ['max(11px, 0.75rem)', { lineHeight: '1rem' }],
       },
+      fontFamily: {
+        sans: ['"Archivo Variable"', 'Archivo', 'system-ui', 'sans-serif'],
+      },
+      // Cantos discretos: a forma marcante é a inclinação do logo, não o arredondamento.
+      borderRadius: {
+        DEFAULT: '3px', md: '4px', lg: '5px', xl: '6px', '2xl': '8px', '3xl': '12px',
+      },
       colors: {
-        primary: '#315B78',
-        secondary: '#172F43',
-        accent: '#D99A35',
+        primary: { DEFAULT: themed('primary'), hover: themed('primary-hover') },
+        secondary: scales.mata[800],
+        accent: scales.mata[200],
         surface: '#FFFFFF',
-        background: '#F4F6F7',
+        background: themed('background'),
+        menta: scales.mata[200],
+        ...scales,
+        // As telas usam os nomes do Tailwind; aqui eles apontam para a paleta do sistema.
+        gray: scales.grafite, slate: scales.grafite, zinc: scales.grafite, neutral: scales.grafite, stone: scales.grafite,
+        green: scales.mata, emerald: scales.mata, teal: scales.mata,
+        amber: scales.tijolo, orange: scales.tijolo, yellow: scales.tijolo,
+        blue: scales.aco, sky: scales.aco, cyan: scales.aco, indigo: scales.aco, violet: scales.aco, purple: scales.aco,
+        red: scales.rubi, rose: scales.rubi,
+        // Na agenda a cor identifica o tipo do compromisso, por isso cada tipo tem a sua.
+        evento: { azul: tailwindColors.sky, verde: tailwindColors.emerald, ambar: tailwindColors.amber, roxo: tailwindColors.violet },
       },
       animation: {
         // Animações customizadas
@@ -79,8 +102,8 @@ export default {
           '100%': { backgroundPosition: '1000px 0' },
         },
         glow: {
-          '0%, 100%': { boxShadow: '0 0 5px rgba(49, 91, 120, 0.45)' },
-          '50%': { boxShadow: '0 0 20px rgba(49, 91, 120, 0.75)' },
+          '0%, 100%': { boxShadow: '0 0 5px rgb(var(--primary-rgb) / 0.45)' },
+          '50%': { boxShadow: '0 0 20px rgb(var(--primary-rgb) / 0.75)' },
         },
         wiggle: {
           '0%, 100%': { transform: 'rotate(0deg)' },
@@ -103,6 +126,11 @@ export default {
     },
   },
   plugins: [
+    plugin(({ addBase, addUtilities }) => {
+      addBase({ ':root': themeVariables(lightTheme), ':root[data-theme="dark"]': themeVariables(darkTheme) });
+      // Archivo larga: títulos e números de destaque.
+      addUtilities({ '.font-wide': { 'font-stretch': '116%' }, '.font-display': { 'font-stretch': '125%', 'letter-spacing': '-0.015em' } });
+    }),
     // compact: só no computador e com a interface compacta (utils/interfaceSize.js).
     plugin(({ addVariant }) => addVariant('compact', '@media (min-width: 1024px) { html[data-density="compact"] & }')),
   ],

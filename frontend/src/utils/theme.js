@@ -1,5 +1,5 @@
 export const THEME_STORAGE_KEY = 'motive-theme';
-export const THEME_COLORS = { light: '#F6F8F9', dark: '#101820' };
+export const THEME_COLORS = { light: '#FFFFFF', dark: '#162A26' };
 
 export function normalizeTheme(value) {
   return ['light', 'dark', 'system'].includes(value) ? value : 'system';
