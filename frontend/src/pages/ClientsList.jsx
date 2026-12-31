@@ -16,6 +16,8 @@ import CompleteProcessModal from '../components/CompleteProcessModal';
 import ClientDetailsDrawer from '../components/ClientDetailsDrawer';
 import PauseClientModal from '../components/PauseClientModal';
 import SearchInput from '../components/SearchInput';
+import Band, { BandTabs, BandToggle } from '../components/ui/Band';
+import Button from '../components/ui/Button';
 import StatusBadge from '../components/ui/StatusBadge';
 import useMobileLayout from '../hooks/useMobileLayout';
 import ClientStatusAge from '../components/ClientStatusAge';
@@ -1185,61 +1187,34 @@ const ClientsList = () => {
     }
 
     const tabList = (
-        <div className={`no-scrollbar flex overflow-x-auto ${mobile ? 'w-full' : 'gap-2'}`} role="tablist" aria-label="Situação dos clientes">
-            {[
-                { id: 'active', label: 'Ativos' },
-                { id: 'signed', label: 'Assinados' },
-                { id: 'archived', label: 'Arquivados' },
-            ].map(tab => (
-                <button
-                    key={tab.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={activeTab === tab.id}
-                    onClick={() => {
-                        if (tab.id === activeTab) return;
-                        setActiveTab(tab.id);
-                        // Atalhos, fases e opções de status são de cada aba.
-                        setQuickFilter('');
-                        setPhaseFilter(null);
-                        setFilters(current => ({ ...current, status: '' }));
-                    }}
-                    className={`shrink-0 whitespace-nowrap rounded-lg font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white ${mobile ? 'min-h-11 flex-1 px-2 text-sm' : 'font-display px-3 py-1 text-xl first:-ml-3'} ${
-                        activeTab === tab.id
-                            ? 'text-white'
-                            : 'text-mata-300 hover:text-white'
-                    }`}
-                >
-                    <span className={activeTab === tab.id ? 'border-b-[3px] border-menta pb-1' : 'pb-1'}>{tab.label}</span> <span className="text-sm font-normal tabular-nums [font-stretch:100%]">{tabCounts[tab.id]}</span>
-                </button>
-            ))}
-        </div>
+        <BandTabs
+            label="Situação dos clientes"
+            value={activeTab}
+            tabs={[
+                { value: 'active', label: 'Ativos', count: tabCounts.active },
+                { value: 'signed', label: 'Assinados', count: tabCounts.signed },
+                { value: 'archived', label: 'Arquivados', count: tabCounts.archived },
+            ]}
+            onChange={tab => {
+                setActiveTab(tab);
+                // Atalhos, fases e opções de status são de cada aba.
+                setQuickFilter('');
+                setPhaseFilter(null);
+                setFilters(current => ({ ...current, status: '' }));
+            }}
+        />
     );
 
     const trashButton = (
-        <button
-            type="button"
-            onClick={() => setTrashOpen(true)}
-            aria-label="Lixeira de clientes"
-            title="Lixeira de clientes"
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-menta transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
-        >
+        <Button variant="bandGhost" size="touch" onClick={() => setTrashOpen(true)} aria-label="Lixeira de clientes" title="Lixeira de clientes">
             <Trash2 size={18} aria-hidden="true" />
-        </button>
+        </Button>
     );
 
-    const newClientButton = (
-        <button
-            type="button"
-            onClick={() => handleOpenModal()}
-            aria-label={mobile ? 'Novo cliente' : undefined}
-            title={mobile ? 'Novo cliente' : undefined}
-            className={`flex min-h-11 items-center justify-center gap-2 whitespace-nowrap rounded-lg text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 ${mobile ? 'w-11 bg-primary text-white hover:bg-primary-hover focus-visible:ring-primary/40' : 'bg-menta px-4 py-2.5 text-mata-800 hover:bg-mata-100 focus-visible:ring-white'}`}
-        >
-            <PlusCircle size={mobile ? 20 : 18} aria-hidden="true" />
-            {!mobile && <span>Novo cliente</span>}
-        </button>
-    );
+    // No celular o botão fica ao lado da busca, fora da faixa.
+    const newClientButton = mobile
+        ? <Button size="touch" onClick={() => handleOpenModal()} aria-label="Novo cliente" title="Novo cliente"><PlusCircle size={20} aria-hidden="true" /></Button>
+        : <Button variant="band" onClick={() => handleOpenModal()}><PlusCircle size={18} aria-hidden="true" />Novo cliente</Button>;
 
     const summary = (
         <ClientSummaryStrip
@@ -1257,51 +1232,31 @@ const ClientsList = () => {
     return (
         <div id="active-clients-content" className="min-h-full w-full min-w-0">
             {/* Abas e faixa das etapas rolam com a página; só a busca e os atalhos ficam fixos no topo. */}
-            <div className="process-band">
-            <div className={`mx-auto max-w-[1600px] ${mobile ? 'px-3 pb-4 pt-1' : 'px-7 pb-6 pt-5 compact:px-4 compact:pb-4 compact:pt-3'}`}>
-            {mobile ? <div className="flex items-center gap-1"><div className="min-w-0 flex-1">{tabList}</div>{trashButton}</div> : (
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                    {tabList}
-                    <div className="flex items-center gap-2">
-                        {trashButton}
-                        <div className="flex items-center rounded-lg bg-white/10 p-1" role="group" aria-label="Modo de visualização">
-                            <button
-                                type="button"
-                                aria-pressed={viewMode === 'table'}
-                                onClick={() => changeViewMode('table')}
-                                className={`flex items-center gap-2 rounded-md px-3 py-1.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white ${viewMode === 'table' ? 'bg-menta text-mata-800' : 'text-menta hover:text-white'}`}
-                            >
-                                <List size={16} />
-                                <span>Lista</span>
-                            </button>
-                            <button
-                                type="button"
-                                aria-pressed={viewMode === 'kanban'}
-                                onClick={() => changeViewMode('kanban')}
-                                className={`flex items-center gap-2 rounded-md px-3 py-1.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white ${viewMode === 'kanban' ? 'bg-menta text-mata-800' : 'text-menta hover:text-white'}`}
-                            >
-                                <LayoutGrid size={16} />
-                                <span>Kanban</span>
-                            </button>
-                        </div>
-                        {newClientButton}
+            <Band
+                tabs={tabList}
+                actions={<>
+                    {trashButton}
+                    {!mobile && <BandToggle
+                        label="Modo de visualização"
+                        value={viewMode}
+                        onChange={changeViewMode}
+                        options={[{ value: 'table', label: 'Lista', icon: List }, { value: 'kanban', label: 'Kanban', icon: LayoutGrid }]}
+                    />}
+                    {!mobile && newClientButton}
+                </>}
+            >
+                {trackSteps && (
+                    <div className={mobile ? 'pt-2' : 'pt-5 compact:pt-3'}>
+                        <ProcessTrack
+                            label={track.label}
+                            steps={trackSteps}
+                            activeIndex={activePhase}
+                            onSelect={index => setPhaseFilter(current => (current === index ? null : index))}
+                            actionLabel={(step, pressed) => (pressed ? 'Mostrar todas as fases' : `Mostrar só ${step.label}`)}
+                        />
                     </div>
-                </div>
-            )}
-
-            {trackSteps && (
-                <div className={mobile ? 'pt-2' : 'pt-5 compact:pt-3'}>
-                    <ProcessTrack
-                        label={track.label}
-                        steps={trackSteps}
-                        activeIndex={activePhase}
-                        onSelect={index => setPhaseFilter(current => (current === index ? null : index))}
-                        actionLabel={(step, pressed) => (pressed ? 'Mostrar todas as fases' : `Mostrar só ${step.label}`)}
-                    />
-                </div>
-            )}
-            </div>
-            </div>
+                )}
+            </Band>
 
             <div className={`mx-auto max-w-[1600px] ${mobile ? 'px-3 pb-3' : 'px-7 pb-7 compact:px-4 compact:pb-4'}`}>
             <section ref={setToolbarElement} aria-label="Ferramentas de clientes" className={`clients-toolbar sticky top-0 z-40 ${mobile ? 'py-3' : 'py-4 compact:py-3'}`}>

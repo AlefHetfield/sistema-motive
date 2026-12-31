@@ -8,9 +8,9 @@ import { SIMULATOR_BRADESCO_ENABLED } from '../config/features.js';
 export const NAV_ITEMS = [
   { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard, group: 'Operação', roles: ['ADM'], mobileOrder: 1, ownHeader: true, description: 'Acompanhe os principais indicadores e atividades da operação.' },
   { to: '/clients', label: 'Clientes', icon: Users, group: 'Operação', roles: ['ADM', 'ASSISTENTE'], mobileOrder: 2, ownHeader: true, description: 'Visualize e gerencie o progresso dos financiamentos em tempo real.' },
-  { to: '/tasks', label: 'Tarefas', icon: ListTodo, group: 'Operação', mobileOrder: 4, description: 'Organize tarefas, responsáveis e pendências dos clientes.' },
-  { to: '/notes', label: 'Notas', icon: StickyNote, group: 'Operação', description: 'Guarde ideias, organize anotações e compartilhe com sua equipe.' },
-  { to: '/agenda', label: 'Agenda', icon: CalendarDays, group: 'Operação', roles: ['ADM', 'ASSISTENTE'], mobileOrder: 5, description: 'Organize visitas e compromissos sincronizados com o Google Agenda.' },
+  { to: '/tasks', label: 'Tarefas', icon: ListTodo, group: 'Operação', mobileOrder: 4, ownHeader: true, description: 'Organize tarefas, responsáveis e pendências dos clientes.' },
+  { to: '/notes', label: 'Notas', icon: StickyNote, group: 'Operação', ownHeader: true, description: 'Guarde ideias, organize anotações e compartilhe com sua equipe.' },
+  { to: '/agenda', label: 'Agenda', icon: CalendarDays, group: 'Operação', roles: ['ADM', 'ASSISTENTE'], mobileOrder: 5, ownHeader: true, description: 'Organize visitas e compromissos sincronizados com o Google Agenda.' },
   // O corretor não acessa a captação: a descrição fala só do que ele vê.
   { to: '/properties-map', label: 'Imóveis', icon: MapPinned, group: 'Operação', mobileOrder: 3, ownHeader: true, description: 'Consulte os imóveis e acompanhe captações e engenharias.', descriptionFor: { CORRETOR: 'Consulte os imóveis e acompanhe as engenharias.' } },
   { to: '/simulador', label: 'Simulador Habitacional', menuLabel: 'Simulador', icon: Landmark, group: 'Ferramentas comerciais', mobileOrder: 6, description: SIMULATOR_BRADESCO_ENABLED ? 'Compare condições de financiamento e gere propostas para seus clientes.' : 'Simule financiamentos da CAIXA e gere propostas para seus clientes.' },

@@ -14,7 +14,7 @@ function Action({ icon, label, active, danger, expanded, onClick, children }) {
   const Icon = icon;
   return <section className={`relative first:rounded-t-2xl last:rounded-b-2xl ${expanded ? 'z-20 bg-slate-50/50' : 'z-0'}`}>
     <button type="button" onClick={onClick} aria-expanded={children ? expanded : undefined} aria-pressed={!children ? Boolean(active) : undefined}
-      className={`flex min-h-12 w-full items-center gap-3 rounded-[inherit] px-4 py-3 text-left text-sm outline-none transition hover:bg-slate-50 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/30 ${danger ? 'font-medium text-rose-700' : active ? 'font-medium text-primary' : 'text-slate-600'}`}>
+      className={`flex min-h-12 w-full items-center gap-3 rounded-[inherit] px-4 py-3 text-left text-sm outline-none transition hover:bg-slate-50 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/30 ${danger ? 'font-medium text-amber-700' : active ? 'font-medium text-primary' : 'text-slate-600'}`}>
       <Icon size={18} className="shrink-0" /><span className="min-w-0 flex-1 break-words">{label}</span>
       {children ? <ChevronDown size={15} className={expanded ? 'rotate-180' : ''} /> : active ? <Check size={16} /> : null}
     </button>
@@ -117,7 +117,7 @@ export default function TaskEditor({ task, options, initialClient, initialList, 
   const ownTask = Number(form.assigneeId) === options.userId;
   const canChangePrivacy = !task || task.createdById === options.userId;
   const selectDate = value => { set('dueDate', value); setExpanded(''); setCustomDate(false); };
-  // Prazo vencido aparece em vermelho, com há quanto tempo ("venceu ontem", "atrasada há 3 dias").
+  // Prazo vencido aparece em laranja, com há quanto tempo ("venceu ontem", "atrasada há 3 dias").
   const dueBadge = form.dueDate && !completed ? taskDueBadge(form.dueDate, today) : null;
   const overdue = dueBadge?.tone === 'overdue';
   const dueLabel = form.dueDate
@@ -145,8 +145,8 @@ export default function TaskEditor({ task, options, initialClient, initialList, 
     } catch (err) { setError(err.message); } finally { setSaving(false); }
   };
   return <div className="fixed inset-0 z-[70] flex justify-end bg-slate-950/40" role="presentation">
-    <section ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="task-editor-title" className="mobile-safe-bottom flex h-full w-full max-w-md flex-col bg-slate-50 shadow-2xl">
-      <header className="flex items-center justify-between px-5 py-4"><h2 id="task-editor-title" className="text-sm font-semibold text-gray-600">{social ? (task ? 'Publicação' : 'Nova publicação') : task ? 'Sua tarefa' : 'Nova tarefa'}</h2><button type="button" onClick={onClose} disabled={saving} aria-label="Fechar detalhes" className="rounded-lg p-2 text-gray-400 hover:bg-gray-200"><X size={19} /></button></header>
+    <section ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="task-editor-title" className="mobile-safe-bottom flex h-full w-full max-w-md flex-col bg-background shadow-2xl">
+      <header className="flex items-center justify-between px-5 py-4"><h2 id="task-editor-title" className="font-wide text-base font-semibold text-gray-900">{social ? (task ? 'Publicação' : 'Nova publicação') : task ? 'Sua tarefa' : 'Nova tarefa'}</h2><button type="button" onClick={onClose} disabled={saving} aria-label="Fechar detalhes" className="rounded-lg p-2 text-gray-400 hover:bg-gray-200"><X size={19} /></button></header>
       <form onSubmit={save} className="flex min-h-0 flex-1 flex-col">
         <fieldset disabled={saving} className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 pb-5">
           {error && <div role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-700"><p>{error}</p>{task && <button type="button" className="mt-2 underline" onClick={() => { onSaved(); onClose(); }}>Fechar e atualizar lista</button>}</div>}
@@ -156,7 +156,7 @@ export default function TaskEditor({ task, options, initialClient, initialList, 
             <ul className="mt-2 max-h-48 space-y-2 overflow-y-auto">{publicationCheck.tasks.map(item => <li key={item.id}><button type="button" onClick={() => { onClose(); navigate(`/tasks?view=social&task=${item.id}`); }} className="w-full rounded-lg bg-white p-2 text-left text-sm text-gray-700"><span className="block font-semibold">{item.title}</span><span className="block text-xs">{item.assignee.nome} · {item.dueDate ? taskDateLabel(item.dueDate) : 'Sem data prevista'}</span><span className="text-xs font-semibold text-primary underline">Abrir tarefa existente</span></button></li>)}</ul>
             {approvedDuplicates === duplicateSignature(publicationCheck) ? <p className="mt-3 text-xs text-amber-900">Você optou por criar outra publicação. Clique em Salvar para confirmar.</p> : <button type="button" onClick={() => setApprovedDuplicates(duplicateSignature(publicationCheck))} className="mt-3 text-sm font-semibold text-amber-900 underline">{task ? 'Manter este vínculo mesmo assim' : 'Criar outra publicação mesmo assim'}</button>}
           </section>}
-          <section className="rounded-2xl border border-slate-200 bg-white p-4">
+          <section className="rounded-2xl bg-white p-4">
             <div className="flex items-start gap-3">
               <button type="button" onClick={() => set('status', completed ? 'TODO' : 'DONE')} aria-label={completed ? 'Marcar como pendente' : 'Concluir tarefa'} aria-pressed={completed} className={`mt-[11px] max-lg:mt-0 ${completed ? 'text-emerald-600' : 'text-gray-400 hover:text-primary'}`}>{completed ? <CheckCircle2 size={22} /> : <Circle size={22} />}</button>
               <textarea ref={titleRef} autoFocus aria-label="Título da tarefa" required maxLength={250} rows={1} placeholder="O que precisa ser feito?" className={`min-w-0 flex-1 resize-none rounded-lg bg-transparent py-2 text-lg font-semibold leading-7 outline-none focus:ring-2 focus:ring-primary/20 ${completed ? 'text-slate-500 line-through' : 'text-slate-800'}`} value={form.title} onChange={e => set('title', e.target.value)} onKeyDown={event => {
@@ -165,7 +165,7 @@ export default function TaskEditor({ task, options, initialClient, initialList, 
                   event.currentTarget.form?.requestSubmit();
                 }
               }} />
-              <button type="button" aria-label="Marcar como importante" aria-pressed={form.important} onClick={() => set('important', !form.important)} className={`mt-3 max-lg:mt-0 ${form.important ? 'text-amber-500' : 'text-gray-400'}`}><Star size={20} fill={form.important ? 'currentColor' : 'none'} /></button>
+              <button type="button" aria-label="Marcar como importante" aria-pressed={form.important} onClick={() => set('important', !form.important)} className={`mt-3 max-lg:mt-0 ${form.important ? 'text-primary' : 'text-gray-400'}`}><Star size={20} fill={form.important ? 'currentColor' : 'none'} /></button>
             </div>
             {!social && <section aria-label="Subtarefas" className="mt-4 rounded-xl bg-slate-50 p-3">
               <p className="text-xs font-semibold text-slate-600">Subtarefas <span aria-hidden="true">·</span> {completedSteps} de {form.steps.length}</p>
@@ -182,7 +182,7 @@ export default function TaskEditor({ task, options, initialClient, initialList, 
               <div className="mt-2 flex items-center gap-2 border-t border-slate-200/70 pt-2"><button type="button" aria-label="Adicionar subtarefa" disabled={!stepTitle.trim() || form.steps.length >= 100} onClick={addStep} className="rounded-lg p-1 text-primary disabled:text-slate-300"><Plus size={18} /></button><input className="min-w-0 flex-1 rounded-lg bg-transparent py-2 text-sm outline-none placeholder:text-slate-400 focus:ring-2 focus:ring-primary/20" aria-label="Nova subtarefa" placeholder="Adicionar subtarefa" maxLength={250} value={stepTitle} onChange={e => setStepTitle(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); addStep(); } }} /></div>
             </section>}
           </section>
-          <section aria-label="Detalhes da tarefa" className="divide-y divide-slate-100 rounded-2xl border border-slate-200 bg-white">
+          <section aria-label="Detalhes da tarefa" className="divide-y divide-slate-100 rounded-2xl bg-white">
           <Action icon={Sun} active={inMyDay} label={ownTask ? inMyDay ? 'Adicionada ao Meu dia' : 'Adicionar ao Meu dia' : inMyDay ? `No dia de ${assignee?.nome || 'responsável'}` : `Adicionar ao dia de ${assignee?.nome || 'responsável'}`} onClick={() => set('myDay', inMyDay ? '' : today)} />
           <Action icon={CalendarDays} active={Boolean(form.dueDate)} danger={overdue} label={dueLabel} expanded={expanded === 'date'} onClick={() => toggle('date')}>
             <div className="space-y-1">{[['Hoje', today], ['Amanhã', addTaskDays(today, 1)], ['Próxima semana', addTaskDays(today, 7)]].map(([label, value]) => <button key={label} type="button" onClick={() => selectDate(value)} className="flex w-full items-center justify-between rounded-lg px-3 py-2.5 text-sm text-gray-700 hover:bg-primary/5"><span>{label}</span><span className="text-xs text-gray-400">{new Date(`${value}T12:00:00Z`).toLocaleDateString('pt-BR', { timeZone: 'UTC' })}</span></button>)}
@@ -207,7 +207,7 @@ export default function TaskEditor({ task, options, initialClient, initialList, 
           </Action>}
           {!completed && !social && <Action icon={Hourglass} label="Aguardando retorno" active={form.status === 'WAITING'} onClick={() => set('status', form.status === 'WAITING' ? 'TODO' : 'WAITING')} />}
           </section>
-          {!social && <section className="rounded-2xl border border-slate-200 bg-white px-4 py-3 transition focus-within:border-primary/40 focus-within:ring-2 focus-within:ring-primary/10">
+          {!social && <section className="rounded-2xl bg-white px-4 py-3 transition focus-within:ring-2 focus-within:ring-inset focus-within:ring-primary/40">
             <label htmlFor={notesId} className="flex items-center gap-2 text-xs font-semibold text-slate-500"><StickyNote size={15} aria-hidden="true" />Anotação</label>
             <textarea id={notesId} ref={notesRef} rows={3} maxLength={10000} value={form.notes} onChange={e => set('notes', e.target.value)} placeholder="Escreva algo sobre esta tarefa…" className="mt-1.5 block w-full resize-none bg-transparent text-sm leading-6 text-slate-700 outline-none placeholder:text-slate-400" />
           </section>}

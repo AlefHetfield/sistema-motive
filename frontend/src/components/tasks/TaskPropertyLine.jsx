@@ -21,7 +21,7 @@ export default function TaskPropertyLine({ property }) {
         {!unavailable && property.status !== 'Disponível' && `, ${String(property.status).toLocaleLowerCase('pt-BR')}`}
       </span>
     </button>
-    {unavailable && <span role="status" className="inline-flex items-center gap-1 font-semibold text-red-700" title="Revise esta publicação antes de postar."><AlertTriangle size={14} aria-hidden="true" className="shrink-0" />Imóvel indisponível</span>}
+    {unavailable && <span role="status" className="inline-flex items-center gap-1 font-semibold text-amber-700" title="Revise esta publicação antes de postar."><AlertTriangle size={14} aria-hidden="true" className="shrink-0" />Imóvel indisponível</span>}
     {detailsOpen && <PropertyDetailsModal key={property.id} propertyId={property.id} onClose={() => setDetailsOpen(false)} />}
   </>;
 }

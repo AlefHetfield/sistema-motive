@@ -34,8 +34,6 @@
     --step-attention: #e98a5f;
 }
 
-/* O topo verde ocupa a largura toda, colado ao menu; quem limita a largura é o conteúdo. */
-.process-band { background: var(--band); color: #fff; }
 .process-band .process-track {
     --track-empty: rgb(255 255 255 / .1);
     --track-empty-hover: rgb(255 255 255 / .18);

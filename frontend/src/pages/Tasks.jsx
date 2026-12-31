@@ -10,6 +10,8 @@ import TodayAgenda from '../components/dashboard/TodayAgenda';
 import TaskItem from '../components/tasks/TaskItem';
 import TaskQuickAdd from '../components/tasks/TaskQuickAdd';
 import TeamStrip from '../components/tasks/TeamStrip';
+import Band, { BandTabs, BandToggle } from '../components/ui/Band';
+import Button from '../components/ui/Button';
 import { useAuth } from '../context/AuthContext';
 import useMobileLayout from '../hooks/useMobileLayout';
 import { taskApi } from '../services/api';
@@ -23,14 +25,13 @@ const inputClass = 'rounded-lg border border-gray-200 bg-white px-3 py-2.5 text-
 const focusRefreshInterval = 30000;
 // Tempo da animação de saída da tarefa (concluir, excluir, tirar da visualização). Igual ao .task-leaving do CSS.
 const leaveAnimationMs = 420;
-const groupTitleClass = { overdue: 'text-rose-700', today: 'text-primary' };
+const groupTitleClass = { overdue: 'text-amber-700', today: 'text-primary' };
 
 export default function Tasks() {
   const [params, setParams] = useSearchParams();
   const { user } = useAuth();
   const mobile = useMobileLayout();
   const isManager = user?.role === 'ADM';
-  const tabsRef = useRef(null);
   const [taskLayout, setTaskLayout] = useState(() => typeof window !== 'undefined' && window.localStorage.getItem('motive-task-layout') === 'list' ? 'list' : 'grid');
   const [openActionTaskId, setOpenActionTaskId] = useState(null);
   useEffect(() => {
@@ -231,15 +232,6 @@ export default function Tasks() {
     if (next === NEW_LIST) { setListForm(true); return; }
     setListForm(false); setListId(next); restart();
   };
-  // No celular, a aba escolhida fica visível (centralizada) na faixa, sem mexer na rolagem da página.
-  useEffect(() => {
-    const container = tabsRef.current;
-    const selected = container?.querySelector('[aria-selected="true"]');
-    if (!mobile || !selected) return;
-    const box = selected.getBoundingClientRect();
-    const left = container.scrollLeft + box.left - container.getBoundingClientRect().left - (container.clientWidth - box.width) / 2;
-    container.scrollTo?.({ left: Math.max(0, left) });
-  }, [mobile, tab]);
   const taskIsVisible = task => {
     if (!task || task.deletedAt) return false;
     const { view: currentView, socialDone: showSocialDone, delegatedStatus: currentDelegatedStatus, assigneeId: currentAssigneeId, clientId: currentClientId, listId: currentListId, search: currentSearch, userId } = taskViewRef.current;
@@ -468,7 +460,7 @@ export default function Tasks() {
     }[view];
   const EmptyIcon = empty.icon;
   const clearFilters = () => { setQuery(''); setSearch(''); setPerson(''); restart(); };
-  const loadingSkeleton = <div role="status" className="divide-y divide-slate-100 rounded-xl border border-slate-200 bg-white">
+  const loadingSkeleton = <div role="status" className="divide-y divide-slate-100 rounded-xl bg-white">
     {['42%', '30%', '55%', '26%'].map(width => <div key={width} aria-hidden="true" className="flex h-12 items-center gap-3 px-4">
       <span className="h-[22px] w-[22px] rounded-full border-2 border-slate-200" />
       <span className="block h-4 rounded-md bg-slate-200 motion-safe:animate-pulse" style={{ width }} />
@@ -478,29 +470,22 @@ export default function Tasks() {
 
   const tabs = TASK_TABS.filter(item => !item.manager || isManager);
   const filters = TASK_FILTERS.filter(item => !item.tab || item.tab === tab);
-  const chipClass = pressed => `flex h-11 shrink-0 items-center gap-2 whitespace-nowrap rounded-lg border px-3 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/40 ${pressed ? 'border-primary bg-primary/10 text-primary' : 'border-gray-200 bg-white text-gray-700 hover:bg-gray-50'}`;
-  const newTaskButton = <button type="button" disabled={!options} onClick={() => setEditor({ new: true })} aria-label={mobile ? newTaskLabel : undefined} title={mobile ? newTaskLabel : undefined} className={`flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-lg bg-primary text-sm font-semibold text-white transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 disabled:opacity-40 ${mobile ? 'w-11' : 'px-4'}`}><Plus size={mobile ? 20 : 18} aria-hidden="true" />{!mobile && newTaskLabel}</button>;
+  const chipClass = (pressed, attention = false) => `flex h-11 shrink-0 items-center gap-2 whitespace-nowrap rounded-lg border px-3 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/40 ${!pressed ? 'border-gray-200 bg-white text-gray-700 hover:bg-gray-50' : attention ? 'border-amber-300 bg-amber-50 text-amber-800' : 'border-primary bg-primary/10 text-primary'}`;
+  // No celular o botão fica ao lado da busca, fora da faixa.
+  const newTaskButton = <Button variant={mobile ? 'primary' : 'band'} size={mobile ? 'touch' : 'md'} disabled={!options} onClick={() => setEditor({ new: true })} aria-label={mobile ? newTaskLabel : undefined} title={mobile ? newTaskLabel : undefined}><Plus size={mobile ? 20 : 18} aria-hidden="true" />{!mobile && newTaskLabel}</Button>;
   const listOptions = [{ value: '', label: 'Todas as listas' }, ...(options?.lists || []).map(list => ({ value: String(list.id), label: `${list.name}${list.shared ? ' (equipe)' : ''}` })), { value: NEW_LIST, label: '+ Criar lista' }];
 
-  return <div className="task-page mx-auto max-w-[1600px] space-y-4 p-3 sm:px-7 sm:pb-7 sm:pt-3">
-    <div className="flex items-center justify-between gap-4">
-      <div ref={tabsRef} role="tablist" aria-label="Tarefas" className={`no-scrollbar flex min-w-0 gap-5 overflow-x-auto sm:gap-7 ${mobile ? '-mx-3 flex-1 border-b border-gray-200 px-3 sm:-mx-7 sm:px-7' : ''}`}>
-        {tabs.map(item => {
-          const count = summary?.tabs?.[item.key];
-          return <button key={item.key} type="button" role="tab" aria-selected={tab === item.key} onClick={() => openTab(item.key)} className={`shrink-0 whitespace-nowrap border-b-2 px-0.5 font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/40 ${mobile ? 'min-h-11 text-[15px]' : 'pb-2 pt-1.5 text-base'} ${tab === item.key ? 'border-primary text-gray-900' : 'border-transparent text-gray-500 hover:text-gray-800'}`}>
-            {item.label}{count > 0 && <span className="font-normal tabular-nums text-gray-500"> {count}</span>}
-          </button>;
-        })}
-      </div>
-      {!mobile && <div className="flex shrink-0 items-center gap-2">
-        <div role="group" aria-label="Modo de visualização" className="flex items-center rounded-lg border border-gray-200 bg-gray-50 p-1">
-          {[['list', 'Lista', List], ['grid', 'Grade', LayoutGrid]].map(([key, label, icon]) => { const Icon = icon; return <button key={key} type="button" title={label} aria-pressed={taskLayout === key} onClick={() => changeTaskLayout(key)} className={`flex items-center gap-2 rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${taskLayout === key ? 'bg-white text-primary shadow-sm' : 'text-gray-500 hover:text-gray-800'}`}><Icon size={16} aria-hidden="true" /><span className="sr-only xl:not-sr-only">{label}</span></button>; })}
-        </div>
+  return <div className="task-page min-h-full">
+    <Band
+      tabs={<BandTabs label="Tarefas" value={tab} onChange={openTab} tabs={tabs.map(item => ({ value: item.key, label: item.label, count: summary?.tabs?.[item.key] || undefined }))} />}
+      actions={!mobile && <>
+        <BandToggle label="Modo de visualização" shortLabels value={taskLayout} onChange={changeTaskLayout} options={[{ value: 'list', label: 'Lista', icon: List }, { value: 'grid', label: 'Grade', icon: LayoutGrid }]} />
         {newTaskButton}
-      </div>}
-    </div>
-
-    {tab === 'team' && options && <TeamStrip users={options.users} people={summary?.people} total={summary?.tabs?.team} value={person} onChange={choosePerson} />}
+      </>}
+    >
+      {tab === 'team' && options && <div className="pt-2 lg:pt-4 compact:pt-3"><TeamStrip users={options.users} people={summary?.people} total={summary?.tabs?.team} value={person} onChange={choosePerson} /></div>}
+    </Band>
+    <div className="mx-auto max-w-[1600px] space-y-4 px-3 py-3 lg:px-7 lg:pb-7 lg:pt-4 compact:px-4 compact:pt-3">
 
     {clientId && <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-primary/5 px-4 py-2 text-sm text-gray-700"><span>Só as tarefas de <strong className="font-semibold text-gray-900">{initialClient?.nome || `cliente #${clientId}`}</strong></span><button type="button" className="min-h-9 font-semibold text-primary hover:underline" onClick={() => { setParams({}); setInitialClient(null); restart(); }}>Mostrar todas</button></div>}
 
@@ -514,7 +499,7 @@ export default function Tasks() {
           {filters.map(item => {
             const count = summary?.[item.key];
             const pressed = quickFilter === item.key;
-            return <button key={item.key} type="button" aria-pressed={pressed} onClick={() => chooseFilter(item.key)} className={chipClass(pressed)}>{item.label}{count > 0 && <span className={`font-normal tabular-nums ${item.key === 'overdue' && !pressed ? 'text-rose-700' : ''}`}>{count}</span>}</button>;
+            return <button key={item.key} type="button" aria-pressed={pressed} onClick={() => chooseFilter(item.key)} className={chipClass(pressed, item.key === 'overdue')}>{item.label}{count > 0 && <span className={`tabular-nums ${item.key === 'overdue' && !pressed ? 'font-semibold text-amber-700' : 'font-normal'}`}>{count}</span>}</button>;
           })}
         </div>
         <div className="flex items-center gap-1"><FancySelect className="min-w-0 flex-1 lg:w-44 lg:flex-none" ariaLabel="Lista" value={listId} onChange={chooseList} options={listOptions} />{listMenu}</div>
@@ -526,7 +511,7 @@ export default function Tasks() {
       </div>}
       {(tab === 'social' || tab === 'done') && options?.canManageAll && <FancySelect className="lg:w-52" ariaLabel="Filtrar responsável" value={person} onChange={choosePerson} options={[{ value: '', label: 'Toda a equipe' }, ...userOptions.map(option => ({ ...option, disabled: false }))]} />}
     </div>
-    {listForm && <form onSubmit={createList} className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-slate-200 bg-white p-3">
+    {listForm && <form onSubmit={createList} className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl bg-white p-3">
       <input required autoFocus maxLength={80} aria-label="Nome da lista" value={newList} onChange={event => setNewList(event.target.value)} placeholder="Nome da lista" className={`${inputClass} min-w-48 flex-1`} />
       {options?.canManageAll && <label className="flex min-h-11 items-center gap-2 text-sm text-slate-700"><input type="checkbox" checked={shared} onChange={event => setShared(event.target.checked)} />Compartilhar com a equipe</label>}
       <div className="flex gap-2"><button type="button" onClick={() => setListForm(false)} className="min-h-11 rounded-lg px-3 text-sm font-semibold text-slate-600 hover:bg-slate-100">Cancelar</button><button disabled={busy} className="min-h-11 rounded-lg bg-primary px-4 text-sm font-semibold text-white disabled:opacity-40">Criar lista</button></div>
@@ -541,10 +526,10 @@ export default function Tasks() {
       {loading ? loadingSkeleton : <>
         {taskGroups.map(group => <section key={group.key} aria-labelledby={showGroupTitles ? `task-group-${group.key}` : undefined}>
           {/* Com mais de uma página, a contagem do grupo seria só a desta página: fica de fora. */}
-          {showGroupTitles && <h3 id={`task-group-${group.key}`} className={`mb-2 flex items-baseline gap-1.5 px-1 text-[13px] font-semibold ${groupTitleClass[group.tone] || 'text-slate-600'}`}>{group.label}{!(data?.pages > 1) && <span className="font-normal tabular-nums">{group.items.length}</span>}</h3>}
+          {showGroupTitles && <h3 id={`task-group-${group.key}`} className={`font-wide mb-2 flex items-baseline gap-1.5 px-1 text-sm font-semibold ${groupTitleClass[group.tone] || 'text-slate-700'}`}>{group.label}{!(data?.pages > 1) && <span className="font-normal tabular-nums">{group.items.length}</span>}</h3>}
           {grid
             ? <div className="grid grid-cols-2 items-start gap-3">{groupColumns(group.items).map((column, index) => <div key={index} className="min-w-0 space-y-3">{column.map(item => renderTask(item, group.key))}</div>)}</div>
-            : <div className="divide-y divide-slate-100 rounded-xl border border-slate-200 bg-white">{group.items.map(item => renderTask(item, group.key))}</div>}
+            : <div className="divide-y divide-slate-100 rounded-xl bg-white">{group.items.map(item => renderTask(item, group.key))}</div>}
         </section>)}
         {data && !data.tasks.length && !error && <div className="px-6 py-12 text-center">
           <EmptyIcon size={26} aria-hidden="true" className={`mx-auto mb-3 ${empty.success ? 'text-emerald-600' : 'text-primary'}`} />
@@ -560,6 +545,7 @@ export default function Tasks() {
       <span className="tabular-nums">Página {data.page} de {data.pages}</span>
       <button type="button" disabled={loading || data.page >= data.pages} onClick={() => { setPage(data.page + 1); setLoading(true); }} aria-label="Próxima página" className="flex h-11 w-11 items-center justify-center rounded-lg hover:bg-slate-100 disabled:opacity-40"><ArrowRight size={18} /></button>
     </div>}
+    </div>
     <ConfirmModal isOpen={confirmDeleteList && canDeleteList} onClose={() => setConfirmDeleteList(false)} onConfirm={deleteActiveList} title="Excluir lista?" message={`A lista “${activeList?.name || ''}” será excluída. As tarefas dela não são apagadas: continuam em Tarefas, sem lista.`} confirmText="Excluir lista" confirmColor="red" />
     {editor && options && <TaskEditor key={editor.id || 'new'} task={editor.new ? null : editor} options={options} initialClient={initialClient} initialList={listId} initialDay={view === 'day'} initialSocial={view === 'social'} initialProperty={initialProperty} requireDelegation={Boolean(editor.new && view === 'delegated')} onClose={closeEditor} onSaved={reload} />}
   </div>;

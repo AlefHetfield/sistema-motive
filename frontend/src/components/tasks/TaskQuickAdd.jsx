@@ -26,7 +26,7 @@ export default function TaskQuickAdd({ placeholder, label, dateLabel = 'Prazo', 
     if (created) { setTitle(''); setDueDate(''); setChosenPerson(null); }
   };
 
-  return <form onSubmit={submit} className="rounded-xl border border-slate-200 bg-white transition-colors has-[input[maxlength]:focus]:border-primary has-[input[maxlength]:focus]:ring-1 has-[input[maxlength]:focus]:ring-primary">
+  return <form onSubmit={submit} className="rounded-xl bg-white transition-shadow has-[input[maxlength]:focus]:ring-2 has-[input[maxlength]:focus]:ring-inset has-[input[maxlength]:focus]:ring-primary">
     <div className="flex items-center gap-2.5 px-3 py-1 sm:px-4">
       <Plus size={18} aria-hidden="true" className="shrink-0 text-primary" />
       <input disabled={saving} maxLength={250} value={title} onChange={event => setTitle(event.target.value)} placeholder={placeholder} aria-label={label} className="min-h-11 min-w-0 flex-1 border-0 bg-transparent p-0 text-[15px] text-slate-900 outline-none focus:ring-0 placeholder:text-slate-500 disabled:opacity-60" />
