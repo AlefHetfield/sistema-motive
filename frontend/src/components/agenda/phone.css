@@ -1,0 +1,23 @@
+/* A agenda no celular: a semana na faixa azul e os compromissos em lista. */
+.phone-week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); margin: 4px -4px 0; }
+.phone-week-day { display: flex; min-height: 58px; flex-direction: column; align-items: center; gap: 2px; padding: 4px 0; border-radius: 6px; color: #fff; }
+.phone-week-day:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
+.phone-week-number { position: relative; isolation: isolate; padding: 0 9px; font-size: 16px; font-weight: 600; line-height: 24px; font-variant-numeric: tabular-nums; }
+.phone-week-day[aria-current] .phone-week-number { color: #103552; }
+.phone-week-day[aria-current] .phone-week-number::before { content: ""; position: absolute; inset: 0 1px; z-index: -1; border-radius: 3px; background: #d2e6f8; transform: skewX(var(--slant)); }
+
+.phone-card { position: relative; display: flex; width: 100%; min-height: 76px; overflow: hidden; border-radius: 0 0 6px 6px; padding-top: 4px; text-align: left; }
+.phone-card-bar { position: absolute; top: 0; left: 0; width: 100%; height: 4px; }
+.phone-card[data-past] .phone-card-bar { opacity: .45; }
+.phone-card-shot { width: 92px; min-height: 100%; flex: 0 0 92px; clip-path: polygon(0 0, 100% 0, calc(100% - 20px) 100%, 0 100%); }
+.phone-card-shot + span { padding-left: 2px; }
+.phone-card[data-past] .phone-card-shot { filter: grayscale(1); opacity: .7; }
+.phone-card:focus-visible { outline: 2px solid var(--color-link); outline-offset: 1px; }
+.phone-strip { height: 44px; padding: 0 12px; border-radius: 6px; font-size: 14px; }
+
+.phone-month { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); padding: 8px 6px; border-radius: 6px; background: var(--color-surface); }
+.phone-month-day { display: flex; height: 46px; flex-direction: column; align-items: center; justify-content: center; gap: 3px; border-radius: 5px; color: var(--color-text-primary); font-size: 15px; line-height: 20px; font-variant-numeric: tabular-nums; }
+.phone-month-day[data-outside] { color: var(--color-text-muted); }
+.phone-month-day[aria-current] { color: var(--color-link); font-weight: 600; }
+.phone-month-day[aria-pressed="true"] { background: var(--color-primary); color: #fff; font-weight: 600; }
+.phone-month-day:focus-visible { outline: 2px solid var(--color-link); outline-offset: -2px; }

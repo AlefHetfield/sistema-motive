@@ -32,7 +32,7 @@
     "test:client-commissions": "node scripts/verify-client-commissions-ui.mjs && node scripts/verify-client-commission-form.mjs",
     "test:task-refresh": "node scripts/verify-task-refresh.mjs",
     "test:task-board": "node --test scripts/verify-task-board.mjs scripts/verify-tasks-ui.mjs",
-    "test:calendar": "node --test scripts/verify-calendar-rules.mjs && node scripts/verify-calendar-ui.mjs",
+    "test:calendar": "node --test scripts/verify-calendar-rules.mjs scripts/verify-agenda-rules.mjs scripts/verify-calendar-ui.mjs",
     "preview": "vite preview"
   },
   "dependencies": {

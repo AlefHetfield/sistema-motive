@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { RefreshCw } from 'lucide-react';
 import { fetchCalendarEvents, fetchCalendarStatus } from '../../services/api';
+import { dateKey } from '../../utils/agendaDates';
 import { CALENDAR_TYPE_DOTS, CALENDAR_TYPE_LABELS, eventCategoryIndex } from '../../utils/calendarEventTypes';
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -35,7 +36,7 @@ function EventRow({ event, now }) {
   const ongoing = !allDay && start <= now && now < end;
   const detail = event.location || event.clientName || CALENDAR_TYPE_LABELS[category];
   return (
-    <Link to="/agenda" className={`flex items-center gap-3 px-4 py-2.5 transition hover:bg-gray-50 ${past ? 'opacity-55' : ''}`}>
+    <Link to={`/agenda?date=${dateKey(now)}&event=${encodeURIComponent(event.id)}`} className={`flex items-center gap-3 px-4 py-2.5 transition hover:bg-gray-50 ${past ? 'opacity-55' : ''}`}>
       <span className="w-[3.25rem] shrink-0 whitespace-nowrap text-xs font-semibold tabular-nums text-slate-600">{allDay ? 'Dia todo' : timeFormat.format(start)}</span>
       <span className={`h-2 w-2 shrink-0 rounded-full ${CALENDAR_TYPE_DOTS[category]}`} title={CALENDAR_TYPE_LABELS[category]} />
       <span className="min-w-0 flex-1">

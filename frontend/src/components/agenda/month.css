@@ -1,0 +1,39 @@
+/* O mês: cada semana é uma rua com sete quadras. */
+.month-row { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.month-axis { height: 30px; align-items: center; color: #d2e6f8; font-size: 13px; line-height: 18px; }
+.month-axis span { padding-left: 10px; }
+.month-board { display: grid; flex: 1 1 auto; grid-auto-rows: auto; gap: 4px; }
+.month-week { overflow: hidden; border-radius: 5px; background: var(--color-surface); }
+
+.month-day { position: relative; min-width: 0; min-height: 104px; padding: 5px 5px 7px; }
+html[data-density="compact"] .month-day { min-height: 92px; }
+.month-day + .month-day { border-left: 1px solid var(--color-background); }
+.month-day[data-weekend] { background: rgb(11 40 62 / .025); }
+.month-day[data-outside] { background: color-mix(in srgb, var(--color-surface) 45%, var(--color-background)); }
+.month-day[data-outside] :is(.month-number, .month-line) { opacity: .72; }
+.month-day[data-over] { background: color-mix(in srgb, var(--color-primary) 13%, var(--color-surface)); }
+
+.month-number { position: relative; min-width: 30px; height: 26px; padding: 0 8px 0 6px; border-radius: 4px; color: var(--color-text-primary); font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 26px; text-align: left; transition: background-color .15s ease; }
+.month-day[data-past] .month-number { color: var(--color-text-muted); font-weight: 400; }
+.month-number:hover { background: rgb(var(--primary-rgb) / .1); }
+/* Hoje: a barra inclinada do logo, como no menu. */
+.month-day[data-today] .month-number { isolation: isolate; padding: 0 12px; background: none; color: #fff; }
+.month-day[data-today] .month-number::before { content: ""; position: absolute; inset: 0 3px; z-index: -1; border-radius: 3px; background: var(--color-primary); transform: skewX(var(--slant)); }
+
+.month-free { position: absolute; inset: 0; display: flex; justify-content: flex-end; padding: 10px; color: var(--color-link); }
+.month-free svg { opacity: 0; transition: opacity .15s ease; }
+.month-free:is(:hover, :focus-visible) svg { opacity: 1; }
+.month-free:hover { background: rgb(var(--primary-rgb) / .04); }
+:is(.month-free, .month-number, .month-line, .month-more):focus-visible { outline: 2px solid var(--color-link); outline-offset: -2px; }
+
+.month-events { position: relative; display: grid; gap: 2px; margin-top: 3px; pointer-events: none; }
+.month-events > * { pointer-events: auto; }
+.month-line { display: flex; width: 100%; min-width: 0; height: 22px; align-items: center; gap: 6px; padding: 0 2px 0 4px; border-radius: 3px; font-size: 12.5px; line-height: 20px; text-align: left; transition: background-color .15s ease; }
+.month-line:hover { background: rgb(var(--primary-rgb) / .08); }
+.month-line[data-past] { color: var(--color-text-muted); }
+.month-line[data-past] .month-mark { opacity: .45; }
+.month-line[data-dragging] { opacity: .3; }
+.month-mark { width: 5px; height: 14px; flex-shrink: 0; border-radius: 1px; transform: skewX(var(--slant)); }
+.month-more { justify-self: start; height: 20px; padding: 0 6px; border-radius: 3px; color: var(--color-link); font-size: 12.5px; font-weight: 600; line-height: 20px; }
+.month-more:hover { text-decoration: underline; }
+.month-carried { width: 13rem; height: 30px; padding: 0 8px; background: var(--color-surface-raised); box-shadow: var(--shadow-floating); cursor: grabbing; }

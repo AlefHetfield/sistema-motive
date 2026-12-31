@@ -1,12 +1,10 @@
-import { useEffect, useState } from 'react';
 import { Cloud, CloudFog, CloudLightning, CloudRain, CloudSun, Sun } from 'lucide-react';
-import { fetchWeather } from '../../services/api';
+import useWeather from '../../hooks/useWeather';
 import { describeDay, shortDay, weatherNote } from '../../utils/weather';
 import WeatherScene from './WeatherScene';
 import './weather.css';
 
 const ICONS = { clear: Sun, partly: CloudSun, cloudy: Cloud, fog: CloudFog, rain: CloudRain, storm: CloudLightning };
-const REFRESH_EVERY = 30 * 60 * 1000;
 
 function Day({ day }) {
   const Icon = ICONS[day.kind];
@@ -21,19 +19,7 @@ function Day({ day }) {
 
 // Tempo em Sumaré, com o céu desenhado. Sem previsão, o quadro não aparece: ele enfeita e ajuda, mas nada depende dele.
 export default function WeatherCard({ className = '' }) {
-  const [weather, setWeather] = useState(undefined); // undefined: carregando; null: indisponível
-
-  useEffect(() => {
-    let active = true;
-    // Se uma atualização falhar, fica o que já estava na tela.
-    const load = () => fetchWeather()
-      .then(result => { if (active) setWeather(current => result || current || null); })
-      .catch(() => { if (active) setWeather(current => current || null); });
-    load();
-    const timer = setInterval(load, REFRESH_EVERY);
-    return () => { active = false; clearInterval(timer); };
-  }, []);
-
+  const weather = useWeather();
   if (weather === null) return null;
   if (!weather) return <div aria-busy="true" aria-label="Carregando a previsão do tempo" className={`h-72 animate-pulse rounded-2xl bg-gray-200 sm:h-40 xl:h-72 ${className}`} />;
 
