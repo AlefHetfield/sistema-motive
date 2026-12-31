@@ -1,4 +1,4 @@
-// Topo verde das telas de trabalho: abas (botão ou link), contagem e escolha de visualização.
+// Topo azul das telas de trabalho: abas (botão ou link), contagem e escolha de visualização.
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { unlink, writeFile } from 'node:fs/promises';

@@ -58,9 +58,9 @@ body { overflow-x: hidden; }
 :root {
     /* Inclinação das barras do logo. */
     --slant: -24deg;
-    /* Faixa verde do topo e do login. */
-    --band: #0e4d45;
-    --shadow-floating: 0 1px 2px rgb(7 44 40 / 0.08), 0 16px 40px rgb(7 44 40 / 0.16);
+    /* Faixa azul do topo e do login. */
+    --band: #15466a;
+    --shadow-floating: 0 1px 2px rgb(11 40 62 / 0.08), 0 16px 40px rgb(11 40 62 / 0.16);
 }
 
 :root[data-theme="dark"] {
@@ -80,7 +80,7 @@ body {
     box-shadow: none;
 }
 
-/* O topo verde ocupa a largura toda, colado ao menu; quem limita a largura é o conteúdo (ui/Band.jsx). */
+/* O topo azul ocupa a largura toda, colado ao menu; quem limita a largura é o conteúdo (ui/Band.jsx). */
 .process-band { background: var(--band); color: #fff; }
 
 .app-card-interactive { transition: background-color 160ms ease; }

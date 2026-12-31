@@ -28,15 +28,15 @@ export default {
       },
       colors: {
         primary: { DEFAULT: themed('primary'), hover: themed('primary-hover') },
-        secondary: scales.mata[800],
-        accent: scales.mata[200],
+        secondary: scales.marca[800],
+        accent: scales.marca[200],
         surface: '#FFFFFF',
         background: themed('background'),
-        menta: scales.mata[200],
         ...scales,
-        // As telas usam os nomes do Tailwind; aqui eles apontam para a paleta do sistema.
+        // As telas usam os nomes do Tailwind; aqui eles apontam para a paleta do sistema:
+        // os verdes (positivo, concluído) são o azul da marca, e os azuis (informação), o grafite frio.
         gray: scales.grafite, slate: scales.grafite, zinc: scales.grafite, neutral: scales.grafite, stone: scales.grafite,
-        green: scales.mata, emerald: scales.mata, teal: scales.mata,
+        green: scales.marca, emerald: scales.marca, teal: scales.marca,
         amber: scales.tijolo, orange: scales.tijolo, yellow: scales.tijolo,
         blue: scales.aco, sky: scales.aco, cyan: scales.aco, indigo: scales.aco, violet: scales.aco, purple: scales.aco,
         red: scales.rubi, rose: scales.rubi,

@@ -38,8 +38,8 @@ function Thumb({ photo, position, cover, selected, exporting, exported, locked, 
       <IssueDots issues={issues} className="absolute bottom-1.5 left-1.5" />
       <span aria-hidden="true" className="absolute left-1 top-1 flex items-center gap-1">
         {redo.length > 0 && !loading && !failed && <span title={`Melhor refazer: ${redo.map(id => REDO_REASONS[id].label).join(', ')}`} className="grid h-5 w-5 place-items-center rounded-full bg-amber-600 text-[#fff]"><Camera className="h-3 w-3" /></span>}
-        {cover && <span className="rounded bg-mata-700 px-1.5 py-0.5 text-[10px] font-semibold text-[#fff]">Capa</span>}
-        {photo.fresh && listed && <span className="rounded bg-menta px-1.5 py-0.5 text-[10px] font-semibold text-mata-800">Nova</span>}
+        {cover && <span className="rounded bg-marca-700 px-1.5 py-0.5 text-[10px] font-semibold text-[#fff]">Capa</span>}
+        {photo.fresh && listed && <span className="rounded bg-marca-200 px-1.5 py-0.5 text-[10px] font-semibold text-marca-800">Nova</span>}
       </span>
       {edited && <span title="Com ajustes seus" className="absolute bottom-1 right-1 grid h-5 w-5 place-items-center rounded-full bg-white text-primary shadow"><SlidersHorizontal className="h-3 w-3" aria-hidden="true" /></span>}
     </button>
@@ -63,7 +63,7 @@ function OrderStatus({ state, onRetry }) {
 }
 
 // Tira de miniaturas embaixo da foto, na ordem do anúncio: arrastar muda a ordem (no toque, segurar e arrastar), a
-// primeira é a capa e as que ficam fora do anúncio vão apagadas para o fim. A aberta tem a borda verde; os
+// primeira é a capa e as que ficam fora do anúncio vão apagadas para o fim. A aberta tem a borda azul; os
 // pontinhos mostram o que a análise achou.
 // Durante o .zip, cada foto pronta ganha um visto e a que está sendo gerada, um indicador de progresso.
 // O ícone de controles no canto marca as fotos com ajustes feitos à mão; a câmera, as que é melhor refazer.

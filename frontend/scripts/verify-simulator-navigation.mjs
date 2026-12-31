@@ -60,7 +60,7 @@ try {
   const button = label => [...document.querySelectorAll('button')].find(item => item.textContent.trim() === label);
   const bar = () => document.querySelector('[data-result-bar]');
   const form = () => document.getElementById('housing-simulator-form');
-  // As modalidades são as abas da faixa verde; o banco aparece ao lado, como informação ou como escolha.
+  // As modalidades são as abas da faixa azul; o banco aparece ao lado, como informação ou como escolha.
   const modalities = () => document.querySelector('[role="tablist"][aria-label="Modalidade"]');
   const bankChoice = () => document.querySelector('[role="group"][aria-label="Banco"]');
   const aside = () => document.querySelector('aside[aria-label="Resultado da simulação"]');

@@ -69,7 +69,7 @@ const Shortcuts = () => (
         {SHORTCUTS.map(({ label, to, icon, main }) => {
             const Icon = icon;
             return (
-                <Link key={to} to={to} className={`flex min-h-10 flex-col items-center justify-start gap-1 rounded-lg px-1 py-2 text-center text-xs font-semibold leading-4 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white sm:flex-row sm:gap-2 sm:px-3.5 sm:text-sm ${main ? 'bg-menta text-mata-800 hover:bg-mata-100' : 'bg-white/10 text-white hover:bg-white/20'}`}>
+                <Link key={to} to={to} className={`flex min-h-10 flex-col items-center justify-start gap-1 rounded-lg px-1 py-2 text-center text-xs font-semibold leading-4 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white sm:flex-row sm:gap-2 sm:px-3.5 sm:text-sm ${main ? 'bg-marca-200 text-marca-800 hover:bg-marca-100' : 'bg-white/10 text-white hover:bg-white/20'}`}>
                     <Icon size={17} aria-hidden="true" className="shrink-0" />{label}
                 </Link>
             );
@@ -99,7 +99,7 @@ const ProcessOverview = ({ summary }) => {
     return (
         <section aria-label="Clientes em andamento" className="pt-6 compact:pt-4">
             <ProcessTrack label="Fases do processo" steps={steps} actionLabel={step => `Ver os clientes em ${step.label}`} />
-            <p className="pt-4 text-sm text-menta compact:pt-3">
+            <p className="pt-4 text-sm text-marca-200 compact:pt-3">
                 <span className="font-semibold text-white">{plural(active.length, 'cliente ativo', 'clientes ativos')}</span>
                 {waiting > 0 && `, ${waiting} em espera`}
                 {stalled.length > 0 && <>. <span className="font-semibold text-tijolo-300">{stalled.length} sem mudar de etapa há {STALLED_CLIENT_DAYS} dias ou mais</span></>}
@@ -180,7 +180,7 @@ const Dashboard = () => {
                     <header className="flex flex-wrap items-center gap-x-4 gap-y-4">
                         <div className="min-w-0 flex-1">
                             <h2 className="font-display text-[1.375rem] font-semibold leading-8 text-white sm:text-[1.625rem]">Olá, {firstName}.</h2>
-                            <p className="mt-0.5 text-sm text-menta">{formatLongDate(new Date())}</p>
+                            <p className="mt-0.5 text-sm text-marca-200">{formatLongDate(new Date())}</p>
                         </div>
                         <Shortcuts />
                         <HealthCheck />

@@ -29,7 +29,7 @@ export default function KanbanColumn({
 
   const Icon = icon;
   // Laranja só quando há alguém parado na etapa, como na faixa das etapas.
-  const topLine = stalledCount(clients) > 0 ? 'bg-tijolo-500' : 'bg-mata-300';
+  const topLine = stalledCount(clients) > 0 ? 'bg-tijolo-500' : 'bg-marca-300';
 
   // Destaque visual quando o card está sobre a coluna
   const isHighlighted = isDragging && (isOver || isDropTarget);

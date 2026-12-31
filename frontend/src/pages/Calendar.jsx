@@ -1371,7 +1371,7 @@ export default function CalendarPage() {
     <Button variant="bandGhost" size="icon" onClick={() => goToPeriod(1)} aria-label={viewMode === 'week' ? 'Próxima semana' : 'Próximo mês'}><ChevronRight className="h-5 w-5" /></Button>
     <div className="ml-1 flex min-w-0 flex-1 flex-wrap items-baseline justify-end gap-x-3 lg:ml-2 lg:justify-start">
       <h3 className="min-w-0 truncate text-base font-semibold text-white lg:text-xl lg:tracking-[-0.015em] lg:[font-stretch:125%]">{periodTitle}</h3>
-      {!mobile && <p data-period-count className="whitespace-nowrap text-sm text-mata-300">{countText}</p>}
+      {!mobile && <p data-period-count className="whitespace-nowrap text-sm text-marca-300">{countText}</p>}
     </div>
   </div>;
   const brokerChoices = brokerFilter && !brokerOptions.some(option => option.value === brokerFilter)

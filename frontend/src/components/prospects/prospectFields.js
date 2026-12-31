@@ -1,8 +1,8 @@
-// A cor acompanha o avanço: do cinza ao verde cheio.
+// A cor acompanha o avanço: do cinza ao azul cheio.
 export const prospectStages = [
   { value: 'SEARCHING', label: 'Buscar proprietário', color: 'bg-gray-100 text-gray-700' },
   { value: 'CONTACT_FOUND', label: 'Contato localizado', color: 'bg-emerald-100 text-emerald-800' },
-  { value: 'IN_CONTACT', label: 'Em contato', color: 'bg-menta text-mata-800' },
+  { value: 'IN_CONTACT', label: 'Em contato', color: 'bg-marca-200 text-marca-800' },
   { value: 'CAPTURED', label: 'Captado', color: 'bg-primary text-white' },
   { value: 'DISCARDED', label: 'Descartado', color: 'bg-gray-100 text-gray-500' },
 ];

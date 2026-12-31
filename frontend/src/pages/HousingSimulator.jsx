@@ -556,7 +556,7 @@ function ComparisonPanel({ current, alternative, onClose }) {
               ))}
             </tbody>
           </table>
-          <p className="border-t border-slate-100 px-4 py-2.5 text-xs leading-4 text-slate-500">Verde é melhor para o cliente e vermelho é pior. Não representa aprovação de crédito.</p>
+          <p className="border-t border-slate-100 px-4 py-2.5 text-xs leading-4 text-slate-500">Azul é melhor para o cliente e vermelho é pior. Não representa aprovação de crédito.</p>
         </>
       )}
     </section>
@@ -816,7 +816,7 @@ function HousingSimulator() {
             {SIMULATOR_BRADESCO_ENABLED
               ? <BandToggle label="Banco" shortLabels value={form.bank} onChange={value => choose('bank', value)} options={[{ value: 'CAIXA', label: 'CAIXA', icon: Landmark }, { value: 'BRADESCO', label: 'Bradesco', icon: Building2 }]} />
               // Só a CAIXA no simulador: o banco aparece como informação, em vez de escolha.
-              : <span className="hidden items-center gap-1.5 text-sm font-medium text-mata-300 lg:inline-flex"><Landmark className="h-4 w-4" aria-hidden="true" /> CAIXA</span>}
+              : <span className="hidden items-center gap-1.5 text-sm font-medium text-marca-300 lg:inline-flex"><Landmark className="h-4 w-4" aria-hidden="true" /> CAIXA</span>}
             <Button onClick={reset} variant="bandSoft" aria-label="Limpar simulação" title="Limpar simulação" className="max-lg:w-11 max-lg:px-0"><RotateCcw className="h-4 w-4" aria-hidden="true" /><span className="max-lg:hidden">Limpar simulação</span></Button>
           </>
         )}

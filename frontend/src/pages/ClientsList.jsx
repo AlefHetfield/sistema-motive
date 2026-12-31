@@ -131,7 +131,7 @@ const isNewClient = (creationDate) => {
 const NewBadge = ({ creationDate }) => {
     if (!isNewClient(creationDate)) return null;
     return (
-        <span className="inline-flex shrink-0 items-center rounded bg-menta px-1.5 py-0.5 text-[11px] font-semibold leading-none text-mata-800" title="Cadastrado nas últimas 24 horas">
+        <span className="inline-flex shrink-0 items-center rounded bg-marca-200 px-1.5 py-0.5 text-[11px] font-semibold leading-none text-marca-800" title="Cadastrado nas últimas 24 horas">
             Novo
         </span>
     );

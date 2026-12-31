@@ -41,7 +41,7 @@ function EventRow({ event, now }) {
       <span className="min-w-0 flex-1">
         <span className="flex items-center gap-1.5">
           <span className="truncate text-sm font-semibold text-slate-900">{event.title}</span>
-          {ongoing && <span className="shrink-0 rounded bg-menta px-1.5 py-0.5 text-[11px] font-semibold leading-none text-mata-800">Agora</span>}
+          {ongoing && <span className="shrink-0 rounded bg-marca-200 px-1.5 py-0.5 text-[11px] font-semibold leading-none text-marca-800">Agora</span>}
         </span>
         <span className="mt-0.5 block truncate text-xs text-slate-600">{detail}</span>
       </span>

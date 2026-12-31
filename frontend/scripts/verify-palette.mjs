@@ -12,7 +12,7 @@ const readable = (text, background, where) => {
 };
 
 test('as cores da marca são as aprovadas', () => {
-  assert.deepEqual(brand, { mata: '#0E4D45', menta: '#CFEBDD', grafite: '#343F4D', nevoa: '#EDF1F0', folha: '#FFFFFF', tijolo: '#C8501E' });
+  assert.deepEqual(brand, { marca: '#15466A', marcaClara: '#D2E6F8', grafite: '#343F4D', nevoa: '#EEF0F3', folha: '#FFFFFF', tijolo: '#C8501E' });
 });
 
 test('contrast segue a fórmula da WCAG', () => {
@@ -41,7 +41,7 @@ test('texto legível nas superfícies dos dois temas', () => {
   }
 });
 
-test('texto legível no topo verde e na faixa das etapas, nos dois temas', async () => {
+test('texto legível na faixa do topo e na faixa das etapas, nos dois temas', async () => {
   const css = await read('src/components/processTrack.css');
   const block = (pattern, source = css) => Object.fromEntries([...source.match(pattern)[1].matchAll(/--([a-z-]+): (#[0-9a-f]{6})/g)].map(([, name, value]) => [name, value]));
   // A cor do topo fica no index.css: o login também a usa, sem a faixa das etapas.
@@ -56,9 +56,9 @@ test('texto legível no topo verde e na faixa das etapas, nos dois temas', async
     if (!theme.includes('topo')) readable(colors['track-empty-text'], colors['track-empty'], `${theme}: vazia`);
   }
   readable('#FFFFFF', light.band, 'branco no topo');
-  readable(brand.menta, light.band, 'menta no topo');
-  // Vazia no topo: branco a 10% sobre a mata.
-  readable(brand.menta, '#265F58', 'etapa vazia no topo');
+  readable(brand.marcaClara, light.band, 'azul claro no topo');
+  // Vazia no topo: branco a 10% sobre o azul da faixa.
+  readable(brand.marcaClara, '#2C5879', 'etapa vazia no topo');
   readable(scales.tijolo[300], light.band, 'aviso no topo');
 });
 
@@ -79,6 +79,13 @@ const offenders = async pattern => (await Promise.all((await screenFiles()).map(
 test('nenhum azul antigo na interface', async () => {
   for (const path of ['index.html', 'tailwind.config.js']) assert.doesNotMatch(await read(path), OLD_BLUES, path);
   assert.deepEqual(await offenders(OLD_BLUES), []);
+});
+
+// A primeira versão do visual novo era verde; a cor da marca passou a ser o azul do logo.
+const OLD_GREENS = /#(0E4D45|0A3B35|072C28|CFEBDD|DDF1E6|A5D6C0|63B096|2A8570|17695B|1B7364|218473|8FD6BC|162A26|0F1E1B|1D3631|EDF1F0|D9E0DE)\b|rgba?\((14|7|26|119|142|121|144)[ ,]+(77|44|47|200|209|175|210)[ ,]+(69|40|41|178|191|161|192)\b|-(mata|menta)\b/i;
+test('nenhum resto do verde da primeira versão', async () => {
+  for (const path of ['index.html', 'tailwind.config.js']) assert.doesNotMatch(await read(path), OLD_GREENS, path);
+  assert.deepEqual(await offenders(OLD_GREENS), []);
 });
 
 test('sem degradê decorativo nem dourado nas telas', async () => {

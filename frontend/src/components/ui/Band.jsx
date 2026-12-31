@@ -19,7 +19,7 @@ function useCenteredSelection(value) {
 }
 
 /**
- * Topo verde das telas de trabalho. A primeira linha leva as abas e, à direita, as ações (`actions`);
+ * Topo azul das telas de trabalho. A primeira linha leva as abas e, à direita, as ações (`actions`);
  * `children` vem embaixo. `fluid` tira a largura máxima, para telas de ponta a ponta (mapa).
  */
 export default function Band({ tabs, actions, children, fluid = false }) {
@@ -43,7 +43,7 @@ export function BandTitle({ id, title, description }) {
   const Title = id ? 'h1' : 'span';
   return <div className="hidden min-h-10 min-w-0 flex-1 flex-wrap items-baseline gap-x-4 gap-y-1 pt-1.5 lg:flex">
     <Title id={id} aria-hidden={id ? undefined : true} className="text-xl font-semibold leading-7 tracking-[-0.015em] text-white [font-stretch:125%]">{title}</Title>
-    {description && <p className="text-sm text-mata-300">{description}</p>}
+    {description && <p className="text-sm text-marca-300">{description}</p>}
   </div>;
 }
 
@@ -58,9 +58,9 @@ export function BandTabs({ label, tabs, value, onChange }) {
   return <Row ref={rowRef} role={linked ? undefined : 'tablist'} aria-label={label} className="no-scrollbar flex min-w-0 flex-1 overflow-x-auto lg:flex-none lg:gap-2">
     {tabs.map(tab => {
       const selected = tab.value === value;
-      const className = `inline-flex min-h-11 flex-1 shrink-0 items-center justify-center whitespace-nowrap rounded-lg px-2 text-sm font-semibold transition-colors lg:min-h-10 lg:flex-none lg:px-3 lg:text-xl lg:tracking-[-0.015em] lg:[font-stretch:125%] lg:first:-ml-3 ${focusRing} ${selected ? 'text-white' : tab.disabled ? 'cursor-not-allowed text-mata-300/50' : 'text-mata-300 hover:text-white'}`;
+      const className = `inline-flex min-h-11 flex-1 shrink-0 items-center justify-center whitespace-nowrap rounded-lg px-2 text-sm font-semibold transition-colors lg:min-h-10 lg:flex-none lg:px-3 lg:text-xl lg:tracking-[-0.015em] lg:[font-stretch:125%] lg:first:-ml-3 ${focusRing} ${selected ? 'text-white' : tab.disabled ? 'cursor-not-allowed text-marca-300/50' : 'text-marca-300 hover:text-white'}`;
       const content = <span>
-        <span className={`pb-1 ${selected ? 'border-b-[3px] border-menta' : ''}`}>{tab.label}</span>
+        <span className={`pb-1 ${selected ? 'border-b-[3px] border-marca-200' : ''}`}>{tab.label}</span>
         {tab.count != null && <>{' '}<span className="text-sm font-normal tabular-nums tracking-normal [font-stretch:100%]">{tab.count}</span></>}
       </span>;
       return tab.to
@@ -82,9 +82,9 @@ export function BandSteps({ label, steps, current, furthest, onChange, helpId })
       const locked = index > furthest;
       const done = index < furthest;
       return <button key={step} type="button" disabled={locked} data-selected={active || undefined} aria-current={active ? 'step' : undefined} aria-describedby={locked ? helpId : undefined} onClick={() => onChange(index)}
-        className={`inline-flex min-h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 text-sm font-semibold transition-colors first:pl-1 lg:min-h-10 lg:text-base lg:[font-stretch:116%] lg:first:-ml-1 xl:text-lg ${focusRing} ${active ? 'text-white' : locked ? 'cursor-not-allowed text-mata-300/60' : 'text-menta hover:text-white'}`}>
+        className={`inline-flex min-h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 text-sm font-semibold transition-colors first:pl-1 lg:min-h-10 lg:text-base lg:[font-stretch:116%] lg:first:-ml-1 xl:text-lg ${focusRing} ${active ? 'text-white' : locked ? 'cursor-not-allowed text-marca-300/60' : 'text-marca-200 hover:text-white'}`}>
         <span className="inline-flex w-4 justify-center text-sm font-normal tabular-nums [font-stretch:100%]">{done && !active ? <Check size={16} strokeWidth={2.5} aria-hidden="true" /> : index + 1}</span>
-        <span className={`pb-0.5 ${active ? 'border-b-[3px] border-menta pt-[3px]' : ''}`}>{step}</span>
+        <span className={`pb-0.5 ${active ? 'border-b-[3px] border-marca-200 pt-[3px]' : ''}`}>{step}</span>
       </button>;
     })}
   </nav>;
@@ -97,7 +97,7 @@ export function BandToggle({ label, options, value, onChange, shortLabels = fals
       const Icon = option.icon;
       const pressed = option.value === value;
       return <button key={option.value} type="button" title={shortLabels ? option.label : undefined} aria-pressed={pressed} onClick={() => onChange(option.value)}
-        className={`flex min-h-9 min-w-0 flex-auto items-center justify-center gap-2 whitespace-nowrap rounded-md px-3 text-sm font-medium transition-colors lg:min-h-8 ${focusRing} ${pressed ? 'bg-menta text-mata-800' : 'text-menta hover:text-white'}`}>
+        className={`flex min-h-9 min-w-0 flex-auto items-center justify-center gap-2 whitespace-nowrap rounded-md px-3 text-sm font-medium transition-colors lg:min-h-8 ${focusRing} ${pressed ? 'bg-marca-200 text-marca-800' : 'text-marca-200 hover:text-white'}`}>
         {Icon && <Icon size={16} aria-hidden="true" className="shrink-0" />}
         <span className={shortLabels ? 'sr-only xl:not-sr-only' : ''}>{option.label}</span>
       </button>;

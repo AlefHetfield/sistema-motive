@@ -27,7 +27,7 @@ export function MobileMenu({ items, user, onLogout, onClose }) {
   useDialog(sheetRef, { onClose });
   return (
     <div className="fixed inset-0 z-[80] flex items-end lg:hidden">
-      <button type="button" tabIndex={-1} aria-hidden="true" onClick={onClose} className="absolute inset-0 bg-mata-950/60" />
+      <button type="button" tabIndex={-1} aria-hidden="true" onClick={onClose} className="absolute inset-0 bg-marca-950/60" />
       <section ref={sheetRef} role="dialog" aria-modal="true" aria-label="Menu" className="mobile-menu relative max-h-[88dvh] w-full overflow-y-auto rounded-t-3xl px-3 pt-3 outline-none">
         <div className="flex items-center justify-between pl-3">
           <h2 className="app-page-title text-lg">Menu</h2>

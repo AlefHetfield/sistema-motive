@@ -9,14 +9,14 @@
     height: calc(24% + var(--index) * 14%);
     border-radius: 4px 4px 0 0;
     background: rgb(255 255 255 / .1);
-    color: #cfebdd;
+    color: #d2e6f8;
     transform: skewX(var(--slant));
     transform-origin: bottom;
     transition: background-color .45s ease, color .45s ease;
     animation: login-bar-rise .7s cubic-bezier(.2, .8, .2, 1) both;
     animation-delay: calc(var(--index) * 70ms);
 }
-.login-steps-bar[data-lit] { background: #cfebdd; color: #0a3b35; }
+.login-steps-bar[data-lit] { background: #d2e6f8; color: #103552; }
 
 /* O nome fica no alto da barra, com a inclinação desfeita para o texto continuar reto. */
 .login-steps-bar > span { position: absolute; top: 14px; left: 11px; white-space: nowrap; font-size: 13px; font-weight: 600; line-height: 1.2; transform: skewX(calc(var(--slant) * -1)); }

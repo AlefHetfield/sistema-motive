@@ -187,7 +187,7 @@ const Login = () => {
                             <div>
                                 <p className={formLabelClass}>Entrando como</p>
                                 <div className="flex h-11 items-center gap-2.5 rounded-xl bg-gray-100 pl-2 pr-1.5">
-                                    <span aria-hidden="true" className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-menta text-[13px] font-semibold uppercase text-mata-800">
+                                    <span aria-hidden="true" className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-marca-200 text-[13px] font-semibold uppercase text-marca-800">
                                         {email.charAt(0)}
                                     </span>
                                     <span className="min-w-0 flex-1 truncate text-sm font-medium text-gray-800">{email}</span>

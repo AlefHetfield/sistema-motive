@@ -17,7 +17,7 @@
 .note-card-preview { display:-webkit-box; -webkit-line-clamp:7; -webkit-box-orient:vertical; overflow:hidden; overflow-wrap:anywhere; white-space:pre-wrap; }
 .note-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(235px,1fr)); gap:16px; align-items:start; }
 .note-list { display:grid; gap:12px; max-width:960px; }
-.note-dialog-backdrop { position:fixed; inset:0; background:rgb(12 20 19 / .5); backdrop-filter:blur(3px); display:flex; align-items:center; justify-content:center; padding:24px; z-index:140; }
+.note-dialog-backdrop { position:fixed; inset:0; background:rgb(14 19 23 / .5); backdrop-filter:blur(3px); display:flex; align-items:center; justify-content:center; padding:24px; z-index:140; }
 .note-dialog { background:var(--color-surface); border-radius:12px; box-shadow:var(--shadow-floating); width:100%; max-width:660px; max-height:calc(100dvh - 48px); overflow:auto; color:var(--color-text-primary); }
 .note-dialog-compact { max-width:480px; }
 .note-dialog textarea { resize:vertical; }
@@ -96,10 +96,10 @@
  --note-color-purple:#f2edfa;
 }
 :root[data-theme="dark"] {
- --note-color-default:#162a26;
+ --note-color-default:#162736;
  --note-color-yellow:#38331f;
  --note-color-green:#214031;
- --note-color-blue:#1f3745;
+ --note-color-blue:#234a69;
  --note-color-pink:#402b35;
  --note-color-purple:#322d44;
 }

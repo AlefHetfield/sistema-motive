@@ -18,7 +18,7 @@ export default function HealthCheck() {
   }, []);
 
   if (status.loading) {
-    return <span role="status" className="inline-flex min-h-9 items-center gap-2 text-[13px] text-menta"><span className="h-2 w-2 animate-pulse rounded-full bg-white/50" />Verificando conexão</span>;
+    return <span role="status" className="inline-flex min-h-9 items-center gap-2 text-[13px] text-marca-200"><span className="h-2 w-2 animate-pulse rounded-full bg-white/50" />Verificando conexão</span>;
   }
 
   const ok = status.ok;
@@ -27,8 +27,8 @@ export default function HealthCheck() {
 
   return (
     <details className="relative shrink-0">
-      <summary aria-label={`Conexão com o servidor: ${label}`} className={`inline-flex min-h-9 cursor-pointer list-none items-center gap-2 rounded-lg px-2 text-[13px] font-medium transition-colors hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white [&::-webkit-details-marker]:hidden ${ok ? 'text-menta' : 'text-white'}`}>
-        <span className={`h-2 w-2 rounded-full ${ok ? 'bg-mata-300' : 'bg-red-300'}`} />{label}
+      <summary aria-label={`Conexão com o servidor: ${label}`} className={`inline-flex min-h-9 cursor-pointer list-none items-center gap-2 rounded-lg px-2 text-[13px] font-medium transition-colors hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white [&::-webkit-details-marker]:hidden ${ok ? 'text-marca-200' : 'text-white'}`}>
+        <span className={`h-2 w-2 rounded-full ${ok ? 'bg-marca-300' : 'bg-red-300'}`} />{label}
       </summary>
       <div className="app-floating absolute right-0 top-full z-20 mt-2 w-64 rounded-xl p-4 text-sm">
         <p className="font-semibold text-gray-900">Conexão com o servidor</p>

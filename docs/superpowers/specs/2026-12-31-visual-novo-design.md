@@ -2,6 +2,8 @@
 
 Aprovado em 31/12/2026. Trabalho no branch `visual-novo`; nada vai para produção sem o ok do usuário.
 
+**Mudança de cor (31/12/2026):** a primeira versão era verde-mata (`#0E4D45`). O usuário comparou as duas cores lado a lado e escolheu o azul do logo. A claridade de cada tom foi mantida e só o matiz mudou, então os contrastes continuam valendo.
+
 ## Intenção
 
 Trocar por completo a aparência do sistema, hoje com cara de modelo pronto (menu azul-marinho flutuante, cartões brancos arredondados, ícones coloridos por grupo). O visual novo parte do que é só da Motive: a inclinação do logo e a faixa das etapas do processo.
@@ -10,7 +12,7 @@ O usuário não apontou problema de uso. Por isso, cada função fica onde está
 
 ## Objetivos
 
-- Cor com significado: verde para o que anda e para a ação principal, laranja só para o que parou ou exige atenção. O resto é neutro.
+- Cor com significado: azul (o do logo, mais escuro) para o que anda e para a ação principal, laranja só para o que parou ou exige atenção. O resto é neutro.
 - Menu no topo no computador, barra embaixo no celular.
 - Faixa das etapas como peça principal do Dashboard e de Clientes: cada trecho cresce conforme o número de clientes, com a parte parada em laranja.
 - Listas em folha contínua, separadas por espaço e tom, sem caixas dentro de caixas.
@@ -32,11 +34,11 @@ O usuário não apontou problema de uso. Por isso, cada função fica onde está
 
 | Nome | Claro | Uso |
 |---|---|---|
-| Mata | `#0E4D45` | faixa, ação principal, item ativo |
-| Menta | `#CFEBDD` | seleção e destaque suave |
+| Marca | `#15466A` | faixa, ação principal, item ativo |
+| Marca clara | `#D2E6F8` | seleção e destaque suave |
 | Grafite | `#343F4D` | texto (tom do logo) |
 | Azul do logo | `#5A80A1` | só no logo |
-| Névoa | `#EDF1F0` | fundo |
+| Névoa | `#EEF0F3` | fundo |
 | Folha | `#FFFFFF` | superfície de leitura |
 | Tijolo | `#C8501E` | parado, atrasado, atenção |
 
@@ -44,6 +46,8 @@ O usuário não apontou problema de uso. Por isso, cada função fica onde está
 - Forma: cantos discretos em controles, folha sem sombra. A inclinação do logo aparece só na faixa das etapas, na miniatura de etapa e no item ativo do menu.
 - Sem etiquetas em maiúsculas espaçadas, sem degradês decorativos e sem ícone colorido por grupo.
 - Alinhamento à esquerda; valores em dinheiro à direita.
+- O que é positivo (aprovado, ativo, pago, "melhor para o cliente") usa o azul da marca, sempre com ícone ou texto junto. Informação sem urgência usa o grafite frio.
+- No mapa, parque é verde e água é azul, como em qualquer mapa; as cores das cidades e as dos tipos de compromisso na Agenda não mudam.
 
 ## Abordagens
 

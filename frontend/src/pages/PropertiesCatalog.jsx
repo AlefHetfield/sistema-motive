@@ -68,7 +68,7 @@ const filterChips = filters => {
 };
 
 /**
- * Imóveis: régua de preços, parede de fotos e, ao lado, o mapa. `toolbarTarget` é o lugar das ações na faixa verde.
+ * Imóveis: régua de preços, parede de fotos e, ao lado, o mapa. `toolbarTarget` é o lugar das ações na faixa azul.
  */
 export default function PropertiesCatalog({ active = true, onOpenEngineering, onCreateEngineering, engineeringRevision = 0, toolbarTarget }) {
   const { user } = useAuth();
@@ -305,7 +305,7 @@ export default function PropertiesCatalog({ active = true, onOpenEngineering, on
       {/* Só com fotos a página rola inteira; com o mapa, a régua e os filtros ficam e rola só a parede de fotos. */}
       <div className={`flex h-full flex-col ${view === 'photos' ? 'overflow-y-auto overscroll-contain' : 'overflow-hidden'}`}>
         {!(mobile && view === 'map') && <div className="process-band shrink-0 px-3 pb-3 lg:px-7 lg:pb-4 lg:pt-0.5 compact:px-4 compact:pb-3">
-          <p className="pb-1.5 text-xs text-mata-300 lg:hidden">Preço, em mil reais</p>
+          <p className="pb-1.5 text-xs text-marca-300 lg:hidden">Preço, em mil reais</p>
           <PriceRuler bands={priceBands} selected={filters.priceBands ? filters.priceBands.split(',') : []} onToggle={key => setFilters(current => togglePriceBand(current, key))} />
         </div>}
         <section aria-label="Busca e filtros" className="sticky top-0 z-40 flex shrink-0 items-center gap-2 border-b border-slate-200 bg-white px-3 py-2 lg:px-7 lg:py-2.5 compact:px-4 compact:py-2">

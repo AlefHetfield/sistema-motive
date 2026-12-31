@@ -1,7 +1,7 @@
 import '../processTrack.css';
 import './priceRuler.css';
 
-// Régua de preços sobre a faixa verde: uma barra por faixa, que cresce com a quantidade de imóveis. Dá para escolher
+// Régua de preços sobre a faixa azul: uma barra por faixa, que cresce com a quantidade de imóveis. Dá para escolher
 // várias. `bands`: [{ key, label, short, count }].
 export default function PriceRuler({ bands, selected, onToggle }) {
   const empty = bands.every(band => !band.count);

@@ -85,7 +85,7 @@ export default function BlurOverlay({ blurs, transform, pinchRef, focusLast = 0,
       {areas.map(({ index, points }) => <polygon key={index} ref={element => { areasRef.current[index] = element; }} tabIndex={0} role="button" points={points.map(point => point.join(',')).join(' ')}
         aria-label={`Área borrada ${index + 1} de ${blurs.length}. Setas movem, Shift e setas mudam o tamanho, Delete tira.`}
         {...pointer('move', index)} onKeyDown={handleKey(index)} vectorEffect="non-scaling-stroke" strokeWidth="2"
-        className="cursor-move fill-white/5 stroke-white outline-none focus-visible:stroke-menta focus-visible:[stroke-width:4]" />)}
+        className="cursor-move fill-white/5 stroke-white outline-none focus-visible:stroke-marca-200 focus-visible:[stroke-width:4]" />)}
       {draft && <rect x={draft.x} y={draft.y} width={draft.w} height={draft.h} vectorEffect="non-scaling-stroke" strokeWidth="2" strokeDasharray="6 4" className="pointer-events-none fill-white/25 stroke-white" />}
     </svg>
     {!draft && areas.map(({ index, top, right, corner }) => <span key={index}>
@@ -95,7 +95,7 @@ export default function BlurOverlay({ blurs, transform, pinchRef, focusLast = 0,
       </span>
       <button type="button" onPointerDown={event => event.stopPropagation()} onClick={() => remove(index)} aria-label={`Tirar a área borrada ${index + 1}`} title="Tirar esta área"
         style={{ left: `clamp(14px, ${right * 100}%, calc(100% - 14px))`, top: `clamp(14px, ${top * 100}%, calc(100% - 14px))` }}
-        className="absolute grid h-7 w-7 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full bg-white text-slate-700 shadow-lg transition hover:text-red-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-menta">
+        className="absolute grid h-7 w-7 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full bg-white text-slate-700 shadow-lg transition hover:text-red-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-200">
         <X className="h-4 w-4" aria-hidden="true" />
       </button>
     </span>)}

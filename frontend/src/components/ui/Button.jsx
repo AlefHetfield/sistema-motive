@@ -9,10 +9,10 @@ const variants = {
   warning: 'bg-amber-500 text-white hover:bg-amber-600 focus-visible:ring-amber-500/30',
   danger: 'bg-red-600 text-white hover:bg-red-700 focus-visible:ring-red-500/30',
   dangerSoft: 'bg-red-50 text-red-700 hover:bg-red-100 focus-visible:ring-red-500/30',
-  // Sobre a faixa verde: ação principal, ação secundária e botão só de ícone.
-  band: 'bg-menta text-mata-800 hover:bg-mata-100 focus-visible:ring-white',
+  // Sobre a faixa azul: ação principal, ação secundária e botão só de ícone.
+  band: 'bg-marca-200 text-marca-800 hover:bg-marca-100 focus-visible:ring-white',
   bandSoft: 'bg-white/10 text-white hover:bg-white/20 focus-visible:ring-white',
-  bandGhost: 'text-menta hover:bg-white/10 hover:text-white focus-visible:ring-white',
+  bandGhost: 'text-marca-200 hover:bg-white/10 hover:text-white focus-visible:ring-white',
   ghost: 'text-gray-700 hover:bg-gray-100 hover:text-gray-900 focus-visible:ring-primary/30',
 };
 

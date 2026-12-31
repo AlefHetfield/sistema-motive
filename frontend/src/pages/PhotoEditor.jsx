@@ -921,7 +921,7 @@ export default function PhotoEditor() {
             <Button variant="secondary" size="sm" className="mt-3" onClick={() => retryPhoto(current)}>Tentar de novo</Button>
           </div>}
         </> : emptyStage}
-        {dropOver && <div className="pointer-events-none absolute inset-3 grid place-items-center rounded-lg border-[3px] border-dashed border-menta bg-slate-950/60 text-lg font-semibold text-[#fff]">Solte as fotos aqui</div>}
+        {dropOver && <div className="pointer-events-none absolute inset-3 grid place-items-center rounded-lg border-[3px] border-dashed border-marca-200 bg-slate-950/60 text-lg font-semibold text-[#fff]">Solte as fotos aqui</div>}
       </div>
       {current && <StageToolbar tool={tool} onTool={openTool} disabled={!stageReady || !settings || busy} original={original} zoom={zoom} history={{ undo, redo }}
         cropped={Boolean(settings?.crop)} blurCount={settings?.blurs.length || 0}

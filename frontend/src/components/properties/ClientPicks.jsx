@@ -68,7 +68,7 @@ export default function ClientPicks({ properties, active, onRemove, onClear, onO
   const shown = properties.slice(-5);
   return <>
     <section aria-label="Imóveis separados para o cliente" className="process-band relative z-30 flex shrink-0 items-center gap-3 px-3 py-2 lg:px-7 compact:px-4">
-      <div className="hidden shrink-0 gap-1 sm:flex" aria-hidden="true">{shown.map(property => <span key={property.id} className="h-10 w-12 overflow-hidden rounded bg-white/10 [&_span]:text-menta"><PropertyPhoto property={property} label={false} /></span>)}</div>
+      <div className="hidden shrink-0 gap-1 sm:flex" aria-hidden="true">{shown.map(property => <span key={property.id} className="h-10 w-12 overflow-hidden rounded bg-white/10 [&_span]:text-marca-200"><PropertyPhoto property={property} label={false} /></span>)}</div>
       <p aria-live="polite" className="min-w-0 flex-1 truncate text-sm font-semibold text-white">{plural(properties.length, 'imóvel separado', 'imóveis separados')}</p>
       <Button variant="bandGhost" onClick={onClear} className="px-3">Limpar</Button>
       <Button variant="band" onClick={() => setOpen(true)}><MessageCircle className="h-4 w-4" aria-hidden="true" /><span>Enviar<span className="max-sm:sr-only"> ao cliente</span></span></Button>

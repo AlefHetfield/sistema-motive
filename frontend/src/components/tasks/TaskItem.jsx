@@ -71,7 +71,7 @@ export default function TaskItem({ task, today, wide, card, busy, saving, leavin
           <span className={`block break-words text-[15px] font-semibold leading-6 ${done ? 'text-slate-500 line-through' : 'text-slate-900'}`}>
             {task.title}
             {task.isPrivate && <span title="Pessoal: só você vê" className="ml-1.5 inline-block align-[-1px] text-slate-400"><LockKeyhole size={13} aria-hidden="true" /><span className="sr-only">Pessoal</span></span>}
-            {task.isNew && <span className="ml-2 inline-block rounded bg-menta px-1.5 text-xs font-semibold leading-5 text-mata-800">Nova</span>}
+            {task.isNew && <span className="ml-2 inline-block rounded bg-marca-200 px-1.5 text-xs font-semibold leading-5 text-marca-800">Nova</span>}
           </span>
           {note && <span className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[13px] text-slate-500"><StickyNote size={13} aria-hidden="true" className="shrink-0 text-slate-400" /><span className="truncate"><span className="sr-only">Anotação: </span>{note}</span></span>}
         </button>

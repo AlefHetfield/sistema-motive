@@ -1,46 +1,46 @@
-/* Topo verde das telas do processo e a faixa das etapas, com as barras inclinadas do logo. */
+/* Topo azul das telas do processo e a faixa das etapas, com as barras inclinadas do logo. */
 :root {
-    --track-fill: #cfebdd;
-    --track-fill-hover: #e3f5ec;
-    --track-text: #0a3b35;
+    --track-fill: #d2e6f8;
+    --track-fill-hover: #e5f2fe;
+    --track-text: #103552;
     --track-alert: #963812;
     --track-alert-bar: #c8501e;
-    --track-empty: #dde5e2;
-    --track-empty-hover: #d0dad6;
+    --track-empty: #dee4e9;
+    --track-empty-hover: #d1d8df;
     --track-empty-text: #49565c;
-    --track-rest: #dff0e7;
-    --track-active: #0e4d45;
+    --track-rest: #e0edf8;
+    --track-active: #15466a;
     --track-active-text: #ffffff;
     --track-active-alert: #f5c6b0;
-    --step-done: #a5d6c0;
-    --step-current: #0e4d45;
-    --step-next: #d9e0de;
+    --step-done: #abceec;
+    --step-current: #15466a;
+    --step-next: #dadfe3;
     --step-attention: #c8501e;
 }
 
 :root[data-theme="dark"] {
-    --track-fill: #b4dcc9;
-    --track-fill-hover: #cfebdd;
-    --track-empty: #1d3631;
-    --track-empty-hover: #25433d;
-    --track-empty-text: #adc2ba;
-    --track-rest: #7fae9b;
+    --track-fill: #b9d5ef;
+    --track-fill-hover: #d2e6f8;
+    --track-empty: #1e3345;
+    --track-empty-hover: #263f55;
+    --track-empty-text: #b0becb;
+    --track-rest: #81a7c8;
     --track-active: #ffffff;
-    --track-active-text: #0a3b35;
+    --track-active-text: #103552;
     --track-active-alert: #963812;
-    --step-done: #3f7d6c;
-    --step-current: #8fd6bc;
-    --step-next: #2b453e;
+    --step-done: #47749a;
+    --step-current: #9ccaf4;
+    --step-next: #2b4155;
     --step-attention: #e98a5f;
 }
 
 .process-band .process-track {
     --track-empty: rgb(255 255 255 / .1);
     --track-empty-hover: rgb(255 255 255 / .18);
-    --track-empty-text: #cfebdd;
-    --track-rest: #8fbfac;
+    --track-empty-text: #d2e6f8;
+    --track-rest: #96b7d4;
     --track-active: #ffffff;
-    --track-active-text: #0a3b35;
+    --track-active-text: #103552;
     --track-active-alert: #963812;
 }
 

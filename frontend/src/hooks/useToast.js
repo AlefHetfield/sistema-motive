@@ -15,7 +15,7 @@ import { toast } from 'sonner';
 
 export const useToast = () => {
   return {
-    // ✅ Sucesso - Verde
+    // ✅ Sucesso - Azul
     success: (message, options = {}) => {
       toast.success(message, {
         description: options.description,

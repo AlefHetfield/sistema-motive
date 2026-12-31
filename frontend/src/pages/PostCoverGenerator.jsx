@@ -830,7 +830,7 @@ export default function PostCoverGenerator() {
         aria-label={`Capa ${layout.name}. Foto ${slot + 1} selecionada: arraste para enquadrar, setas movem a foto e + ou - mudam o zoom.`}
         onPointerDown={handlePointerDown} onPointerMove={handlePointerMove} onPointerUp={endDrag} onPointerCancel={endDrag} onKeyDown={handleCanvasKey}
         className={`mx-auto block h-auto max-h-[calc(100dvh-210px)] w-auto max-w-full touch-none lg:max-h-[calc(100dvh-330px)] rounded-lg bg-[#061831] outline-none focus-visible:ring-2 focus-visible:ring-primary/30 ${dragging ? 'cursor-grabbing' : 'cursor-grab'}`} />
-      {dropOver && <div className="pointer-events-none absolute inset-3 grid place-items-center rounded-lg border-[3px] border-dashed border-menta bg-[#061831]/60 text-lg font-semibold text-[#fff] sm:inset-4">Solte a foto aqui</div>}
+      {dropOver && <div className="pointer-events-none absolute inset-3 grid place-items-center rounded-lg border-[3px] border-dashed border-marca-200 bg-[#061831]/60 text-lg font-semibold text-[#fff] sm:inset-4">Solte a foto aqui</div>}
       <p className="mt-3 flex flex-wrap justify-between gap-x-4 gap-y-1 px-1 text-xs text-gray-500">
         <span>{slotCount === 1 ? 'Arraste a foto na capa para enquadrar.' : 'Toque numa foto da capa para selecioná-la e arraste para enquadrar.'} O zoom fica em “Zoom da foto” (ou na roda do mouse).</span>
         <span>Saída: PNG {layout.hint}</span>

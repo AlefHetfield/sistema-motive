@@ -8,7 +8,7 @@ A página serve principalmente para achar opções para um cliente. Hoje o mapa 
 
 ## O que a pessoa vê e faz
 
-- **Régua de preços na faixa verde**, com quantos imóveis há em cada faixa. Tocar em uma ou em várias filtra. É a peça principal da página, com a inclinação do logo.
+- **Régua de preços na faixa do topo**, com quantos imóveis há em cada faixa. Tocar em uma ou em várias filtra. É a peça principal da página, com a inclinação do logo.
 - **Fotos grandes** com preço, nome, características e bairro. Etiqueta só no que foge do normal: status diferente de "Disponível".
 - **Três jeitos de ver:** Fotos, Fotos e mapa (padrão no computador), Mapa. No celular, fotos e um botão para o mapa.
 - **Mapa ao lado:** passar o mouse numa foto destaca o ponto, e o contrário. Clicar no ponto abre um resumo; dele se abre a ficha.

@@ -42,7 +42,7 @@ const AppLayout = () => {
     const navItems = navItemsFor(user?.role, { notes: NOTES_ENABLED });
     const currentPage = navItems.find(item => item.to === location.pathname);
     const title = currentPage?.label || 'Sistema Motive';
-    // No computador o título fica na faixa verde e rola com a página, exceto nas telas que trazem o próprio topo.
+    // No computador o título fica na faixa azul e rola com a página, exceto nas telas que trazem o próprio topo.
     const showHeading = !mobile && currentPage && !currentPage.ownHeader;
     const notifications = isAuthenticated && user?.id && <TaskNotifications key={user.id} userId={user.id} suppressPrompts={suppressTaskPrompts} />;
 
