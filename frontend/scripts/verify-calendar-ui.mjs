@@ -209,13 +209,13 @@ try {
   // Mês leve: ponto colorido, hora e título, sem caixa.
   const past = chip('Passado');
   assert.match(past.className, /\btext-slate-400\b/, 'Passado em cinza legível');
-  assert.match(past.querySelector('[data-broker-avatar]').className, /bg-sky-50.*opacity-50/, 'Iniciais na cor do tipo, mais claras');
+  assert.match(past.querySelector('[data-broker-avatar]').className, /bg-evento-azul-50.*opacity-50/, 'Iniciais na cor do tipo, mais claras');
   assert.equal(chip('Alfa').querySelector('[data-broker-avatar]').textContent, 'CO', 'Mês mostra o corretor');
-  assert.match(chip('Alfa').querySelector('[data-broker-avatar]').className, /bg-sky-50.*ring-sky-400/, 'Na cor do tipo');
+  assert.match(chip('Alfa').querySelector('[data-broker-avatar]').className, /bg-evento-azul-50.*ring-evento-azul-400/, 'Na cor do tipo');
   assert.equal(chip('Gama').querySelector('[data-broker-avatar]'), null);
-  assert.match(chip('Gama').innerHTML, /bg-amber-500/, 'Sem corretor, o ponto da cor do tipo');
-  assert.match(filter('visita').innerHTML, /bg-sky-500/, 'Filtro e compromisso com a mesma cor');
-  assert.doesNotMatch(chip('Alfa').className, /border-l-\[3px\]|bg-sky-50\b|shadow/, 'Sem caixa, barra ou sombra no Mês');
+  assert.match(chip('Gama').innerHTML, /bg-evento-ambar-500/, 'Sem corretor, o ponto da cor do tipo');
+  assert.match(filter('visita').innerHTML, /bg-evento-azul-500/, 'Filtro e compromisso com a mesma cor');
+  assert.doesNotMatch(chip('Alfa').className, /border-l-\[3px\]|bg-evento-azul-50\b|shadow/, 'Sem caixa, barra ou sombra no Mês');
   assert.equal(chip('Alfa').textContent, 'CO09:00Alfa - Cliente A', 'Na grade o título começa sem o tipo e o corretor fica nas iniciais');
   assert.match(chip('Alfa').title, /Visita - Alfa - Cliente A/, 'Título completo ao passar o mouse');
   assert.match(chip('Gama').textContent, /16:00Gama$/);
@@ -375,7 +375,7 @@ try {
   assert.equal(chip('Delta').style.width, 'calc(75% - 4px)', 'O título cabe sem quebrar a palavra');
   assert.equal(chip('Alfa').dataset.columns, '1', 'Sem cruzamento, largura inteira');
   assert.match(chip('Gama').innerHTML, /text-xs/, 'Título em 12px');
-  assert.match(chip('Alfa').className, /border-l-\[3px\].*border-l-sky-500.*bg-sky-50/, 'Semana: fundo claro e barra fina da cor do tipo');
+  assert.match(chip('Alfa').className, /border-l-\[3px\].*border-l-evento-azul-500.*bg-evento-azul-50/, 'Semana: fundo claro e barra fina da cor do tipo');
   assert.doesNotMatch(chip('Alfa').className, /(?:^|\s)border(?:\s|$)|shadow|ring-amber/, 'Sem borda em volta, sombra ou contorno amarelo');
   assert.ok(chip('Gama').hasAttribute('data-conflict') && chip('Gama').querySelector('svg'), '16:00 e 17:00: ícone de horário próximo');
   assert.match(chip('Gama').title, /Menos de 1h30 de outro compromisso/);
@@ -396,7 +396,7 @@ try {
   assert.equal(count(), '2 compromissos');
   const weekBand = chip('Folga');
   assert.ok(weekBand.hasAttribute('data-all-day'), 'Folga como faixa na linha de dia inteiro');
-  assert.match(weekBand.className, /bg-violet-50/);
+  assert.match(weekBand.className, /bg-evento-roxo-50/);
 
   // Atualizar o mesmo período mantém os compromissos na tela.
   await click(byLabel('Atualizar agenda'));
@@ -438,7 +438,7 @@ try {
   assert.equal(payloads.at(-1).title, 'Captação - Eta - Cliente E - (Corretor)');
   assert.equal(payloads.at(-1).clientName, 'Cliente E');
   assert.equal(modal(), null, 'Fecha ao salvar');
-  assert.match(chip('Eta').className, /\bbg-emerald-50\b/, 'Cor de captação pelo tipo gravado');
+  assert.match(chip('Eta').className, /\bbg-evento-verde-50\b/, 'Cor de captação pelo tipo gravado');
 
   await click(button('Agendar'));
   assert.equal(modal().querySelector('#event-modal-title').textContent, 'Novo compromisso');

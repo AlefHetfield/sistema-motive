@@ -1,0 +1,47 @@
+.login-steps { position: relative; height: 8.5rem; overflow: hidden; background: var(--band); color: #fff; }
+.login-steps-title { display: none; }
+.login-steps-bars { position: absolute; inset: 0 3.5rem 0 -1rem; display: flex; align-items: flex-end; gap: 6px; }
+
+/* Cada barra é mais alta que a anterior: o processo sobe até o contrato. */
+.login-steps-bar {
+    position: relative;
+    flex: 1;
+    height: calc(24% + var(--index) * 14%);
+    border-radius: 4px 4px 0 0;
+    background: rgb(255 255 255 / .1);
+    color: #cfebdd;
+    transform: skewX(var(--slant));
+    transform-origin: bottom;
+    transition: background-color .45s ease, color .45s ease;
+    animation: login-bar-rise .7s cubic-bezier(.2, .8, .2, 1) both;
+    animation-delay: calc(var(--index) * 70ms);
+}
+.login-steps-bar[data-lit] { background: #cfebdd; color: #0a3b35; }
+
+/* O nome fica no alto da barra, com a inclinação desfeita para o texto continuar reto. */
+.login-steps-bar > span { position: absolute; top: 14px; left: 11px; white-space: nowrap; font-size: 13px; font-weight: 600; line-height: 1.2; transform: skewX(calc(var(--slant) * -1)); }
+.login-steps-label, .login-steps-short { display: none; }
+
+@keyframes login-bar-rise { from { translate: 0 100%; } to { translate: 0 0; } }
+
+@media (min-width: 1024px) {
+    .login-steps { position: sticky; top: 0; height: 100dvh; }
+    .login-steps-title { position: relative; z-index: 1; display: block; max-width: 11ch; padding: clamp(2rem, 6vh, 4.5rem) 0 0 3.5rem; font-size: clamp(2.25rem, 3.4vw, 3.5rem); font-weight: 650; font-stretch: 125%; line-height: 1.08; letter-spacing: -.02em; }
+    /* A inclinação empurra o alto das barras para a direita: a folga dos dois lados as mantém no painel. */
+    .login-steps-bars { inset: 30% clamp(7rem, 22vh, 13rem) 0 -1.5rem; gap: 10px; }
+    .login-steps-bar { height: calc(20% + var(--index) * 11%); }
+}
+
+/* Os nomes só aparecem quando a barra os comporta. */
+@media (min-width: 1200px) {
+    .login-steps-short { display: block; }
+}
+
+@media (min-width: 1360px) {
+    .login-steps-label { display: block; }
+    .login-steps-short { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .login-steps-bar { animation: none; transition: none; }
+}

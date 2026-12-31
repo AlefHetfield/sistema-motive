@@ -1,0 +1,5 @@
+/* Espera: as barras do logo acendem uma a uma, como as etapas de um processo que anda. */
+.loading-bars { display: inline-flex; align-items: stretch; gap: calc(var(--bar) * .5); height: calc(var(--bar) * 3); padding-inline: var(--bar); }
+.loading-bars > span { width: var(--bar); border-radius: calc(var(--bar) * .15); background: currentColor; opacity: .18; transform: skewX(var(--slant)); animation: loading-bar 1.4s ease-in-out infinite; animation-delay: calc(var(--index) * .14s); }
+@keyframes loading-bar { 0%, 70%, 100% { opacity: .18; } 30% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .loading-bars > span { animation: none; opacity: .6; } }

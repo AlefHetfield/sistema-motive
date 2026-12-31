@@ -8,7 +8,7 @@ const money = value => new Intl.NumberFormat('pt-BR', { style: 'currency', curre
 function Amount({ mobile, label, value, title, muted = false, note, noteTone = 'text-gray-500' }) {
     return (
         <div className={mobile ? 'flex items-baseline justify-between gap-3' : 'flex min-w-0 items-baseline gap-1.5'} title={title}>
-            <dt className="shrink-0 text-[13px] text-gray-500">{label}</dt>
+            <dt className="shrink-0 text-sm text-gray-600">{label}</dt>
             <dd className={`whitespace-nowrap text-sm font-semibold tabular-nums ${muted ? 'text-gray-500' : 'text-gray-900'}`}>
                 {value}
                 {note && <span className={`ml-1.5 text-xs font-normal ${noteTone}`}>({note})</span>}
@@ -55,7 +55,7 @@ export default function ClientSummaryStrip({
         });
     }
 
-    const count = <p className="whitespace-nowrap text-sm font-semibold text-gray-900" aria-live="polite">{shown === total ? plural(total, 'cliente', 'clientes') : `${shown} de ${plural(total, 'cliente', 'clientes')}`}</p>;
+    const count = <p className="whitespace-nowrap text-base font-semibold text-gray-900" aria-live="polite">{shown === total ? plural(total, 'cliente', 'clientes') : `${shown} de ${plural(total, 'cliente', 'clientes')}`}</p>;
     const report = commission && (
         <button
             type="button"
@@ -91,7 +91,7 @@ export default function ClientSummaryStrip({
     }
 
     return (
-        <section aria-label="Resumo da seleção" className="flex flex-wrap items-center gap-x-6 gap-y-1.5 px-2.5 py-2.5">
+        <section aria-label="Resumo da seleção" className="flex flex-wrap items-center gap-x-6 gap-y-1.5 px-2.5 py-3">
             {count}
             {amounts.length > 0 && (
                 <div className="ml-auto flex items-center gap-x-3">

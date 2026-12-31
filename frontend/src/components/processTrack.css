@@ -1,6 +1,5 @@
 /* Topo verde das telas do processo e a faixa das etapas, com as barras inclinadas do logo. */
 :root {
-    --band: #0e4d45;
     --track-fill: #cfebdd;
     --track-fill-hover: #e3f5ec;
     --track-text: #0a3b35;
@@ -107,11 +106,13 @@
 
 @media (max-width: 1023px) {
     .process-track { --track-height: 64px; --track-lean: 7px; --slant: -12deg; gap: 3px; }
-    .process-track-step { min-width: 62px; flex-direction: column; justify-content: center; gap: 3px; padding: 0 2px 5px; text-align: center; }
+    .process-track-step { min-width: 60px; flex-direction: column; justify-content: center; gap: 3px; padding: 0 2px 5px; text-align: center; }
     .process-track-step::before { background-size: var(--alert-share, 0%) 5px, auto; }
     .process-track-count { font-size: 22px; }
     .process-track-text { max-width: 100%; }
-    .process-track-label { font-size: 11px; line-height: 13px; }
+    /* O nome pode passar um pouco da barra: melhor que cortar "Engenharia". */
+    .process-track-label { overflow: visible; font-size: 11px; line-height: 13px; }
+    .process-track-text { align-items: center; }
     .process-track-label-full, .process-track-alert { display: none; }
     .process-track-label-short { display: block; }
 }

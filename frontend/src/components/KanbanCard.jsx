@@ -144,34 +144,32 @@ export default function KanbanCard({
       )}
 
       {/* Matrícula e Cidade */}
-      <div className="mb-2 flex min-h-4 items-center gap-1.5 text-xs text-gray-600">
+      {client.matricula && <div className="mb-2 flex min-h-4 items-center gap-1.5 text-xs text-gray-600">
         <FileText className="w-3.5 h-3.5 text-gray-400 flex-shrink-0" />
-        {client.matricula ? (
-          <div className="group flex items-center gap-1.5 relative">
-            <span className="font-mono">{client.matricula}</span>
-            {client.cidade && <span>-</span>}
-            {client.cidade && <span className="truncate">{client.cidade}</span>}
-            <button
-              onClick={handleCopyMatricula}
-              className="rounded p-0.5 text-gray-400 transition hover:bg-gray-100 hover:text-primary"
-              title="Copiar Matrícula"
-            >
-              {matriculaCopied ? (
-                <Check className="w-3 h-3 text-green-600" />
-              ) : (
-                <Copy className="w-3 h-3 text-gray-500" />
-              )}
-            </button>
-          </div>
-        ) : null}
+        <div className="group flex items-center gap-1.5 relative">
+          <span className="font-mono">{client.matricula}</span>
+          {client.cidade && <span>-</span>}
+          {client.cidade && <span className="truncate">{client.cidade}</span>}
+          <button
+            onClick={handleCopyMatricula}
+            className="rounded p-0.5 text-gray-400 transition hover:bg-gray-100 hover:text-primary"
+            title="Copiar Matrícula"
+          >
+            {matriculaCopied ? (
+              <Check className="w-3 h-3 text-green-600" />
+            ) : (
+              <Copy className="w-3 h-3 text-gray-500" />
+            )}
+          </button>
+        </div>
+      </div>}
+
+      <div className="grid grid-cols-2 gap-2 border-t border-slate-100 pt-2 text-xs">
+        <div className="min-w-0"><span className="flex items-center gap-1 text-slate-500"><UserRound className="h-3 w-3" />Responsável</span><p className="mt-0.5 truncate font-semibold text-slate-700" title={responsible}>{responsible}</p></div>
+        <div className="min-w-0"><span className="flex items-center gap-1 text-slate-500"><Banknote className="h-3 w-3" />Financiamento</span><p className="mt-0.5 truncate font-semibold text-slate-700">{client.valorFinanciado ? compactCurrency.format(Number(client.valorFinanciado)) : 'Não informado'}</p></div>
       </div>
 
-      <div className="grid grid-cols-2 gap-2 border-t border-slate-100 pt-2 text-[10px]">
-        <div className="min-w-0"><span className="flex items-center gap-1 text-slate-400"><UserRound className="h-3 w-3" />Responsável</span><p className="mt-0.5 truncate font-semibold text-slate-700" title={responsible}>{responsible}</p></div>
-        <div className="min-w-0"><span className="flex items-center gap-1 text-slate-400"><Banknote className="h-3 w-3" />Financiamento</span><p className="mt-0.5 truncate font-semibold text-slate-700">{client.valorFinanciado ? compactCurrency.format(Number(client.valorFinanciado)) : 'Não informado'}</p></div>
-      </div>
-
-      {commission && <p className={`mt-2 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-[11px] ${commission.requiresReview ? 'text-amber-700' : 'text-primary'}`}><span>Comissão líquida estimada</span><span className="font-semibold tabular-nums">{commission.requiresReview ? 'Revisar valores' : formatClientCommission(commission.net)}</span></p>}
+      {commission && <p className={`mt-2 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-xs ${commission.requiresReview ? 'text-amber-700' : 'text-primary'}`}><span>Comissão líquida estimada</span><span className="font-semibold tabular-nums">{commission.requiresReview ? 'Revisar valores' : formatClientCommission(commission.net)}</span></p>}
 
       {isMenuOpen && (
         <Motion.div

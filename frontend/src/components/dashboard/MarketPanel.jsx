@@ -24,7 +24,7 @@ function Indicator({ indicator }) {
     <div className="min-w-0" title={indicator.hint}>
       <dt className="text-[13px] text-gray-600">{indicator.label}</dt>
       <dd className="mt-0.5">
-        <span className="text-base font-semibold tabular-nums text-gray-900">{percent(indicator.id, indicator.value)}%</span>
+        <span className="font-wide text-lg font-semibold tabular-nums text-gray-900">{percent(indicator.id, indicator.value)}%</span>
         <span className="block text-xs text-gray-500">{indicator.unit.replace('% ', '')}, {referenceLabel(indicator)}</span>
       </dd>
     </div>
@@ -80,7 +80,7 @@ export default function MarketPanel() {
   return (
     <section className="app-card overflow-hidden rounded-2xl border bg-white" aria-labelledby="market-title">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-4 pt-4">
-        <h2 id="market-title" className="font-bold text-gray-900">Mercado</h2>
+        <h2 id="market-title" className="text-base font-semibold text-gray-900">Mercado</h2>
         <p className="text-xs text-gray-500">Banco Central, Abecip, Google Notícias e Agência Brasil{market.updatedAt && `, atualizado às ${clock.format(new Date(market.updatedAt))}`}</p>
       </div>
 

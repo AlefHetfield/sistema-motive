@@ -27,7 +27,7 @@ const change = ({ action, statusAntes, statusDepois, etapaAntes, etapaDepois }) 
 export default function RecentActivity({ activities }) {
   return (
     <section aria-labelledby="activity-title" className="app-card rounded-2xl border bg-white">
-      <h2 id="activity-title" className="px-4 pb-1 pt-4 font-bold text-gray-900">Atividade recente</h2>
+      <h2 id="activity-title" className="px-4 pb-1 pt-4 text-base font-semibold text-gray-900">Atividade recente</h2>
       {activities?.length > 0 ? (
         <ul className="grid gap-x-4 px-2 pb-3 md:grid-cols-2 xl:grid-cols-3">
           {activities.map(activity => (

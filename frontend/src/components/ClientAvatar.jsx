@@ -6,13 +6,13 @@ const SIZES = {
   lg: 'h-11 w-11 text-sm',
 };
 
-// Cor única: na lista, cor só aparece no que pede atenção.
+// Cor única e neutra: na lista, cor só aparece no que anda ou pede atenção.
 export default function ClientAvatar({ name, createdAt, size = 'md' }) {
   return (
     <div
       aria-hidden="true"
       title={clientCreatedLabel(createdAt) || undefined}
-      className={`flex shrink-0 items-center justify-center rounded-full font-semibold ${SIZES[size] || SIZES.md} bg-slate-100 text-slate-600`}
+      className={`flex shrink-0 items-center justify-center rounded-lg font-semibold ${SIZES[size] || SIZES.md} bg-slate-100 text-slate-600`}
     >
       {clientInitials(name)}
     </div>

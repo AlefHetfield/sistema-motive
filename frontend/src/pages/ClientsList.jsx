@@ -82,9 +82,9 @@ const compactMoney = value => new Intl.NumberFormat('pt-BR', { style: 'currency'
 
 // Comissão da venda numa etiqueta curta; o valor exato fica na dica.
 const CommissionTag = ({ commission }) => {
-    if (commission.requiresReview) return <span className="rounded-full bg-amber-50 px-1.5 py-px font-semibold text-amber-700" title="Os descontos superam a comissão estimada">Comissão: revisar</span>;
-    if (commission.net === null || commission.net === undefined) return <span className="rounded-full bg-gray-100 px-1.5 py-px font-semibold text-gray-500" title="Comissão estimada não informada">Comissão a informar</span>;
-    return <span className="rounded-full bg-primary/10 px-1.5 py-px font-semibold text-primary" title={`Comissão líquida estimada: ${formatClientCommission(commission.net)}`}>Comissão {compactMoney(Number(commission.net))}</span>;
+    if (commission.requiresReview) return <span className="font-semibold text-amber-700" title="Os descontos superam a comissão estimada">Comissão: revisar</span>;
+    if (commission.net === null || commission.net === undefined) return <span className="text-gray-600" title="Comissão estimada não informada">Comissão a informar</span>;
+    return <span className="font-semibold text-primary" title={`Comissão líquida estimada: ${formatClientCommission(commission.net)}`}>Comissão {compactMoney(Number(commission.net))}</span>;
 };
 
 // Busca sem diferenciar acentos nem maiúsculas ("joao" encontra "João").
@@ -129,7 +129,7 @@ const isNewClient = (creationDate) => {
 const NewBadge = ({ creationDate }) => {
     if (!isNewClient(creationDate)) return null;
     return (
-        <span className="inline-flex shrink-0 items-center rounded-full border border-blue-200 bg-blue-50 px-1.5 py-px text-[10px] font-semibold text-blue-700" title="Cadastrado nas últimas 24 horas">
+        <span className="inline-flex shrink-0 items-center rounded bg-menta px-1.5 py-0.5 text-[11px] font-semibold leading-none text-mata-800" title="Cadastrado nas últimas 24 horas">
             Novo
         </span>
     );
@@ -184,7 +184,7 @@ const SortableHeader = ({ label, column, sortDescriptor, onSort, align = 'left' 
     return (
         <th
             aria-sort={active ? sortDescriptor.direction : undefined}
-            className={`px-2.5 py-2.5 text-xs font-medium text-gray-500 ${align === 'right' ? 'text-right' : 'text-left'}`}
+            className={`px-2.5 py-2.5 text-[13px] font-medium text-gray-600 first:pl-4 ${align === 'right' ? 'text-right' : 'text-left'}`}
         >
             <button
                 type="button"
@@ -273,7 +273,7 @@ const ClientActionsMenu = ({ client, activeTab, onDelete, onRestore, onPause, on
                     ref={menuRef}
                     role="menu"
                     style={{ visibility: 'hidden', width: 'min(14rem, calc(100vw - 16px))', maxHeight: 'calc(100dvh - 16px)' }}
-                    className="fixed z-[9999] overflow-y-auto rounded-xl border border-gray-200 bg-white p-1.5 shadow-xl"
+                    className="app-floating fixed z-[9999] overflow-y-auto rounded-xl p-1.5"
                 >
                     {activeTab === 'signed' && (
                         <button
@@ -282,7 +282,7 @@ const ClientActionsMenu = ({ client, activeTab, onDelete, onRestore, onPause, on
                             onClick={() => { setOpen(false); onRestore(client); }}
                             className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm text-gray-700 hover:bg-gray-50"
                         >
-                            <RotateCcw size={16} className="text-purple-600" />
+                            <RotateCcw size={16} className="text-primary" />
                             Restaurar para ativos
                         </button>
                     )}
@@ -998,8 +998,8 @@ const ClientsList = () => {
                 }),
             }}
             className={mobile
-                ? 'z-[9999] max-h-[88dvh] w-full overflow-y-auto rounded-t-3xl border border-gray-200/50 bg-white/95 shadow-2xl backdrop-blur-2xl animate-in fade-in slide-in-from-bottom-2 duration-300'
-                : 'z-[9999] max-h-[80vh] w-80 overflow-y-auto rounded-3xl border border-gray-200/50 bg-white/95 shadow-2xl backdrop-blur-2xl animate-in fade-in slide-in-from-top-2 duration-300'}
+                ? 'z-[9999] max-h-[88dvh] w-full overflow-y-auto rounded-t-3xl app-floating animate-in fade-in slide-in-from-bottom-2 duration-300'
+                : 'z-[9999] max-h-[80vh] w-80 overflow-y-auto rounded-2xl app-floating animate-in fade-in slide-in-from-top-2 duration-300'}
         >
             {mobile && (
                 <div className="sticky top-0 z-10 flex items-center justify-between border-b border-gray-100 bg-white/95 px-4 py-3 backdrop-blur-xl">
@@ -1185,7 +1185,7 @@ const ClientsList = () => {
     }
 
     const tabList = (
-        <div className={`no-scrollbar flex overflow-x-auto ${mobile ? 'w-full border-b border-gray-200' : 'gap-7'}`} role="tablist" aria-label="Situação dos clientes">
+        <div className={`no-scrollbar flex overflow-x-auto ${mobile ? 'w-full' : 'gap-2'}`} role="tablist" aria-label="Situação dos clientes">
             {[
                 { id: 'active', label: 'Ativos' },
                 { id: 'signed', label: 'Assinados' },
@@ -1204,13 +1204,13 @@ const ClientsList = () => {
                         setPhaseFilter(null);
                         setFilters(current => ({ ...current, status: '' }));
                     }}
-                    className={`shrink-0 whitespace-nowrap border-b-2 font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/40 ${mobile ? 'min-h-11 flex-1 px-2 text-sm' : 'px-0.5 pb-2 pt-1.5 text-base'} ${
+                    className={`shrink-0 whitespace-nowrap rounded-lg font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white ${mobile ? 'min-h-11 flex-1 px-2 text-sm' : 'font-display px-3 py-1 text-xl first:-ml-3'} ${
                         activeTab === tab.id
-                            ? 'border-primary text-gray-900'
-                            : 'border-transparent text-gray-500 hover:text-gray-800'
+                            ? 'text-white'
+                            : 'text-mata-300 hover:text-white'
                     }`}
                 >
-                    {tab.label} <span className="font-normal tabular-nums text-gray-500">{tabCounts[tab.id]}</span>
+                    <span className={activeTab === tab.id ? 'border-b-[3px] border-menta pb-1' : 'pb-1'}>{tab.label}</span> <span className="text-sm font-normal tabular-nums [font-stretch:100%]">{tabCounts[tab.id]}</span>
                 </button>
             ))}
         </div>
@@ -1222,7 +1222,7 @@ const ClientsList = () => {
             onClick={() => setTrashOpen(true)}
             aria-label="Lixeira de clientes"
             title="Lixeira de clientes"
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-gray-500 transition-colors hover:bg-gray-100 hover:text-gray-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-menta transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
         >
             <Trash2 size={18} aria-hidden="true" />
         </button>
@@ -1234,7 +1234,7 @@ const ClientsList = () => {
             onClick={() => handleOpenModal()}
             aria-label={mobile ? 'Novo cliente' : undefined}
             title={mobile ? 'Novo cliente' : undefined}
-            className={`flex min-h-11 items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-primary text-sm font-semibold text-white shadow-sm transition-colors hover:bg-primary/90 focus:outline-none focus:ring-2 focus:ring-primary/30 ${mobile ? 'w-11' : 'px-4 py-2.5'}`}
+            className={`flex min-h-11 items-center justify-center gap-2 whitespace-nowrap rounded-lg text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 ${mobile ? 'w-11 bg-primary text-white hover:bg-primary-hover focus-visible:ring-primary/40' : 'bg-menta px-4 py-2.5 text-mata-800 hover:bg-mata-100 focus-visible:ring-white'}`}
         >
             <PlusCircle size={mobile ? 20 : 18} aria-hidden="true" />
             {!mobile && <span>Novo cliente</span>}
@@ -1255,19 +1255,21 @@ const ClientsList = () => {
     );
 
     return (
-        <div id="active-clients-content" className="fade-in mx-auto min-h-full w-full max-w-[1600px] min-w-0 p-3 sm:px-7 sm:pb-7 sm:pt-3 compact:px-4">
-            {/* Abas e trilho rolam com a página; só a busca e os atalhos ficam fixos no topo. */}
+        <div id="active-clients-content" className="min-h-full w-full min-w-0">
+            {/* Abas e faixa das etapas rolam com a página; só a busca e os atalhos ficam fixos no topo. */}
+            <div className="process-band">
+            <div className={`mx-auto max-w-[1600px] ${mobile ? 'px-3 pb-4 pt-1' : 'px-7 pb-6 pt-5 compact:px-4 compact:pb-4 compact:pt-3'}`}>
             {mobile ? <div className="flex items-center gap-1"><div className="min-w-0 flex-1">{tabList}</div>{trashButton}</div> : (
                 <div className="flex flex-wrap items-center justify-between gap-3">
                     {tabList}
                     <div className="flex items-center gap-2">
                         {trashButton}
-                        <div className="flex items-center rounded-lg border border-gray-200 bg-gray-50 p-1" aria-label="Modo de visualização">
+                        <div className="flex items-center rounded-lg bg-white/10 p-1" role="group" aria-label="Modo de visualização">
                             <button
                                 type="button"
                                 aria-pressed={viewMode === 'table'}
                                 onClick={() => changeViewMode('table')}
-                                className={`flex items-center gap-2 rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${viewMode === 'table' ? 'bg-white text-primary shadow-sm' : 'text-gray-500 hover:text-gray-800'}`}
+                                className={`flex items-center gap-2 rounded-md px-3 py-1.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white ${viewMode === 'table' ? 'bg-menta text-mata-800' : 'text-menta hover:text-white'}`}
                             >
                                 <List size={16} />
                                 <span>Lista</span>
@@ -1276,7 +1278,7 @@ const ClientsList = () => {
                                 type="button"
                                 aria-pressed={viewMode === 'kanban'}
                                 onClick={() => changeViewMode('kanban')}
-                                className={`flex items-center gap-2 rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${viewMode === 'kanban' ? 'bg-white text-primary shadow-sm' : 'text-gray-500 hover:text-gray-800'}`}
+                                className={`flex items-center gap-2 rounded-md px-3 py-1.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white ${viewMode === 'kanban' ? 'bg-menta text-mata-800' : 'text-menta hover:text-white'}`}
                             >
                                 <LayoutGrid size={16} />
                                 <span>Kanban</span>
@@ -1288,7 +1290,7 @@ const ClientsList = () => {
             )}
 
             {trackSteps && (
-                <div className={mobile ? 'pt-3' : 'pt-4'}>
+                <div className={mobile ? 'pt-2' : 'pt-5 compact:pt-3'}>
                     <ProcessTrack
                         label={track.label}
                         steps={trackSteps}
@@ -1298,8 +1300,11 @@ const ClientsList = () => {
                     />
                 </div>
             )}
+            </div>
+            </div>
 
-            <section ref={setToolbarElement} aria-label="Ferramentas de clientes" className={`clients-toolbar sticky top-0 z-40 ${mobile ? 'py-2' : 'py-3'}`}>
+            <div className={`mx-auto max-w-[1600px] ${mobile ? 'px-3 pb-3' : 'px-7 pb-7 compact:px-4 compact:pb-4'}`}>
+            <section ref={setToolbarElement} aria-label="Ferramentas de clientes" className={`clients-toolbar sticky top-0 z-40 ${mobile ? 'py-3' : 'py-4 compact:py-3'}`}>
                 <div className={mobile ? 'flex items-center gap-2' : 'flex items-center gap-3'}>
                     <div className="flex min-w-0 flex-1 flex-col gap-2 sm:flex-row">
                         <div className="min-w-0 flex-1">
@@ -1427,11 +1432,11 @@ const ClientsList = () => {
 
             {/* Visualização Desktop - Tabela */}
             {viewMode === 'table' && (
-                <div className="app-card hidden overflow-clip rounded-xl border bg-white lg:block">
-                    {!mobile && <div className="border-b border-gray-200">{summary}</div>}
+                <div className="app-card hidden overflow-clip rounded-2xl border bg-white lg:block">
+                    {!mobile && <div className="border-b border-gray-100 px-1.5">{summary}</div>}
                     <div ref={setTableWrapper} className={tableOverflowing ? 'thin-scrollbar overflow-x-auto' : 'overflow-x-clip'}>
                         <table className="w-full text-left">
-                            <thead className="sticky z-10 border-b border-gray-200 bg-gray-50/95 backdrop-blur" style={{ top: tableOverflowing ? 0 : toolbarHeight }}>
+                            <thead className="sticky z-10 border-b border-gray-200 bg-white" style={{ top: tableOverflowing ? 0 : toolbarHeight }}>
                                 <tr className="bg-inherit">
                                     <SortableHeader label="Cliente" column="nome" sortDescriptor={sortDescriptor} onSort={handleSort} />
                                     <SortableHeader label={activeTab === 'archived' ? 'Status' : 'Etapa'} column="status" sortDescriptor={sortDescriptor} onSort={handleSort} />
@@ -1439,7 +1444,7 @@ const ClientsList = () => {
                                     <SortableHeader label="Atendimento" column="responsavel" sortDescriptor={sortDescriptor} onSort={handleSort} />
                                     {activeTab !== 'active' && <SortableHeader label="Concluído em" column="dataAssinaturaContrato" sortDescriptor={sortDescriptor} onSort={handleSort} />}
                                     {!isAssistant && <SortableHeader label="Financeiro" column="valorFinanciado" sortDescriptor={sortDescriptor} onSort={handleSort} align="right" />}
-                                    <th className={`px-2.5 py-2.5 text-right text-xs font-medium text-gray-500 ${stickyActionsClass}`}>Ações</th>
+                                    <th className={`px-2.5 py-2.5 pr-4 text-right text-[13px] font-medium text-gray-600 ${stickyActionsClass}`}>Ações</th>
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-gray-100">
@@ -1449,7 +1454,7 @@ const ClientsList = () => {
                                     const attention = rowNeedsAttention(client, activeTab);
                                     return (
                                         <tr key={client.id} onClick={event => openDetailsFromRow(event, client.id)} className={`group cursor-pointer transition-all ${client.emEspera ? 'bg-slate-50/90 opacity-80 hover:opacity-100' : 'bg-white hover:bg-gray-50/80'}`}>
-                                            <td className="px-2.5 py-2">
+                                            <td className="py-2 pl-4 pr-2.5">
                                                 <div className="flex min-w-[170px] max-w-[220px] items-center gap-3 2xl:max-w-[270px]">
                                                     <ClientAvatar name={client.nome} createdAt={client.createdAt} />
                                                     <div className="min-w-0">
@@ -1517,13 +1522,13 @@ const ClientsList = () => {
                                                     )}
                                                 </td>
                                             )}
-                                            <td className={`px-2.5 py-2 ${stickyActionsClass}`}>
+                                            <td className={`py-2 pl-2.5 pr-3 ${stickyActionsClass}`}>
                                                 <div className="flex items-center justify-end gap-0.5">
                                                     <button type="button" onClick={() => handleOpenModal(client)} className="rounded-lg p-1.5 text-primary transition-colors hover:bg-primary/10" title="Editar cliente"><FilePenLine size={17} /></button>
                                                     {activeTab === 'active' && !client.emEspera && client.status === 'Assinando Contrato' && (
                                                         <button type="button" onClick={() => handleRequestCompletion(client)} className="rounded-lg p-1.5 text-emerald-600 transition-colors hover:bg-emerald-50" title="Concluir processo"><CheckCircle2 size={17} /></button>
                                                     )}
-                                                    {activeTab === 'signed' && <button type="button" onClick={() => handleArchive(client)} className="rounded-lg p-1.5 text-orange-600 hover:bg-orange-50" title="Arquivar cliente"><Archive size={17} /></button>}
+                                                    {activeTab === 'signed' && <button type="button" onClick={() => handleArchive(client)} className="rounded-lg p-1.5 text-primary hover:bg-primary/10" title="Arquivar cliente"><Archive size={17} /></button>}
                                                     {activeTab === 'archived' && <button type="button" onClick={() => handleRestoreToSigned(client)} className="rounded-lg p-1.5 text-primary hover:bg-primary/10" title="Restaurar para assinados"><RotateCcw size={17} /></button>}
                                                     <ClientActionsMenu compact client={client} activeTab={activeTab} onDelete={handleDelete} onRestore={handleRestore} onPause={setPauseClient} onResume={handleResumeClient} />
                                                 </div>
@@ -1569,7 +1574,7 @@ const ClientsList = () => {
                                         </div>
                                         <div className="flex shrink-0 items-center">
                                             <button type="button" onClick={() => handleOpenModal(client)} className="rounded-lg p-2.5 text-primary transition-colors hover:bg-primary/10" aria-label={`Editar ${client.nome}`} title="Editar cliente"><FilePenLine size={18} aria-hidden="true" /></button>
-                                            {activeTab === 'signed' && <button type="button" onClick={() => handleArchive(client)} className="rounded-lg p-2.5 text-orange-600 transition-colors hover:bg-orange-50" aria-label={`Arquivar ${client.nome}`} title="Arquivar cliente"><Archive size={18} aria-hidden="true" /></button>}
+                                            {activeTab === 'signed' && <button type="button" onClick={() => handleArchive(client)} className="rounded-lg p-2.5 text-primary transition-colors hover:bg-primary/10" aria-label={`Arquivar ${client.nome}`} title="Arquivar cliente"><Archive size={18} aria-hidden="true" /></button>}
                                             {activeTab === 'archived' && <button type="button" onClick={() => handleRestoreToSigned(client)} className="rounded-lg p-2.5 text-primary transition-colors hover:bg-primary/10" aria-label={`Restaurar ${client.nome} para assinados`} title="Restaurar para assinados"><RotateCcw size={18} aria-hidden="true" /></button>}
                                             <ClientActionsMenu client={client} activeTab={activeTab} onDelete={handleDelete} onRestore={handleRestore} onPause={setPauseClient} onResume={handleResumeClient} />
                                         </div>
@@ -1642,6 +1647,8 @@ const ClientsList = () => {
                     )}
                 </div>
                 )}
+
+            </div>
 
             {isAdmin && commissionReportSelection && <ClientCommissionReport clients={commissionReportSelection.clients} scope={commissionReportSelection.scope} onClose={() => setCommissionReportSelection(null)} />}
 

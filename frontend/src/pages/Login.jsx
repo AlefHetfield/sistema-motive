@@ -5,7 +5,7 @@ import { Mail, Lock, Eye, EyeOff, AlertCircle, CheckCircle2, TriangleAlert, Info
 import ModernInput from '../components/ModernInput';
 import LoadingAnimation from '../components/LoadingAnimation';
 import LoadingSpinner from '../components/LoadingSpinner';
-import LoginPropertyScene from '../components/LoginPropertyScene';
+import LoginSteps from '../components/LoginSteps';
 import { controlClass, formLabelClass } from '../components/ui/styles';
 import { usePerformanceMonitor } from '../hooks/usePerformance';
 import { useDelayedFlag } from '../hooks/useDelayedFlag';
@@ -26,7 +26,6 @@ const Login = () => {
     const [showResetHelp, setShowResetHelp] = useState(false);
     const [password, setPassword] = useState('');
     const [showPassword, setShowPassword] = useState(false);
-    const [emailFocused, setEmailFocused] = useState(false);
     const [passwordFocused, setPasswordFocused] = useState(false);
     const [capsLockOn, setCapsLockOn] = useState(false);
     const [emailError, setEmailError] = useState('');
@@ -163,22 +162,20 @@ const Login = () => {
         return <LoadingAnimation fullScreen size="lg" message="Verificando autenticação..." slowHint={SLOW_CONNECTION_HINT} />;
     }
 
+    // Quanto do painel já acendeu: e-mail, senha em digitação, envio e acesso liberado.
+    const reached = loginSucceeded ? 5 : isSubmitting ? 4 : password || (passwordFocused && email.trim()) ? 3 : email.trim() ? 2 : 1;
+
     return (
-        <main id="login-page" className="min-h-screen bg-background lg:grid lg:grid-cols-[minmax(520px,0.96fr)_minmax(480px,1.04fr)]">
-            <LoginPropertyScene emailFocused={emailFocused} passwordFocused={passwordFocused} showPassword={showPassword} isSubmitting={isSubmitting} loginSucceeded={loginSucceeded} />
-            <section className="relative flex min-h-screen items-center justify-center overflow-hidden px-4 py-10 sm:px-8 lg:min-h-0">
-                <div className="absolute -right-32 -top-32 h-80 w-80 rounded-full bg-primary/10 blur-3xl" />
-                <div className="absolute -bottom-36 -left-36 h-80 w-80 rounded-full bg-secondary/5 blur-3xl" />
-                <div className="relative w-full max-w-md animate-fade-in">
-                  <div ref={cardRef} className="rounded-[28px] border border-white bg-white/95 p-6 shadow-[0_24px_70px_rgba(23,47,67,0.14)] backdrop-blur sm:p-8">
+        <main id="login-page" className="min-h-screen bg-surface lg:grid lg:grid-cols-[1.1fr_1fr]">
+            <LoginSteps reached={reached} />
+            <section className="flex items-start justify-center px-5 pb-10 pt-9 sm:px-8 lg:min-h-screen lg:items-center lg:py-10">
+                <div className="w-full max-w-sm">
+                  <div ref={cardRef}>
                     {/* Logo e Header */}
-                    <div className="mb-8 text-center">
-                        {/* No desktop o logo fica no painel da esquerda. */}
-                        <div className="mb-7 flex justify-center lg:hidden">
-                            <img src={logoWordmarkDark} alt="Motive Soluções Imobiliárias" className="h-auto w-40 dark:hidden" />
-                            <img src={logoLight} alt="Motive Soluções Imobiliárias" className="hidden h-auto w-40 dark:block" />
-                        </div>
-                        <h1 className="text-3xl font-bold tracking-tight text-gray-900">
+                    <div className="mb-8">
+                        <img src={logoWordmarkDark} alt="Motive Soluções Imobiliárias" className="mb-9 h-auto w-44 dark:hidden lg:mb-12" />
+                        <img src={logoLight} alt="Motive Soluções Imobiliárias" className="mb-9 hidden h-auto w-44 dark:block lg:mb-12" />
+                        <h1 className="app-page-title text-3xl">
                             {useRememberedEmail ? 'Olá de novo' : 'Boas-vindas'}
                         </h1>
                     </div>
@@ -189,8 +186,8 @@ const Login = () => {
                         {useRememberedEmail ? (
                             <div>
                                 <p className={formLabelClass}>Entrando como</p>
-                                <div className="flex h-11 items-center gap-2.5 rounded-xl border border-gray-200 bg-gray-50 pl-2 pr-1.5">
-                                    <span aria-hidden="true" className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-bold uppercase text-primary">
+                                <div className="flex h-11 items-center gap-2.5 rounded-xl bg-gray-100 pl-2 pr-1.5">
+                                    <span aria-hidden="true" className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-menta text-[13px] font-bold uppercase text-mata-800">
                                         {email.charAt(0)}
                                     </span>
                                     <span className="min-w-0 flex-1 truncate text-sm font-medium text-gray-800">{email}</span>
@@ -199,7 +196,7 @@ const Login = () => {
                                         onClick={switchAccount}
                                         disabled={isSubmitting}
                                         aria-label="Trocar e-mail"
-                                        className="h-8 shrink-0 rounded-lg px-2.5 text-xs font-bold text-primary transition-colors hover:bg-primary/10 disabled:cursor-not-allowed disabled:opacity-50"
+                                        className="h-8 shrink-0 rounded-lg px-2.5 text-[13px] font-semibold text-primary transition-colors hover:bg-primary/10 disabled:cursor-not-allowed disabled:opacity-50"
                                     >
                                         Trocar
                                     </button>
@@ -217,8 +214,6 @@ const Login = () => {
                                     type="email"
                                     value={email}
                                     onChange={changeEmail}
-                                    onFocus={() => setEmailFocused(true)}
-                                    onBlur={() => setEmailFocused(false)}
                                     placeholder="seu@email.com"
                                     Icon={Mail}
                                     aria-required="true"
@@ -229,7 +224,7 @@ const Login = () => {
                                     aria-describedby={emailError ? 'login-email-error' : undefined}
                                     inputClassName={emailError ? '!border-red-300 focus:!border-red-400 focus:!ring-red-100' : ''}
                                 />
-                                {emailError && <p id="login-email-error" className="mt-1.5 flex items-center gap-1.5 text-xs font-medium text-red-600"><AlertCircle size={13} />{emailError}</p>}
+                                {emailError && <p id="login-email-error" className="mt-1.5 flex items-center gap-1.5 text-[13px] font-medium text-red-600"><AlertCircle size={13} />{emailError}</p>}
                             </div>
                         )}
 
@@ -272,8 +267,8 @@ const Login = () => {
                                     {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
                                 </button>
                             </div>
-                            {passwordError && <p id="login-password-error" className="mt-1.5 flex items-start gap-1.5 text-xs font-medium leading-5 text-red-600"><AlertCircle size={13} className="mt-0.5 shrink-0" />{passwordError}</p>}
-                            {capsLockOn && !passwordError && <p id="login-caps-lock" className="mt-1.5 flex items-center gap-1.5 text-xs font-medium text-amber-600"><TriangleAlert size={13} />Caps Lock está ativado.</p>}
+                            {passwordError && <p id="login-password-error" className="mt-1.5 flex items-start gap-1.5 text-[13px] font-medium leading-5 text-red-600"><AlertCircle size={13} className="mt-0.5 shrink-0" />{passwordError}</p>}
+                            {capsLockOn && !passwordError && <p id="login-caps-lock" className="mt-1.5 flex items-center gap-1.5 text-[13px] font-medium text-amber-700"><TriangleAlert size={13} />Caps Lock está ativado.</p>}
                             <div className="mt-2 text-right">
                                 <button
                                     type="button"
@@ -281,14 +276,14 @@ const Login = () => {
                                     onClick={() => setShowResetHelp(open => !open)}
                                     aria-expanded={showResetHelp}
                                     aria-controls={showResetHelp ? 'login-reset-help' : undefined}
-                                    className="text-xs font-medium text-primary transition-colors underline-offset-4 hover:text-secondary hover:underline disabled:cursor-not-allowed disabled:opacity-50"
+                                    className="text-[13px] font-medium text-primary underline-offset-4 hover:underline disabled:cursor-not-allowed disabled:opacity-50"
                                 >
                                     Esqueci minha senha
                                 </button>
                             </div>
                             {/* Fica na tela (antes era um aviso que sumia sozinho). Não há redefinição por e-mail: quem define a nova senha é o administrador, no cadastro de usuários. */}
                             {showResetHelp && (
-                                <div id="login-reset-help" className="mt-2 flex gap-2.5 rounded-xl border border-primary/15 bg-primary/5 p-3 text-xs leading-5 text-gray-600 animate-fade-in">
+                                <div id="login-reset-help" className="mt-2 flex gap-2.5 rounded-xl bg-gray-100 p-3 text-[13px] leading-5 text-gray-700">
                                     <Info size={15} className="mt-0.5 shrink-0 text-primary" />
                                     <p>Peça ao administrador do sistema para definir uma nova senha para você. Depois é só entrar com ela aqui.</p>
                                 </div>
@@ -297,26 +292,18 @@ const Login = () => {
 
                         {/* Mensagem de Erro */}
                         {error && (
-                            <div className="flex items-center gap-2 p-3 bg-red-50 border border-red-200 
-                                          rounded-xl text-red-700 text-sm animate-fade-in">
+                            <div className="flex items-center gap-2 rounded-xl bg-red-50 p-3 text-sm text-red-700">
                                 <AlertCircle size={16} className="flex-shrink-0" />
                                 <span>{error}</span>
                             </div>
                         )}
 
-                        {/* Botão de Login. No escuro o gradiente da marca se perde no card, então vira um azul sólido mais claro:
-                            #41779B tem 4,8:1 com o texto branco e 3,1:1 com o card (o hover #457B9F mantém 4,6:1). */}
+                        {/* Botão de Login */}
                         <div>
                             <button
                                 type="submit"
                                 disabled={isSubmitting}
-                                className="w-full min-h-[52px] py-3 px-4 bg-gradient-to-r from-primary to-secondary
-                                         dark:bg-none dark:bg-[#41779B] dark:hover:bg-[#457B9F]
-                                         text-white font-medium rounded-xl shadow-md
-                                         hover:shadow-xl hover:-translate-y-0.5
-                                         active:translate-y-0 active:scale-[0.99]
-                                         disabled:opacity-60 disabled:cursor-not-allowed disabled:hover:translate-y-0 disabled:hover:shadow-md
-                                         transition-[transform,box-shadow] duration-200 flex items-center justify-center"
+                                className="flex min-h-12 w-full items-center justify-center rounded-xl bg-primary px-4 py-3 text-[15px] font-semibold text-white transition-colors hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-70"
                             >
                                 <span className="inline-flex items-center justify-center gap-2 min-w-[170px] transition-opacity duration-200">
                                     {loginSucceeded ? (
@@ -337,7 +324,7 @@ const Login = () => {
                             {/* A região existe desde o início (vazia, sem altura) para o leitor de tela anunciar o aviso. */}
                             <div aria-live="polite">
                                 {slowSubmit && (
-                                    <p className="mt-3 text-center text-xs leading-5 text-gray-500 animate-fade-in">{SLOW_CONNECTION_HINT}</p>
+                                    <p className="mt-3 text-[13px] leading-5 text-gray-600">{SLOW_CONNECTION_HINT}</p>
                                 )}
                             </div>
                         </div>

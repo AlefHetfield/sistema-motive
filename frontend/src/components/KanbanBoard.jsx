@@ -31,77 +31,21 @@ import ProcessTrack from './ProcessTrack';
 const STATUS_OPTIONS = ACTIVE_CLIENT_STATUSES;
 const KANBAN_PHASES = CLIENT_STATUS_PHASES;
 
-const statusConfig = {
-  'Documentação Recebida': { 
-    color: 'from-gray-400 to-gray-500',
-    bgLight: 'bg-gray-50',
-    icon: FileCheck 
-  },
-  'Aprovado': { 
-    color: 'from-emerald-400 to-emerald-500',
-    bgLight: 'bg-emerald-50',
-    icon: CheckCircle2 
-  },
-  'Solicitando Engenharia': { 
-    color: 'from-amber-400 to-amber-500',
-    bgLight: 'bg-amber-50',
-    icon: Clock 
-  },
-  'Engenharia Solicitada': { 
-    color: 'from-orange-400 to-orange-500',
-    bgLight: 'bg-orange-50',
-    icon: AlertCircle 
-  },
-  'Baixando FGTS': { 
-    color: 'from-yellow-400 to-yellow-500',
-    bgLight: 'bg-yellow-50',
-    icon: Clock 
-  },
-  'Preenchendo Fichas': { 
-    color: 'from-teal-400 to-teal-500',
-    bgLight: 'bg-teal-50',
-    icon: FileCheck 
-  },
-  'Assinando Fichas': { 
-    color: 'from-cyan-400 to-cyan-500',
-    bgLight: 'bg-cyan-50',
-    icon: Calendar 
-  },
-  'Finalizando': { 
-    color: 'from-purple-400 to-purple-500',
-    bgLight: 'bg-purple-50',
-    icon: FileCheck 
-  },
-  'Aguardando Reserva': { 
-    color: 'from-blue-400 to-blue-500',
-    bgLight: 'bg-blue-50',
-    icon: Calendar 
-  },
-  'Enviando para Conformidade': { 
-    color: 'from-pink-400 to-pink-500',
-    bgLight: 'bg-pink-50',
-    icon: AlertCircle 
-  },
-  'Aguardando Conformidade': { 
-    color: 'from-rose-400 to-rose-500',
-    bgLight: 'bg-rose-50',
-    icon: AlertCircle 
-  },
-  'Inconforme': { 
-    color: 'from-red-400 to-red-500',
-    bgLight: 'bg-red-50',
-    icon: AlertTriangle 
-  },
-  'Conforme - Ag. Contrato': { 
-    color: 'from-lime-400 to-lime-500',
-    bgLight: 'bg-lime-50',
-    icon: FileCheck 
-  },
-  'Assinando Contrato': { 
-    color: 'from-indigo-400 to-indigo-500',
-    bgLight: 'bg-indigo-50',
-    icon: FileCheck 
-  },
+const STATUS_ICONS = {
+  'Documentação Recebida': FileCheck,
+  'Aprovado': CheckCircle2,
+  'Solicitando Engenharia': Clock,
+  'Engenharia Solicitada': AlertCircle,
+  'Baixando FGTS': Clock,
+  'Preenchendo Fichas': FileCheck,
+  'Assinando Fichas': Calendar,
+  'Finalizando': FileCheck,
+  'Aguardando Reserva': Calendar,
+  'Enviando para Conformidade': AlertCircle,
+  'Aguardando Conformidade': AlertCircle,
+  'Inconforme': AlertTriangle,
+  'Conforme - Ag. Contrato': FileCheck,
+  'Assinando Contrato': FileCheck,
 };
 
 export default function KanbanBoard({ clients, brokerSuggestions = [], onUpdate, onRequestCompletion, onPauseClient, onResumeClient }) {
@@ -339,7 +283,7 @@ export default function KanbanBoard({ clients, brokerSuggestions = [], onUpdate,
               <KanbanColumn
                 status={status}
                 compact={!mobile && clientsByStatus[status].length === 0}
-                config={statusConfig[status]}
+                icon={STATUS_ICONS[status]}
                 clients={clientsByStatus[status]}
                 onEditClient={handleEditClient}
                 onDeleteClient={handleDeleteClient}

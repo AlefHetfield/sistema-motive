@@ -13,7 +13,7 @@ import { API_BASE_URL } from '../config/api';
 import { fetchClients, fetchProperties, taskApi } from '../services/api';
 import { clientsLink } from '../utils/clientLinks';
 import { CLIENT_STATUS_PHASES, clientPhaseIndex } from '../utils/clientStatus';
-import { STALLED_CLIENT_DAYS, stalledAlert } from '../utils/clientStatusAge';
+import { STALLED_CLIENT_DAYS, stalledAlert, stalledCount } from '../utils/clientStatusAge';
 import { clientPriorities, propertiesToReview, summarizeClients } from '../utils/dashboard';
 
 const SHORTCUTS = [
@@ -63,14 +63,14 @@ async function loadDashboard() {
     return { data, failed };
 }
 
-// Atalhos do topo: botões baixos ao lado da saudação; no celular, quatro ícones numa linha.
+// Atalhos do topo: ao lado da saudação; no celular, quatro ícones numa linha.
 const Shortcuts = () => (
-    <nav aria-label="Atalhos de trabalho" className="order-last grid w-full grid-cols-4 gap-2 sm:flex sm:flex-wrap xl:order-none xl:w-auto">
+    <nav aria-label="Atalhos de trabalho" className="order-last grid w-full grid-cols-4 gap-1.5 sm:flex sm:flex-wrap xl:order-none xl:w-auto">
         {SHORTCUTS.map(({ label, to, icon, main }) => {
             const Icon = icon;
             return (
-                <Link key={to} to={to} className={`flex min-h-10 flex-col items-center justify-start gap-1 rounded-lg px-1 py-2 text-center text-xs font-semibold leading-4 transition-colors sm:flex-row sm:gap-2 sm:px-3 sm:text-[13px] ${main ? 'bg-primary text-white hover:bg-primary/90' : 'border border-gray-200 bg-white text-gray-700 hover:bg-gray-50'}`}>
-                    <Icon size={17} aria-hidden="true" className={`shrink-0 ${main ? '' : 'text-primary'}`} />{label}
+                <Link key={to} to={to} className={`flex min-h-10 flex-col items-center justify-start gap-1 rounded-lg px-1 py-2 text-center text-xs font-semibold leading-4 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white sm:flex-row sm:gap-2 sm:px-3.5 sm:text-sm ${main ? 'bg-menta text-mata-800 hover:bg-mata-100' : 'bg-white/10 text-white hover:bg-white/20'}`}>
+                    <Icon size={17} aria-hidden="true" className="shrink-0" />{label}
                 </Link>
             );
         })}
@@ -79,22 +79,37 @@ const Shortcuts = () => (
 
 // Um valor com link para a lista que o explica. No celular, nome à esquerda e valor à direita.
 const Figure = ({ label, value, note, to }) => (
-    <Link to={to} className="group flex items-start justify-between gap-4 px-1 py-2.5 sm:block sm:px-5 sm:py-1 sm:first:pl-1">
-        <span className="text-[13px] text-gray-600 group-hover:text-primary sm:block">{label}</span>
+    <Link to={to} className="group flex items-baseline justify-between gap-4 py-2.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:block sm:py-0">
+        <span className="text-sm text-gray-600 group-hover:text-primary sm:block">{label}</span>
         <span className="text-right sm:block sm:text-left">
-            <span className="block text-lg font-semibold leading-6 tabular-nums tracking-tight text-gray-900 sm:mt-0.5 sm:text-[22px] sm:leading-7">{value}</span>
-            {note && <span className="block text-xs text-gray-500">{note}</span>}
+            <span className="font-display block text-lg font-semibold leading-6 tabular-nums text-gray-900 sm:mt-1 sm:text-[1.75rem] sm:leading-9">{value}</span>
+            {note && <span className="mt-0.5 block text-[13px] text-gray-600">{note}</span>}
         </span>
     </Link>
 );
 
-// O trilho do processo, igual ao da tela de Clientes: cada fase abre a lista já filtrada nela.
+// A faixa das etapas, igual à da tela de Clientes: cada fase abre a lista já filtrada nela.
 const ProcessOverview = ({ summary }) => {
-    const { active, waiting, stalled, commissions, signedCommissions } = summary;
+    const { active, waiting, stalled } = summary;
     const steps = CLIENT_STATUS_PHASES.map((phase, index) => {
         const clients = active.filter(client => clientPhaseIndex(client.status) === index);
-        return { label: phase.label, short: phase.short, count: clients.length, alert: stalledAlert(clients), to: clientsLink({ phase: index }) };
+        return { label: phase.label, short: phase.short, count: clients.length, alert: stalledAlert(clients), alertCount: stalledCount(clients), to: clientsLink({ phase: index }) };
     });
+
+    return (
+        <section aria-label="Clientes em andamento" className="pt-6 compact:pt-4">
+            <ProcessTrack label="Fases do processo" steps={steps} actionLabel={step => `Ver os clientes em ${step.label}`} />
+            <p className="pt-4 text-sm text-menta compact:pt-3">
+                <span className="font-semibold text-white">{plural(active.length, 'cliente ativo', 'clientes ativos')}</span>
+                {waiting > 0 && `, ${waiting} em espera`}
+                {stalled.length > 0 && <>. <span className="font-semibold text-tijolo-300">{stalled.length} sem mudar de etapa há {STALLED_CLIENT_DAYS} dias ou mais</span></>}
+            </p>
+        </section>
+    );
+};
+
+const Figures = ({ summary }) => {
+    const { waiting, commissions, signedCommissions } = summary;
     // Sem nenhum valor conhecido, "R$ 0" pareceria "nada a receber".
     const unknownCommission = Number(commissions.total) === 0 && (commissions.missingCount > 0 || commissions.reviewCount > 0);
     const commissionNote = [
@@ -108,30 +123,26 @@ const ProcessOverview = ({ summary }) => {
     ].filter(Boolean).join(', ');
 
     return (
-        <section aria-label="Clientes em andamento">
-            <ProcessTrack label="Fases do processo" steps={steps} actionLabel={step => `Ver os clientes em ${step.label}`} />
-            <p className="px-1 pt-2.5 text-[13px] text-gray-600">
-                <span className="font-semibold text-gray-900">{plural(active.length, 'cliente ativo', 'clientes ativos')}</span>
-                {waiting > 0 && `, ${waiting} em espera`}
-                {stalled.length > 0 && <>. <span className="font-semibold text-amber-700">{stalled.length} sem mudar de etapa há {STALLED_CLIENT_DAYS} dias ou mais</span></>}
-            </p>
-            <div className="mt-3 divide-y divide-gray-200 border-t border-gray-200 sm:grid sm:grid-cols-3 sm:divide-x sm:divide-y-0 sm:pt-3">
-                <Figure label="Em financiamento" value={currency.format(summary.financing)} note={waiting > 0 && 'Inclui quem está em espera'} to={clientsLink()} />
-                <Figure label="Comissões a receber" value={unknownCommission ? 'A informar' : currency.format(Number(commissions.total))} note={commissionNote} to={clientsLink({ tab: 'signed', sale: true })} />
-                <Figure label={`Assinados em ${monthName(summary.month)}`} value={summary.signedThisMonth} note={signedNote} to={clientsLink({ tab: 'signed', month: summary.month })} />
-            </div>
+        <section aria-label="Valores" className="divide-y divide-gray-200 sm:grid sm:grid-cols-3 sm:gap-6 sm:divide-y-0 sm:py-2">
+            <Figure label="Em financiamento" value={currency.format(summary.financing)} note={waiting > 0 && 'Inclui quem está em espera'} to={clientsLink()} />
+            <Figure label="Comissões a receber" value={unknownCommission ? 'A informar' : currency.format(Number(commissions.total))} note={commissionNote} to={clientsLink({ tab: 'signed', sale: true })} />
+            <Figure label={`Assinados em ${monthName(summary.month)}`} value={summary.signedThisMonth} note={signedNote} to={clientsLink({ tab: 'signed', month: summary.month })} />
         </section>
     );
 };
 
 const Skeleton = () => (
-    <div className="mx-auto max-w-[1600px] space-y-5 p-4 sm:px-7 sm:pt-3" aria-busy="true" aria-label="Carregando o dashboard">
-        <div className="h-11 w-56 animate-pulse rounded-lg bg-gray-200" />
-        <div className="h-14 animate-pulse rounded-lg bg-gray-200" />
-        <div className="h-20 animate-pulse rounded-lg bg-gray-200" />
-        <div className="grid gap-5 xl:grid-cols-3">
-            <div className="h-96 animate-pulse rounded-2xl bg-gray-200 xl:col-span-2" />
-            <div className="h-96 animate-pulse rounded-2xl bg-gray-200" />
+    <div aria-busy="true" aria-label="Carregando o dashboard">
+        <div className="process-band"><div className="mx-auto max-w-[1600px] px-4 pb-6 pt-6 sm:px-7">
+            <div className="h-11 w-56 animate-pulse rounded-lg bg-white/10" />
+            <div className="mt-6 h-[78px] animate-pulse rounded-lg bg-white/10" />
+        </div></div>
+        <div className="mx-auto max-w-[1600px] space-y-6 p-4 sm:px-7 sm:py-6">
+            <div className="h-16 animate-pulse rounded-lg bg-gray-200" />
+            <div className="grid gap-5 xl:grid-cols-3">
+                <div className="h-96 animate-pulse rounded-2xl bg-gray-200 xl:col-span-2" />
+                <div className="h-96 animate-pulse rounded-2xl bg-gray-200" />
+            </div>
         </div>
     </div>
 );
@@ -163,24 +174,30 @@ const Dashboard = () => {
     const firstName = user?.nome?.trim().split(/\s+/)[0] || 'bem-vindo';
 
     return (
-        <div className="mx-auto min-h-full max-w-[1600px] space-y-5 p-4 sm:px-7 sm:pb-7 sm:pt-3">
-            <header className="flex flex-wrap items-center gap-x-4 gap-y-4">
-                <div className="min-w-0 flex-1">
-                    <h2 className="text-xl font-bold tracking-tight text-gray-900">Olá, {firstName}.</h2>
-                    <p className="mt-0.5 text-[13px] text-gray-500">{formatLongDate(new Date())}</p>
+        <div className="min-h-full">
+            <div className="process-band">
+                <div className="mx-auto max-w-[1600px] px-4 pb-5 pt-5 sm:px-7 sm:pb-6 sm:pt-6 compact:px-4 compact:pb-4 compact:pt-4">
+                    <header className="flex flex-wrap items-center gap-x-4 gap-y-4">
+                        <div className="min-w-0 flex-1">
+                            <h2 className="font-display text-[1.375rem] font-semibold leading-8 text-white sm:text-[1.625rem]">Olá, {firstName}.</h2>
+                            <p className="mt-0.5 text-sm text-menta">{formatLongDate(new Date())}</p>
+                        </div>
+                        <Shortcuts />
+                        <HealthCheck />
+                    </header>
+                    {summary && <ProcessOverview summary={summary} />}
                 </div>
-                <Shortcuts />
-                <HealthCheck />
-            </header>
+            </div>
 
+            <div className="mx-auto max-w-[1600px] space-y-6 p-4 sm:px-7 sm:py-6 compact:space-y-4 compact:px-4 compact:py-4">
             {failed.length > 0 && (
-                <div role="alert" className="flex items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+                <div role="alert" className="flex items-center justify-between gap-3 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">
                     <span className="flex items-center gap-2"><AlertCircle size={17} className="shrink-0" />Não foi possível carregar: {failed.join(', ')}.</span>
                     <button type="button" onClick={refresh} className="inline-flex shrink-0 items-center gap-1.5 font-semibold hover:underline"><RefreshCw size={15} />Tentar novamente</button>
                 </div>
             )}
 
-            {summary && <ProcessOverview summary={summary} />}
+            {summary && <Figures summary={summary} />}
 
             {/* Agenda e tarefas vêm antes no celular; na tela larga ficam na coluna da direita. */}
             <div className="grid items-start gap-5 xl:grid-cols-3">
@@ -193,6 +210,7 @@ const Dashboard = () => {
 
             <MarketPanel />
             <RecentActivity activities={activities} />
+            </div>
         </div>
     );
 };

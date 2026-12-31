@@ -2,13 +2,13 @@ import { Loader2 } from 'lucide-react';
 import { getStatusDefinition } from './statusDefinitions';
 
 const toneClasses = {
-  blue: 'border-blue-200 bg-blue-50 text-blue-700',
-  green: 'border-emerald-200 bg-emerald-50 text-emerald-700',
-  amber: 'border-amber-200 bg-amber-50 text-amber-700',
-  red: 'border-red-200 bg-red-50 text-red-700',
-  gray: 'border-gray-200 bg-gray-100 text-gray-600',
-  purple: 'border-purple-200 bg-purple-50 text-purple-700',
-  brown: 'border-amber-800 bg-amber-100 text-amber-900',
+  blue: 'border-transparent bg-blue-100 text-blue-700',
+  green: 'border-transparent bg-emerald-200 text-emerald-800',
+  amber: 'border-transparent bg-amber-100 text-amber-700',
+  red: 'border-transparent bg-red-100 text-red-700',
+  gray: 'border-transparent bg-gray-100 text-gray-600',
+  purple: 'border-transparent bg-purple-100 text-purple-700',
+  brown: 'border-transparent bg-amber-100 text-amber-900',
 };
 
 const solidToneClasses = {
@@ -22,7 +22,7 @@ const solidToneClasses = {
 };
 
 const sizes = {
-  xs: 'gap-1 px-2 py-0.5 text-[10px]',
+  xs: 'gap-1 px-1.5 py-0.5 text-[11px]',
   sm: 'gap-1.5 px-2.5 py-1 text-xs',
   md: 'gap-1.5 px-3 py-1.5 text-xs',
 };
@@ -35,7 +35,7 @@ export default function StatusBadge({ status, label, tone, icon, loading = false
   const palette = solid ? solidToneClasses : toneClasses;
 
   return (
-    <span className={`inline-flex max-w-full items-center rounded-full border font-semibold leading-none ${sizes[size]} ${palette[resolvedTone] || palette.blue} ${className}`} title={displayLabel} aria-busy={loading} role="status">
+    <span className={`inline-flex max-w-full items-center rounded-md border font-semibold leading-none ${sizes[size]} ${palette[resolvedTone] || palette.blue} ${className}`} title={displayLabel} aria-busy={loading} role="status">
       {loading ? <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" /> : IconComponent ? <IconComponent className="h-3.5 w-3.5 shrink-0" aria-hidden="true" /> : null}
       <span className="truncate">{displayLabel}</span>
     </span>

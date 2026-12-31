@@ -17,7 +17,7 @@ for (const [key, value] of Object.entries({ window: dom.window, document: dom.wi
 const originalFetch = globalThis.fetch;
 const bundlePath = fileURLToPath(new URL(`.verify-auth-${randomUUID()}.mjs`, import.meta.url));
 const output = await build({ stdin: { contents: 'export { AuthProvider } from "./src/context/AuthContext.jsx"; export { default as PrivateRoute } from "./src/components/PrivateRoute.jsx";', resolveDir: fileURLToPath(new URL('../', import.meta.url)), loader: 'jsx' },
-  bundle: true, write: false, platform: 'node', format: 'esm', packages: 'external', jsx: 'automatic',
+  bundle: true, write: false, platform: 'node', format: 'esm', packages: 'external', jsx: 'automatic', loader: { '.css': 'empty' },
   define: { 'import.meta.env.PROD': 'false', 'import.meta.env.VITE_API_URL': '"http://localhost:3000"' } });
 await writeFile(bundlePath, output.outputFiles[0].text);
 const { AuthProvider, PrivateRoute } = await import(pathToFileURL(bundlePath).href);

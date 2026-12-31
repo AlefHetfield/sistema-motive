@@ -58,6 +58,8 @@ body { overflow-x: hidden; }
 :root {
     /* Inclinação das barras do logo. */
     --slant: -24deg;
+    /* Faixa verde do topo e do login. */
+    --band: #0e4d45;
     --shadow-floating: 0 1px 2px rgb(7 44 40 / 0.08), 0 16px 40px rgb(7 44 40 / 0.16);
 }
 
@@ -81,7 +83,8 @@ body {
 .app-card-interactive { transition: background-color 160ms ease; }
 .app-card-interactive:hover { background-color: var(--color-control-hover); }
 
-.workspace-canvas { background: var(--color-background); }
+/* `relative`: sem isso, os textos só para leitor de tela escapam da área que rola e esticam a página inteira. */
+.workspace-canvas { position: relative; background: var(--color-background); }
 
 .workspace-section { border-top: 1px solid var(--color-border); }
 

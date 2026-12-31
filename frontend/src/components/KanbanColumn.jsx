@@ -4,11 +4,12 @@ import {
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable';
 import { motion as Motion } from 'framer-motion';
+import { stalledCount } from '../utils/clientStatusAge';
 import KanbanCard from './KanbanCard';
 
 export default function KanbanColumn({ 
   status, 
-  config, 
+  icon,
   clients, 
   onEditClient, 
   onDeleteClient,
@@ -26,7 +27,9 @@ export default function KanbanColumn({
     data: { status },
   });
 
-  const Icon = config.icon;
+  const Icon = icon;
+  // Laranja só quando há alguém parado na etapa, como na faixa das etapas.
+  const topLine = stalledCount(clients) > 0 ? 'bg-tijolo-500' : 'bg-mata-300';
 
   // Destaque visual quando o card está sobre a coluna
   const isHighlighted = isDragging && (isOver || isDropTarget);
@@ -41,16 +44,15 @@ export default function KanbanColumn({
         title={`${status}: nenhum cliente`}
         className={`flex h-full min-h-[310px] w-full flex-col overflow-hidden rounded-xl border transition-all duration-200 ${isHighlighted ? 'border-primary/50 bg-white shadow-lg ring-4 ring-primary/10' : isDragging ? 'border-dashed border-slate-300 bg-white' : 'border-slate-200 bg-slate-50/70'}`}
       >
-        <div className={`h-1 shrink-0 bg-gradient-to-r opacity-60 ${config.color}`} />
         <div
           ref={setNodeRef}
           aria-label={`Etapa ${status}, nenhum cliente`}
           className={`flex flex-1 flex-col items-center gap-2.5 px-1.5 py-3 transition-colors ${isHighlighted ? 'bg-primary/[0.07]' : ''}`}
         >
           <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-500"><Icon className="h-4 w-4" aria-hidden="true" /></span>
-          <span className="rounded-full bg-slate-100 px-2 py-1 text-[10px] font-bold text-slate-400">0</span>
+          <span className="text-[13px] font-semibold tabular-nums text-slate-500">0</span>
           <h3 className="whitespace-nowrap text-sm font-semibold text-slate-500 [writing-mode:vertical-rl]">{status}</h3>
-          {isHighlighted && <span className="mt-auto text-center text-[10px] font-bold leading-tight text-primary">Solte aqui</span>}
+          {isHighlighted && <span className="mt-auto text-center text-xs font-bold leading-tight text-primary">Solte aqui</span>}
         </div>
       </Motion.div>
     );
@@ -65,15 +67,15 @@ export default function KanbanColumn({
         scale: isHighlighted ? 1.02 : 1,
       }}
       transition={{ duration: 0.2 }}
-      className={`flex h-full min-h-[310px] w-full flex-shrink-0 flex-col overflow-hidden rounded-xl border bg-white shadow-sm transition-all duration-200 ${isHighlighted ? 'border-primary/50 shadow-lg ring-4 ring-primary/10' : 'border-slate-200'}`}
+      className={`flex h-full min-h-[310px] w-full flex-shrink-0 flex-col overflow-hidden rounded-xl border bg-white transition-all duration-200 ${isHighlighted ? 'border-primary/50 shadow-lg ring-4 ring-primary/10' : 'border-slate-200'}`}
     >
       {/* Header da coluna */}
       <div className="sticky top-0 z-10 bg-white">
-        <div className={`h-1 bg-gradient-to-r ${config.color}`} />
+        <div className={`h-1 ${topLine}`} />
         <div className="flex items-center gap-2.5 px-3.5 py-3">
           <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-600"><Icon className="h-4 w-4" /></span>
           <h3 className="min-w-0 flex-1 truncate text-sm font-bold text-slate-800">{status}</h3>
-          <span className="rounded-full bg-slate-100 px-2 py-1 text-[10px] font-bold text-slate-500">{clients.length}</span>
+          <span className="text-[13px] font-semibold tabular-nums text-slate-600">{clients.length}</span>
         </div>
       </div>
 

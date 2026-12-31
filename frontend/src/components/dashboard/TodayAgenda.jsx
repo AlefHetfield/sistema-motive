@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, CalendarDays, RefreshCw } from 'lucide-react';
+import { RefreshCw } from 'lucide-react';
 import { fetchCalendarEvents, fetchCalendarStatus } from '../../services/api';
 import { CALENDAR_TYPE_DOTS, CALENDAR_TYPE_LABELS, eventCategoryIndex } from '../../utils/calendarEventTypes';
 
@@ -41,9 +41,9 @@ function EventRow({ event, now }) {
       <span className="min-w-0 flex-1">
         <span className="flex items-center gap-1.5">
           <span className="truncate text-sm font-semibold text-slate-900">{event.title}</span>
-          {ongoing && <span className="shrink-0 rounded-full bg-emerald-100 px-1.5 py-0.5 text-[9px] font-extrabold uppercase text-emerald-700">Agora</span>}
+          {ongoing && <span className="shrink-0 rounded bg-menta px-1.5 py-0.5 text-[11px] font-semibold leading-none text-mata-800">Agora</span>}
         </span>
-        <span className="mt-0.5 block truncate text-[11px] text-slate-500">{detail}</span>
+        <span className="mt-0.5 block truncate text-xs text-slate-600">{detail}</span>
       </span>
     </Link>
   );
@@ -79,7 +79,7 @@ export default function TodayAgenda({ inline = false }) {
     return (
       <section aria-labelledby="day-agenda">
         <h3 id="day-agenda" className="mb-2 px-1 text-[13px] font-semibold text-slate-600">Agenda</h3>
-        <div className="divide-y divide-slate-100 rounded-xl border border-slate-200 bg-white">
+        <div className="divide-y divide-slate-100 rounded-xl bg-white">
           {remaining.map(event => <EventRow key={`${event.id}-${event.start?.dateTime || event.start?.date}`} event={event} now={now} />)}
         </div>
       </section>
@@ -93,16 +93,15 @@ export default function TodayAgenda({ inline = false }) {
 
   return (
     <div className="app-card overflow-hidden rounded-2xl border bg-white">
-      <div className="flex items-start justify-between gap-3 border-b border-gray-100 px-4 py-4">
+      <div className="flex items-start justify-between gap-3 border-b border-gray-100 px-4 pb-3 pt-4">
         <div>
           <div className="flex items-center gap-2">
-            <CalendarDays size={18} className="text-primary" />
-            <h2 className="font-bold text-gray-900">Agenda de hoje</h2>
-            {agenda.status === 'ready' && today.length > 0 && <span className="rounded-full bg-gray-100 px-2 py-0.5 text-[11px] font-semibold text-gray-600">{today.length}</span>}
+            <h2 className="text-base font-semibold text-gray-900">Agenda de hoje</h2>
+            {agenda.status === 'ready' && today.length > 0 && <span className="text-sm tabular-nums text-gray-600">{today.length}</span>}
           </div>
-          <p className="mt-1 text-xs text-gray-500">Visitas e compromissos do Google Agenda</p>
+          <p className="mt-0.5 text-[13px] text-gray-600">Visitas e compromissos do Google Agenda</p>
         </div>
-        <Link to="/agenda" aria-label="Abrir a agenda" className="rounded-lg p-1.5 text-primary hover:bg-primary/5"><ArrowRight size={17} /></Link>
+        <Link to="/agenda" aria-label="Abrir a agenda" className="-mr-2 shrink-0 rounded-lg px-2 py-1 text-sm font-semibold text-primary hover:bg-primary/5">Abrir</Link>
       </div>
 
       {agenda.status === 'loading' && (
