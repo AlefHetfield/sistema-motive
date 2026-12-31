@@ -1275,7 +1275,7 @@ app.listen(PORT, () => {
     console.log('⏸️ Relatórios automáticos desligados neste servidor (DISABLE_REPORT_CRONS=true).');
   }
   // Clientes cadastrados antes do padrão dos nomes. Depois da primeira vez, não há o que mudar.
-  if (process.env.NODE_ENV === 'production') {
+  if (process.env.NODE_ENV !== 'test') {
     standardizeClientNames(prisma)
       .then(count => { if (count) console.log(`Nomes de clientes postos no padrão: ${count}`); })
       .catch(err => console.error('Erro ao padronizar os nomes dos clientes:', err.code || err.name));

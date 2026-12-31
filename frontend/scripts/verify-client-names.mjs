@@ -12,7 +12,7 @@ const run = (name, options, check) => test(name, async () => {
   try { await check(page); } finally { await page.close(); }
 });
 
-test('nome todo em maiúsculas ou minúsculas ganha a primeira letra maiúscula', () => {
+test('cada palavra ganha a primeira letra maiúscula, mesmo quando o nome mistura maiúsculas e minúsculas', () => {
   const cases = {
     'PESSOA DE EXEMPLO DOS SANTOS E SILVA': 'Pessoa de Exemplo dos Santos e Silva',
     'pessoa da silva': 'Pessoa da Silva',
@@ -25,6 +25,13 @@ test('nome todo em maiúsculas ou minúsculas ganha a primeira letra maiúscula'
     '  PESSOA   EXEMPLO ': 'Pessoa Exemplo',
     'PESSOA EXEMPLO (OUTRA PESSOA)': 'Pessoa Exemplo (Outra Pessoa)',
     'PESSOA EXEMPLO (Outra)': 'Pessoa Exemplo (Outra)',
+    'Pessoa Exemplo (OUTRA pessoa)': 'Pessoa Exemplo (Outra Pessoa)',
+    'pessoa EXEMPLO de Oliveira': 'Pessoa Exemplo de Oliveira',
+    'PESSOA outra EXEMPLO DE Oliveira': 'Pessoa Outra Exemplo de Oliveira',
+    'Pessoa EXEMPLO': 'Pessoa Exemplo',
+    'pESSOA EXEMPLo': 'Pessoa Exemplo',
+    'Pessoa E Outra Dos Santos De Exemplo': 'Pessoa e Outra dos Santos de Exemplo',
+    'Pessoa exemplo iii': 'Pessoa Exemplo III',
     'PESSOA EXEMPLO (OUTRA': 'Pessoa Exemplo (Outra',
   };
   for (const [before, after] of Object.entries(cases)) {
@@ -34,9 +41,9 @@ test('nome todo em maiúsculas ou minúsculas ganha a primeira letra maiúscula'
   assert.equal(clientName('JOA\u0303O EXEMPLO'), 'João Exemplo', 'acento gravado separado da letra');
 });
 
-test('grafia escolhida por alguém fica como está; só "de", "da" e "dos" são acertados', () => {
-  for (const name of ['Pessoa McDonald', 'Pessoa DiCaprio Exemplo', 'Pessoa Exemplo (FGTS)', 'Pessoa E Exemplo', 'Pessoa', '']) assert.equal(clientName(name), name);
-  assert.equal(clientName('Pessoa Dos Santos De Exemplo'), 'Pessoa dos Santos de Exemplo');
+test('maiúscula no meio da palavra fica como alguém escreveu', () => {
+  for (const name of ['Pessoa McDonald', 'Pessoa DiCaprio Exemplo', 'Pessoa', '']) assert.equal(clientName(name), name);
+  assert.equal(clientName('PESSOA McDonald'), 'Pessoa McDonald');
   assert.deepEqual([clientName(null), clientName(undefined), clientName('123 (2º)')], ['', '', '123 (2º)']);
 });
 
@@ -58,7 +65,7 @@ run('no cadastro, o nome é acertado ao sair do campo', { clients: [client('Ana 
   assert.equal(page.writes.at(-1).nome, 'Outra Pessoa', 'Enter sem sair do campo também acerta');
   await page.click('Ações de Ana Exemplo');
   await page.click('Editar cadastro');
-  await page.type(document.getElementById('nome'), 'ana de exemplo');
+  await page.type(document.getElementById('nome'), 'ANA exemplo DE Exemplo');
   await page.submit(document.getElementById('nome').closest('form'));
-  assert.equal(page.writes.at(-1).nome, 'Ana de Exemplo');
+  assert.equal(page.writes.at(-1).nome, 'Ana Exemplo de Exemplo');
 });

@@ -28,7 +28,7 @@ test('a lista de correções traz só quem muda', () => {
 });
 
 test('quem já estava cadastrado é acertado sem mexer na última alteração nem nos dias na etapa', async () => {
-  const [active, trashed, chosen] = [await newClient(), await newClient({ nome: "QA D'ÁVILA", excluidoEm: new Date() }), await newClient({ nome: 'Qa McDonald' })];
+  const [active, trashed, chosen] = [await newClient(), await newClient({ nome: "qa D'ÁVILA", excluidoEm: new Date() }), await newClient({ nome: 'Qa McDonald' })];
   const since = new Date('2026-11-01T12:00:00Z');
   await api.prisma.activityLog.create({ data: { clientId: active.id, clientNome: active.nome, action: 'status_changed', statusAntes: 'Inconforme', statusDepois: 'Aprovado', userName: 'QA', createdAt: since } });
   assert.equal(await standardize([active, trashed, chosen]), 2);
@@ -55,10 +55,10 @@ test('dois servidores ao mesmo tempo não registram a troca duas vezes', async (
 });
 
 test('ao criar e ao editar, o nome é salvo no padrão', async () => {
-  const created = await admin.call('POST', '/api/clients', { nome: '  QA CLIENTE DOS SANTOS ', corretor: 'QA', status: 'Aprovado' });
+  const created = await admin.call('POST', '/api/clients', { nome: '  qa CLIENTE dos Santos ', corretor: 'QA', status: 'Aprovado' });
   assert.deepEqual([created.status, created.data.nome], [201, 'Qa Cliente dos Santos']);
   const path = `/api/clients/${created.data.id}`;
-  assert.equal((await admin.call('PUT', path, { nome: 'qa outro nome' })).data.nome, 'Qa Outro Nome');
+  assert.equal((await admin.call('PUT', path, { nome: 'QA outro NOME' })).data.nome, 'Qa Outro Nome');
   assert.equal((await admin.call('PUT', path, { nome: 'Qa McDonald' })).data.nome, 'Qa McDonald', 'maiúsculas escolhidas ficam');
   assert.equal((await admin.call('PUT', path, { cidade: 'Sumaré' })).data.nome, 'Qa McDonald');
 });
