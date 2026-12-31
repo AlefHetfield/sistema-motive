@@ -5,9 +5,13 @@ import { toast } from 'sonner';
 import { fetchMatriculaMetadata, searchMatriculas } from '../services/api';
 import MatriculaStreetInput from '../components/MatriculaStreetInput';
 import FancySelect from '../components/FancySelect';
+import Button from '../components/ui/Button';
+import { EmptyState } from '../components/ui/FeedbackState';
+import { controlClass } from '../components/ui/styles';
 import { hasSearchQuery, initialFilters, paramsToSearch, searchToParams } from '../utils/matriculaSearchParams';
 
-const inputClass = 'mt-1.5 w-full rounded-xl border border-gray-200 bg-white px-3.5 py-3 text-sm text-gray-900 outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/15';
+const inputClass = `mt-1.5 ${controlClass}`;
+const labelClass = 'block text-[13px] font-medium text-slate-700';
 const formatCount = value => Number(value).toLocaleString('pt-BR');
 const records = count => `${formatCount(count)} ${count === 1 ? 'registro' : 'registros'}`;
 const emptyStreets = [];
@@ -20,11 +24,11 @@ const recordText = item => [
   ['Bairro', item.bairro], ['Cidade', item.cidade], ['Lote', item.lote], ['Quadra', item.quadra], ['Indicador fiscal', item.indicadorFiscal],
 ].map(([label, value]) => [label, value?.trim()]).filter(([label, value]) => value && !(value === '0' && (label === 'Cidade' || label === 'Indicador fiscal')))
   .map(([label, value]) => `${label}: ${value}`).join('\n');
-const chipClass = 'rounded-full border border-gray-200 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 hover:border-primary hover:text-primary';
-const iconButtonClass = 'rounded-lg p-2 text-gray-500 transition hover:bg-gray-50 hover:text-primary';
+const chipClass = 'inline-flex min-h-8 items-center rounded-md border border-slate-300 bg-white px-2.5 text-xs font-medium text-slate-700 transition-colors hover:border-primary hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30';
+const iconButtonClass = 'rounded-lg p-2 text-slate-500 transition hover:bg-slate-100 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30';
 
 function Missing() {
-  return <><span aria-hidden="true" className="text-gray-400">—</span><span className="sr-only">Não informado</span></>;
+  return <><span aria-hidden="true" className="text-slate-500">—</span><span className="sr-only">Não informado</span></>;
 }
 
 function RecordDetails({ item, source, onCopy }) {
@@ -42,18 +46,18 @@ function ResultRow({ item, source, onCopy }) {
   const [open, setOpen] = useState(false);
   const detailsId = `matricula-details-${item.id}`;
   return <>
-    <tr className="border-t border-gray-100 align-top">
+    <tr className="border-t border-slate-100 align-top transition-colors hover:bg-slate-50">
       <td className="whitespace-nowrap px-4 py-3">
         {item.matriculaDisponivel
-          ? <span className="text-base font-bold tabular-nums text-primary">{item.matricula}</span>
-          : <span className="text-xs font-semibold text-amber-700">Não informada</span>}
+          ? <span className="text-base font-semibold tabular-nums text-primary">{item.matricula}</span>
+          : <span className="text-xs font-medium text-amber-700">Não informada</span>}
       </td>
       <td className="px-4 py-3">
         <p className="break-words font-medium text-gray-900">{addressLine(item)}</p>
         <p className="mt-0.5 text-xs text-gray-500">{placeLine(item)}</p>
       </td>
-      <td className="px-4 py-3 font-semibold text-gray-800">{item.quadra || <Missing />}</td>
-      <td className="px-4 py-3 font-semibold text-gray-800">{item.lote || <Missing />}</td>
+      <td className="px-4 py-3 font-medium text-slate-800">{item.quadra || <Missing />}</td>
+      <td className="px-4 py-3 font-medium text-slate-800">{item.lote || <Missing />}</td>
       <td className="px-4 py-3 text-gray-600">{item.imovel || <Missing />}</td>
       <td className="whitespace-nowrap px-3 py-1.5">
         <div className="flex justify-end gap-1">
@@ -70,25 +74,21 @@ function ResultRow({ item, source, onCopy }) {
 }
 
 function ResultCard({ item, source, onCopy }) {
-  return <article className="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm">
-    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-100 bg-gray-50/80 p-5">
-      <div><p className="text-xs font-medium uppercase tracking-wider text-gray-500">Matrícula</p>
-        <p className={`mt-1 font-bold ${item.matriculaDisponivel ? 'text-2xl text-primary' : 'text-lg text-amber-700'}`}>{item.matriculaDisponivel ? item.matricula : 'Não informada na base'}</p>
+  return <article className="rounded-xl bg-white p-4">
+    <div className="flex items-start justify-between gap-3">
+      <div className="min-w-0"><p className="text-xs text-slate-500">Matrícula</p>
+        <p className={`mt-0.5 font-semibold tabular-nums ${item.matriculaDisponivel ? 'text-2xl leading-8 text-primary' : 'text-base text-amber-700'}`}>{item.matriculaDisponivel ? item.matricula : 'Não informada na base'}</p>
       </div>
-      {item.matriculaDisponivel && <button type="button" onClick={() => onCopy(item.matricula)} aria-label={`Copiar matrícula ${item.matricula}`} className="flex items-center gap-2 rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm font-medium text-gray-700 hover:border-primary hover:text-primary"><Copy size={15} /> Copiar</button>}
+      {item.matriculaDisponivel && <Button size="sm" variant="secondary" onClick={() => onCopy(item.matricula)} aria-label={`Copiar matrícula ${item.matricula}`}><Copy size={15} aria-hidden="true" /> Copiar</Button>}
     </div>
-    <div className="p-5">
-      <div className="flex items-start gap-2"><MapPin size={18} className="mt-0.5 shrink-0 text-primary" /><div className="min-w-0">
-        <h4 className="break-words font-semibold text-gray-900">{addressLine(item)}</h4>
-        <p className="mt-1 text-sm text-gray-500">{placeLine(item)}</p>
-      </div></div>
-      <dl className="mt-5 grid grid-cols-3 gap-3 rounded-xl bg-gray-50 p-3">
-        {[['Quadra', item.quadra], ['Lote', item.lote], ['Imóvel', item.imovel]].map(([label, value]) => <div key={label}><dt className="text-xs text-gray-500">{label}</dt><dd className="mt-1 break-words text-sm font-semibold text-gray-800">{value || 'Não informado'}</dd></div>)}
-      </dl>
-      <details className="mt-4 text-sm text-gray-600"><summary className="cursor-pointer font-medium hover:text-primary">Ver dados do registro</summary>
-        <div className="mt-3"><RecordDetails item={item} source={source} onCopy={onCopy} /></div>
-      </details>
-    </div>
+    <h4 className="mt-3 break-words text-sm font-semibold text-slate-900">{addressLine(item)}</h4>
+    <p className="mt-0.5 text-sm text-slate-500">{placeLine(item)}</p>
+    <dl className="mt-3 grid grid-cols-3 gap-3 border-t border-slate-100 pt-3">
+      {[['Quadra', item.quadra], ['Lote', item.lote], ['Imóvel', item.imovel]].map(([label, value]) => <div key={label} className="min-w-0"><dt className="text-xs text-slate-500">{label}</dt><dd className="mt-0.5 break-words text-sm font-medium text-slate-800">{value || 'Não informado'}</dd></div>)}
+    </dl>
+    <details className="mt-3 text-sm text-slate-600"><summary className="cursor-pointer font-medium text-primary">Ver dados do registro</summary>
+      <div className="mt-3"><RecordDetails item={item} source={source} onCopy={onCopy} /></div>
+    </details>
   </article>;
 }
 
@@ -107,9 +107,9 @@ function CityHelp({ context, cityLabel, total, onSearch }) {
     {rest.length > 0 && <span className="text-xs text-gray-500">{shown.length ? 'e mais ' : ''}{rest.join(' e ')}</span>}
     <button type="button" onClick={() => onSearch({ city: '' })} className="ml-1 text-sm font-semibold text-primary hover:underline">Buscar em todas as cidades ({formatCount(everywhere)})</button>
   </>;
-  if (total === 0) return <section className="mb-4 rounded-2xl border border-gray-200 bg-white p-6 sm:p-8">
+  if (total === 0) return <section className="mb-4 rounded-xl bg-white px-4 py-5 sm:px-6">
     <div className="flex items-start gap-3">
-      <MapPin className="mt-0.5 shrink-0 text-gray-400" size={24} />
+      <MapPin className="mt-0.5 shrink-0 text-primary" size={20} aria-hidden="true" />
       <div className="min-w-0">
         <h3 className="font-semibold text-gray-900">Nenhum registro em {cityLabel}</h3>
         <p className="mt-2 text-sm leading-6 text-gray-500">A mesma busca encontra registros em outras cidades:</p>
@@ -117,7 +117,7 @@ function CityHelp({ context, cityLabel, total, onSearch }) {
       </div>
     </div>
   </section>;
-  return <div className="mb-4 flex flex-wrap items-center gap-2 rounded-xl border border-gray-200 bg-white px-4 py-2.5">
+  return <div className="mb-4 flex flex-wrap items-center gap-2 rounded-xl bg-white px-4 py-3 sm:px-6">
     <span className="text-sm text-gray-600">Fora de {cityLabel}:</span>
     {chips}
   </div>;
@@ -125,19 +125,18 @@ function CityHelp({ context, cityLabel, total, onSearch }) {
 
 // Most of the base has no house number, so a miss on the number offers the records the other filters find.
 function NumberHelp({ context, filters, total, onSearch }) {
-  const withoutNumber = context.withoutNumber > 0 && <button type="button" onClick={() => onSearch({ number: 's/n' })}
-    className="rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-primary/90">Ver {records(context.withoutNumber)} sem número</button>;
+  const withoutNumber = context.withoutNumber > 0 && <Button onClick={() => onSearch({ number: 's/n' })}>Ver {records(context.withoutNumber)} sem número</Button>;
   if (total > 0) {
     if (!context.withoutNumber) return null;
-    return <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-gray-200 bg-white px-4 py-3">
+    return <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-white px-4 py-3 sm:px-6">
       <p className="max-w-3xl text-sm leading-6 text-gray-600">Com os mesmos filtros, {records(context.withoutNumber)} {context.withoutNumber === 1 ? 'está' : 'estão'} sem número na base. O imóvel pode estar registrado apenas por quadra e lote.</p>
       <button type="button" onClick={() => onSearch({ number: 's/n' })} className="text-sm font-semibold text-primary hover:underline">Ver sem número</button>
     </div>;
   }
   const place = filters.street.trim() ? ` em “${filters.street.trim()}”` : filters.neighborhood.trim() ? ` no bairro “${filters.neighborhood.trim()}”` : '';
-  return <section className="rounded-2xl border border-gray-200 bg-white p-6 sm:p-8">
+  return <section className="rounded-xl bg-white px-4 py-5 sm:px-6">
     <div className="flex items-start gap-3">
-      <FileSearch className="mt-0.5 shrink-0 text-gray-400" size={24} />
+      <FileSearch className="mt-0.5 shrink-0 text-primary" size={20} aria-hidden="true" />
       <div className="min-w-0">
         <h3 className="break-words font-semibold text-gray-900">Nenhum registro com o número {filters.number.trim()}{place}</h3>
         <p className="mt-2 max-w-2xl text-sm leading-6 text-gray-500">{context.total > 0
@@ -149,7 +148,7 @@ function NumberHelp({ context, filters, total, onSearch }) {
         </div>}
         {context.total > 0 && <div className="mt-5 flex flex-wrap gap-3">
           {withoutNumber}
-          <button type="button" onClick={() => onSearch({ number: '' })} className="rounded-xl border border-gray-200 bg-white px-4 py-2.5 text-sm font-semibold text-gray-700 hover:border-primary hover:text-primary">Ver todos os {records(context.total)}</button>
+          <Button variant="secondary" onClick={() => onSearch({ number: '' })}>Ver todos os {records(context.total)}</Button>
         </div>}
       </div>
     </div>
@@ -157,7 +156,7 @@ function NumberHelp({ context, filters, total, onSearch }) {
 }
 
 function Field({ name, label, placeholder, filters, onChange }) {
-  return <label className="block text-sm font-medium text-gray-700" htmlFor={`matricula-${name}`}>
+  return <label className={labelClass} htmlFor={`matricula-${name}`}>
     {label}
     <input id={`matricula-${name}`} className={inputClass} value={filters[name]} maxLength={180}
       placeholder={placeholder} onChange={event => onChange(name, event.target.value)} autoComplete="off" />
@@ -295,28 +294,26 @@ export default function MatriculaSearch() {
   const repeatedNumber = Boolean(result && resultFilters.number && !result.withoutNumberSearch && result.total > 1);
   const fieldProps = { filters, onChange: change };
 
-  return <div className="mx-auto max-w-7xl space-y-4 p-3 sm:p-6">
-    <form onSubmit={submit} className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm md:p-6" aria-label="Filtros de busca">
-      <div className="grid gap-4 md:grid-cols-[2fr_1fr]">
+  return <div className="mx-auto max-w-[1600px] space-y-4 px-3 pb-6 pt-3 lg:px-7 lg:pb-7 lg:pt-4 compact:px-4 compact:pt-3">
+    <form onSubmit={submit} className="rounded-xl bg-white px-4 py-5 sm:px-6" aria-label="Filtros de busca">
+      <div className="grid gap-4 md:grid-cols-[2fr_1fr] xl:grid-cols-[2fr_1fr_1.4fr_1.2fr]">
         <MatriculaStreetInput key={filters.city} value={filters.street} city={filters.city} streets={metadata?.streets || emptyStreets}
           onChange={value => change('street', value)} inputClass={inputClass} />
         <Field name="number" label="Número do imóvel" placeholder="Ex.: 120 ou s/n" {...fieldProps} />
-      </div>
-      <div className="mt-4 grid gap-4 md:grid-cols-2">
         <Field name="neighborhood" label="Bairro / loteamento" placeholder="Ex.: Jardim Basilicata" {...fieldProps} />
-        <label className="block text-sm font-medium text-gray-700">Cidade
+        <label className={labelClass}>Cidade
           <FancySelect className="mt-1.5" ariaLabel="Cidade" value={filters.city} onChange={value => change('city', value)} placeholder="Todas as cidades" options={[{ value: '', label: 'Todas as cidades' }, { value: 'sumare', label: 'Sumaré' }, ...(metadata?.cities || []).filter(city => city.value !== 'sumare')]} />
         </label>
       </div>
-      <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
         <button type="button" onClick={() => setAdvanced(!advanced)} aria-expanded={advanced} aria-controls="matricula-advanced"
-          className="flex items-center gap-2 rounded-lg px-2 py-2 text-sm font-semibold text-primary hover:bg-primary/5">
+          className="-ml-2 flex items-center gap-2 rounded-lg px-2 py-2 text-sm font-semibold text-primary hover:bg-primary/5">
           <SlidersHorizontal size={16} /> {advanced ? 'Ocultar filtros adicionais' : 'Lote, quadra e outras informações'}
         </button>
-        <button type="button" onClick={reset} className="flex items-center gap-2 rounded-lg px-2 py-2 text-sm text-gray-500 hover:bg-gray-50"><RotateCcw size={15} /> Limpar busca</button>
+        <Button variant="ghost" size="sm" className="-ml-3.5 sm:-mr-2 sm:ml-0" onClick={reset}><RotateCcw size={15} aria-hidden="true" /> Limpar busca</Button>
       </div>
       <div id="matricula-advanced" hidden={!advanced}>
-        <div className="mt-4 grid gap-4 border-t border-gray-100 pt-5 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="mt-3 grid gap-4 border-t border-slate-100 pt-4 sm:grid-cols-2 lg:grid-cols-4">
           <Field name="lot" label="Lote" placeholder="Ex.: 04-A" {...fieldProps} />
           <Field name="block" label="Quadra" placeholder="Ex.: 11" {...fieldProps} />
           <Field name="registration" label="Matrícula" placeholder="Número da matrícula" {...fieldProps} />
@@ -325,53 +322,42 @@ export default function MatriculaSearch() {
         <div className="mt-4"><Field name="q" label="Informações complementares" placeholder="Busque palavras em qualquer campo da base" {...fieldProps} /></div>
         <p className="mt-3 text-xs leading-5 text-gray-500">Lote e quadra buscam o valor completo. O indicador fiscal aceita só o início, a partir de 6 dígitos, com ou sem pontuação.</p>
       </div>
-      <div className="mt-5 flex flex-col gap-4 border-t border-gray-100 pt-5 sm:flex-row sm:items-center sm:justify-between">
-        <p className="max-w-xl text-xs leading-5 text-gray-500">Clique em Buscar ou pressione Enter. A busca ignora acentos e entende abreviações como Dr. e Jd. O número também encontra variações como 120-A; use s/n para imóveis sem número.</p>
-        <button type="submit" disabled={!hasQuery || loading} className="flex items-center justify-center gap-2 rounded-xl bg-primary px-6 py-3 text-sm font-semibold text-white transition hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50">
-          {loading ? <Loader2 size={18} className="animate-spin" /> : <Search size={18} />}
-          {loading ? 'Buscando…' : 'Buscar'}
-        </button>
+      <div className="mt-3 flex flex-col gap-4 border-t border-slate-100 pt-4 sm:flex-row sm:items-center sm:justify-between">
+        <p className="max-w-3xl text-xs leading-5 text-slate-500">Clique em Buscar ou pressione Enter. A busca ignora acentos e entende abreviações como Dr. e Jd. O número também encontra variações como 120-A; use s/n para imóveis sem número.</p>
+        <Button type="submit" size="lg" className="px-7" disabled={!hasQuery} loading={loading} loadingLabel="Buscando…"><Search size={18} aria-hidden="true" />Buscar</Button>
       </div>
     </form>
 
-    {(error || metadataError) && <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
+    {(error || metadataError) && <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-red-50 px-4 py-3.5 text-sm text-red-800">
       <span>{error || metadataError}</span><button type="button" onClick={retryFailedRequest} disabled={loading} className="font-semibold underline disabled:opacity-50">Tentar novamente</button>
     </div>}
 
     <div ref={resultsTop} aria-live="polite" aria-busy={loading} className="scroll-mt-4">
-      {filtersChanged && !loading && <p className="mb-4 rounded-xl border border-blue-100 bg-blue-50 px-4 py-3 text-sm text-blue-900">Filtros alterados. Clique em Buscar para aplicar. Os resultados correspondem à última busca enviada.</p>}
-      {!submittedSearch ? <section className="rounded-2xl border border-dashed border-gray-300 bg-white p-8 text-center md:p-12">
-        <Search className="mx-auto mb-4 text-primary" size={32} />
-        <h3 className="text-lg font-semibold text-gray-900">Qual imóvel você está procurando?</h3>
-        <p className="mx-auto mt-2 max-w-lg text-sm leading-6 text-gray-500">Comece pela rua e refine com número, bairro, lote ou quadra. Para imóveis sem número, combine bairro, lote e quadra.</p>
-      </section> : error ? null : !result ? <div className="flex items-center justify-center gap-3 p-10 text-sm text-gray-500"><Loader2 className="animate-spin" size={20} /> Buscando matrículas…</div> : <div className={`transition-opacity ${loading ? 'opacity-60' : ''}`}>
+      {filtersChanged && !loading && <p className="mb-4 rounded-lg bg-primary/10 px-4 py-3 text-sm text-primary">Filtros alterados. Clique em Buscar para aplicar. Os resultados correspondem à última busca enviada.</p>}
+      {!submittedSearch ? <EmptyState icon={Search} title="Qual imóvel você está procurando?" description="Comece pela rua e refine com número, bairro, lote ou quadra. Para imóveis sem número, combine bairro, lote e quadra." /> : error ? null : !result ? <div className="flex items-center justify-center gap-3 p-10 text-sm text-gray-500"><Loader2 className="animate-spin" size={20} /> Buscando matrículas…</div> : <div className={`transition-opacity ${loading ? 'opacity-60' : ''}`}>
         <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
           <div>
-            <h3 className="flex items-center gap-2 font-semibold text-gray-900">
+            <h3 className="flex items-center gap-2 text-lg font-semibold text-slate-900 font-wide">
               {formatCount(result.total)} {result.total === 1 ? 'registro encontrado' : 'registros encontrados'}
-              {loading && <Loader2 size={15} className="animate-spin text-gray-400" aria-hidden="true" />}
+              {loading && <Loader2 size={15} className="animate-spin text-slate-500" aria-hidden="true" />}
             </h3>
             {result.total > 1 && <p className="mt-0.5 text-xs text-gray-500">Ordenados por rua, número, quadra e lote. Imóveis sem número aparecem no fim de cada rua.</p>}
           </div>
           {result.pages > 0 && <span className="text-sm text-gray-500">Página {result.page} de {formatCount(result.pages)}</span>}
         </div>
-        {repeatedNumber && <p className="mb-4 rounded-xl bg-amber-50 px-4 py-3 text-sm leading-6 text-amber-900">Há mais de um registro com esse número. Confira lote e quadra antes de escolher a matrícula.</p>}
+        {repeatedNumber && <p className="mb-4 rounded-lg bg-amber-50 px-4 py-3 text-sm leading-6 text-amber-900">Há mais de um registro com esse número. Confira lote e quadra antes de escolher a matrícula.</p>}
         {cityHelp && <CityHelp context={cityHelp} cityLabel={cityLabel} total={result.total} onSearch={searchWith} />}
         {numberHelp && <NumberHelp context={numberHelp} filters={resultFilters} total={result.total} onSearch={searchWith} />}
         {result.suggestions.length > 1 && !resultFilters.street && <div className="mb-5 flex flex-wrap items-center gap-2">
           <span className="text-xs text-gray-500">Refinar por rua:</span>
           {result.suggestions.map(street => <button type="button" key={street} onClick={() => change('street', street)} className={chipClass}>{street}</button>)}
         </div>}
-        {result.total === 0 && !numberHelp && !cityHelp && <div className="rounded-2xl border border-gray-200 bg-white p-8 text-center">
-          <FileSearch className="mx-auto mb-3 text-gray-400" size={30} />
-          <h3 className="font-semibold text-gray-900">Nenhum registro com esses filtros</h3>
-          <p className="mx-auto mt-2 max-w-xl text-sm leading-6 text-gray-500">Tente apenas parte do nome da rua, retire o número ou selecione todas as cidades. A base também tem endereços antigos e imóveis sem numeração.</p>
-        </div>}
+        {result.total === 0 && !numberHelp && !cityHelp && <EmptyState icon={FileSearch} title="Nenhum registro com esses filtros" description="Tente apenas parte do nome da rua, retire o número ou selecione todas as cidades. A base também tem endereços antigos e imóveis sem numeração." />}
         {result.total > 0 && <>
-          <div className="hidden overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm md:block">
+          <div className="hidden overflow-hidden rounded-xl bg-white md:block">
             <table className="w-full text-left text-sm">
               <caption className="sr-only">Matrículas encontradas, ordenadas por rua, número, quadra e lote</caption>
-              <thead className="bg-gray-50/80 text-xs uppercase tracking-wider text-gray-500">
+              <thead className="text-xs text-slate-500">
                 <tr>
                   <th scope="col" className="w-36 px-4 py-3 font-medium">Matrícula</th>
                   <th scope="col" className="px-4 py-3 font-medium">Endereço</th>
@@ -386,14 +372,14 @@ export default function MatriculaSearch() {
               </tbody>
             </table>
           </div>
-          <div className="grid gap-4 md:hidden">
+          <div className="grid gap-3 md:hidden">
             {result.results.map(item => <ResultCard key={item.id} item={item} source={metadata?.source} onCopy={copy} />)}
           </div>
         </>}
         {result.pages > 1 && <nav aria-label="Paginação dos resultados" className="mt-6 flex items-center justify-center gap-4">
-          <button type="button" disabled={result.page <= 1 || loading} onClick={() => movePage(result.page - 1)} className="flex items-center gap-1 rounded-xl border bg-white px-3 py-2 text-sm disabled:opacity-40"><ChevronLeft size={16} /> Anterior</button>
-          <span className="text-sm text-gray-600">{result.page} / {formatCount(result.pages)}</span>
-          <button type="button" disabled={result.page >= result.pages || loading} onClick={() => movePage(result.page + 1)} className="flex items-center gap-1 rounded-xl border bg-white px-3 py-2 text-sm disabled:opacity-40">Próxima <ChevronRight size={16} /></button>
+          <Button variant="secondary" disabled={result.page <= 1 || loading} onClick={() => movePage(result.page - 1)}><ChevronLeft size={16} aria-hidden="true" /> Anterior</Button>
+          <span className="text-sm tabular-nums text-slate-600">{result.page} / {formatCount(result.pages)}</span>
+          <Button variant="secondary" disabled={result.page >= result.pages || loading} onClick={() => movePage(result.page + 1)}>Próxima <ChevronRight size={16} aria-hidden="true" /></Button>
         </nav>}
       </div>}
     </div>

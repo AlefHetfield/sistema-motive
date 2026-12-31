@@ -17,9 +17,12 @@ import {
     rectSortingStrategy,
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { GripVertical, FileText, XCircle, UploadCloud, Trash2, Save, Loader2, FileInput, Eye, Move, AlertCircle, CheckCircle2 } from 'lucide-react';
+import { FileText, XCircle, Trash2, Save, Loader2, FileInput, Move, CheckCircle2 } from 'lucide-react';
 import { toast } from 'sonner';
 import ConfirmModal from '../components/ConfirmModal';
+import Band, { BandTitle } from '../components/ui/Band';
+import Button from '../components/ui/Button';
+import { EmptyState } from '../components/ui/FeedbackState';
 
 // Componente para cada página do PDF com preview
 function SortablePageItem({ page, id, index, onRemove, isLoading }) {
@@ -43,14 +46,10 @@ function SortablePageItem({ page, id, index, onRemove, isLoading }) {
         <div
             ref={setNodeRef}
             style={style}
-            className={`relative group bg-white rounded-2xl shadow-sm border-2 transition-all duration-200 overflow-hidden ${
-                isDragging 
-                    ? 'border-primary/30 shadow-xl scale-105' 
-                    : 'border-gray-100 hover:border-primary/50 hover:shadow-lg'
-            }`}
+            className={`group relative overflow-hidden rounded-lg border bg-white transition-colors ${isDragging ? 'border-primary' : 'border-slate-200 hover:border-primary'}`}
         >
             {/* Badge de número da página */}
-            <div className="absolute top-2 left-2 z-10 bg-primary text-white text-xs font-bold px-2.5 py-1 rounded-full shadow-sm">
+            <div className="absolute left-2 top-2 z-10 rounded-md bg-primary px-2 py-1 text-xs font-semibold tabular-nums text-[#fff]">
                 {index + 1}
             </div>
 
@@ -60,8 +59,10 @@ function SortablePageItem({ page, id, index, onRemove, isLoading }) {
                     e.stopPropagation();
                     onRemove(id);
                 }}
-                className="absolute top-2 right-2 z-10 p-1.5 bg-red-500 text-white rounded-full shadow-lg opacity-0 group-hover:opacity-100 transition-opacity hover:bg-red-600 hover:scale-110 duration-300"
+                type="button"
+                className="absolute right-2 top-2 z-10 rounded-md bg-red-600 p-1.5 text-[#fff] transition-opacity hover:bg-red-700 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500/40 lg:opacity-0 lg:group-hover:opacity-100"
                 title="Remover página"
+                aria-label={`Remover página ${index + 1}`}
             >
                 <XCircle size={16} />
             </button>
@@ -72,7 +73,7 @@ function SortablePageItem({ page, id, index, onRemove, isLoading }) {
                 {...listeners}
                 className="absolute inset-0 cursor-grab active:cursor-grabbing z-[5]"
             >
-                <div className="absolute bottom-2 right-2 bg-gray-800/80 text-white p-2 rounded-lg opacity-0 group-hover:opacity-100 transition-opacity">
+                <div className="absolute bottom-2 right-2 rounded-md bg-slate-900/80 p-2 text-[#fff] opacity-0 group-hover:opacity-100 transition-opacity">
                     <Move size={16} />
                 </div>
             </div>
@@ -117,7 +118,7 @@ function SortablePageItem({ page, id, index, onRemove, isLoading }) {
             </div>
 
             {/* Info do arquivo */}
-            <div className="p-3 border-t border-gray-100 bg-gray-50/50">
+            <div className="border-t border-slate-100 px-3 py-2">
                 <p className="text-xs font-medium text-gray-700 truncate" title={page.fileName}>
                     {page.fileName}
                 </p>
@@ -324,115 +325,60 @@ const PdfEditor = () => {
     const activePage = activeId ? pages.find(p => p.id === activeId) : null;
 
     return (
-        <div id="pdf-editor-view" className="fade-in p-3 sm:p-6">
-            <p className="mb-3 text-sm leading-5 text-gray-500">Adicione PDFs ou imagens JPG e arraste as páginas para reorganizar.</p>
-
-            {/* Barra de ações */}
-            <div className="bg-white p-3 sm:p-4 rounded-2xl shadow-sm border border-gray-100 mb-4 animate-fade-in">
-                <div className="flex flex-col sm:flex-row items-center gap-3">
-                    <input
-                        type="file"
-                        multiple
-                        accept=".pdf,.jpg,.jpeg,image/jpeg"
-                        ref={fileInputRef}
-                        onChange={handleFileChange}
-                        className="hidden"
-                        disabled={isLoadingPages || isMerging}
-                    />
-                    <button
-                        onClick={() => fileInputRef.current?.click()}
-                        disabled={isLoadingPages || isMerging}
-                        className="w-full sm:w-auto py-2.5 px-5 bg-primary hover:bg-primary/90 text-white rounded-2xl font-medium shadow-sm hover:shadow-md transition-all duration-300 flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
-                    >
-                        {isLoadingPages ? (
-                            <>
-                                <Loader2 size={18} className="animate-spin" />
-                                Processando...
-                            </>
-                        ) : (
-                            <>
-                                <FileInput size={18} />
-                                Adicionar PDFs/Imagens
-                            </>
-                        )}
-                    </button>
-
-                    <div className="flex-1 hidden sm:block" />
-
-                    {pages.length > 0 && (
-                        <div className="flex items-center gap-2 text-sm text-gray-600 bg-gray-50 px-4 py-2 rounded-full border border-gray-200">
-                            <Eye size={16} />
-                            <span className="font-medium">{pages.length} página{pages.length !== 1 ? 's' : ''}</span>
-                        </div>
-                    )}
-
-                    <button
-                        onClick={handleClearAll}
-                        disabled={pages.length === 0 || isMerging || isLoadingPages}
-                        className="w-full sm:w-auto py-2.5 px-5 bg-red-50 hover:bg-red-100 text-red-600 rounded-2xl font-medium transition-all duration-300 flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed border border-red-200"
-                    >
-                        <Trash2 size={18} />
-                        Limpar Tudo
-                    </button>
-
-                    <button
-                        onClick={handleMergePdfs}
-                        disabled={pages.length === 0 || isMerging || isLoadingPages}
-                        className="w-full sm:w-auto py-2.5 px-5 bg-green-600 hover:bg-green-700 text-white rounded-2xl font-medium shadow-sm hover:shadow-md transition-all duration-300 flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
-                    >
-                        {isMerging ? (
-                            <>
-                                <Loader2 size={18} className="animate-spin" />
-                                Gerando...
-                            </>
-                        ) : (
-                            <>
-                                <Save size={18} />
-                                Salvar PDF
-                            </>
-                        )}
-                    </button>
-                </div>
-            </div>
-
+        <div id="pdf-editor-view">
+            <input
+                type="file"
+                multiple
+                accept=".pdf,.jpg,.jpeg,image/jpeg"
+                ref={fileInputRef}
+                onChange={handleFileChange}
+                className="hidden"
+                disabled={isLoadingPages || isMerging}
+            />
+            <Band
+                tabs={<BandTitle title="Editor de PDF" description="Edite e prepare documentos em PDF para os seus processos." />}
+                actions={(
+                    <>
+                        <Button variant={pages.length ? 'bandSoft' : 'band'} className="max-lg:my-0.5 max-lg:min-w-0 max-lg:flex-1 max-lg:px-2" onClick={() => fileInputRef.current?.click()} disabled={isMerging} loading={isLoadingPages} loadingLabel="Processando...">
+                            <FileInput size={18} aria-hidden="true" /><span>Adicionar<span className="max-sm:sr-only"> PDFs/Imagens</span></span>
+                        </Button>
+                        <Button variant="bandSoft" onClick={handleClearAll} disabled={pages.length === 0 || isMerging || isLoadingPages} aria-label="Limpar Tudo" title="Limpar Tudo" className="max-lg:px-3">
+                            <Trash2 size={18} aria-hidden="true" /><span className="max-lg:hidden">Limpar Tudo</span>
+                        </Button>
+                        <Button variant="band" className="max-lg:min-w-0 max-lg:flex-1 max-lg:px-2" onClick={handleMergePdfs} disabled={pages.length === 0 || isLoadingPages} loading={isMerging} loadingLabel="Gerando...">
+                            <Save size={18} aria-hidden="true" />Salvar PDF
+                        </Button>
+                    </>
+                )}
+            />
+            <div className="mx-auto max-w-[1600px] space-y-4 px-3 pb-6 pt-3 lg:px-7 lg:pb-7 lg:pt-4 compact:px-4 compact:pt-3">
             {/* Mensagem de sucesso */}
             {successMessage && (
-                <div className="mb-6 bg-green-50 border border-green-200 text-green-700 p-4 rounded-2xl flex items-center gap-3 animate-fade-in">
-                    <CheckCircle2 size={20} className="text-green-600 flex-shrink-0" />
+                <div role="status" className="flex items-center gap-3 rounded-lg bg-emerald-50 px-4 py-3.5 text-emerald-800">
+                    <CheckCircle2 size={20} className="shrink-0" aria-hidden="true" />
                     <p className="text-sm font-medium">{successMessage}</p>
                 </div>
             )}
 
             {/* Grid de páginas com drag and drop */}
-            <div className="min-h-[320px] rounded-2xl border border-gray-100 bg-white p-3 shadow-sm animate-fade-in sm:min-h-[400px] sm:p-6" style={{ animationDelay: '100ms' }}>
+            <div className="min-h-[320px] rounded-xl bg-white p-4 sm:min-h-[400px] sm:p-6">
                 {pages.length === 0 && !isLoadingPages ? (
-                    <div className="flex h-[320px] flex-col items-center justify-center text-center text-gray-400 sm:h-[400px]">
-                        <div className="p-6 bg-gray-50 rounded-full mb-4">
-                            <FileText size={64} className="text-gray-300" />
-                        </div>
-                        <h3 className="font-semibold text-xl text-gray-600 mb-2">Nenhum arquivo carregado</h3>
-                        <p className="text-gray-500 mb-6 max-w-md">
-                            Clique em "Adicionar PDFs/Imagens" para começar a combinar e organizar suas páginas
-                        </p>
-                        <button
-                            onClick={() => fileInputRef.current?.click()}
-                            className="py-2.5 px-6 bg-primary hover:bg-primary/90 text-white rounded-2xl font-medium shadow-sm hover:shadow-md transition-all duration-300 flex items-center gap-2"
-                        >
-                            <FileInput size={18} />
-                            Adicionar PDFs/Imagens
-                        </button>
+                    <div className="flex h-[320px] items-center justify-center sm:h-[400px]">
+                        <EmptyState
+                            icon={FileText}
+                            title="Nenhum arquivo carregado"
+                            description="Adicione PDFs ou imagens JPG e arraste as páginas para combinar e reorganizar."
+                            action={<Button onClick={() => fileInputRef.current?.click()}><FileInput size={18} aria-hidden="true" />Adicionar PDFs/Imagens</Button>}
+                        />
                     </div>
                 ) : (
                     <>
-                        <div className="mb-4 flex items-center justify-between">
-                            <h3 className="text-lg font-semibold text-gray-800 flex items-center gap-2">
-                                <GripVertical size={20} className="text-gray-400" />
-                                Arraste para reordenar
-                            </h3>
+                        <div className="mb-4 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+                            <h2 className="text-lg font-semibold text-slate-900 font-wide">Arraste para reordenar</h2>
                             {pages.length > 0 && (
-                                <div className="text-sm text-gray-500">
+                                <p className="text-sm tabular-nums text-slate-600">
                                     Total: {pages.length} página{pages.length !== 1 ? 's' : ''}
-                                </div>
+                                </p>
                             )}
                         </div>
 
@@ -472,7 +418,7 @@ const PdfEditor = () => {
                             >
                                 {activePage ? (
                                     <div 
-                                        className="bg-white rounded-2xl shadow-2xl border-2 border-primary overflow-hidden relative" 
+                                        className="relative overflow-hidden rounded-lg border-2 border-primary bg-white shadow-xl" 
                                         style={{ 
                                             width: '160px',
                                             transform: 'translate(-50%, -50%)',
@@ -480,7 +426,7 @@ const PdfEditor = () => {
                                         }}
                                     >
                                         {/* Badge de número */}
-                                        <div className="absolute top-2 left-2 z-10 bg-primary text-white text-xs font-bold px-2.5 py-1 rounded-full shadow-lg">
+                                        <div className="absolute left-2 top-2 z-10 rounded-md bg-primary px-2 py-1 text-xs font-semibold tabular-nums text-[#fff]">
                                             {activePage.pageNumber}
                                         </div>
                                         
@@ -513,7 +459,7 @@ const PdfEditor = () => {
                                             ) : (
                                                 <div className="flex flex-col items-center gap-2 text-primary">
                                                     <FileText size={36} />
-                                                    <span className="text-xs font-bold">Página {activePage.pageNumber}</span>
+                                                    <span className="text-xs font-semibold">Página {activePage.pageNumber}</span>
                                                 </div>
                                             )}
                                         </div>
@@ -534,14 +480,11 @@ const PdfEditor = () => {
 
             {/* Dica de uso */}
             {pages.length > 1 && (
-                <div className="mt-6 bg-blue-50 border border-blue-200 text-blue-700 p-4 rounded-2xl flex items-start gap-3 animate-fade-in" style={{ animationDelay: '200ms' }}>
-                    <AlertCircle size={20} className="text-blue-600 flex-shrink-0 mt-0.5" />
-                    <div className="text-sm">
-                        <p className="font-medium mb-1">Dica:</p>
-                        <p>Arraste as páginas para reorganizá-las antes de gerar o PDF final. Você pode remover páginas individuais clicando no ícone vermelho.</p>
-                    </div>
-                </div>
+                <p className="px-1 text-sm leading-6 text-slate-600">
+                    Arraste as páginas para reorganizá-las antes de gerar o PDF final. Você pode remover páginas individuais clicando no ícone vermelho.
+                </p>
             )}
+            </div>
 
             <ConfirmModal
                 isOpen={showClearConfirm}

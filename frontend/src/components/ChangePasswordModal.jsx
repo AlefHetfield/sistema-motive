@@ -1,7 +1,9 @@
 import { useRef, useState } from 'react';
-import { Lock, Eye, EyeOff, AlertCircle, Loader2 } from 'lucide-react';
+import { Lock, Eye, EyeOff, AlertCircle } from 'lucide-react';
 
 import { API_BASE_URL } from '../config/api';
+import Button from './ui/Button';
+import { controlClass, formLabelClass } from './ui/styles';
 import useDialog from './ui/useDialog';
 
 const ChangePasswordModal = ({ user, onSuccess }) => {
@@ -56,136 +58,82 @@ const ChangePasswordModal = ({ user, onSuccess }) => {
     };
 
     return (
-        <div className="fixed inset-0 bg-black/60 flex items-center justify-center p-4 z-[90] animate-fade-in">
-            <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="change-password-title" className="bg-white rounded-2xl shadow-2xl w-full max-w-md">
-                {/* Header */}
-                <div className="p-6 border-b border-gray-100">
-                    <div className="flex items-center gap-3 mb-2">
-                        <div className="p-2 bg-orange-100 rounded-lg">
-                            <Lock className="text-orange-600" size={24} />
-                        </div>
-                        <div>
-                            <h2 id="change-password-title" className="text-xl font-bold text-gray-900">
-                                Troca de Senha Obrigatória
-                            </h2>
-                        </div>
-                    </div>
-                    <p className="text-sm text-gray-600 mt-2">
-                        Por segurança, você precisa definir uma nova senha antes de continuar.
+        <div className="mobile-safe-overlay fixed inset-0 z-[90] flex items-center justify-center bg-black/60 p-4">
+            <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="change-password-title" className="max-h-[calc(100dvh-1.5rem)] w-full max-w-md overflow-y-auto rounded-2xl bg-white shadow-xl">
+                <div className="px-5 pt-5 sm:px-6 sm:pt-6">
+                    <h2 id="change-password-title" className="text-xl font-semibold text-slate-900 font-wide">Troca de Senha Obrigatória</h2>
+                    <p className="mt-2 text-sm leading-6 text-slate-600">
+                        Olá, {user.nome}! Esta é sua primeira vez no sistema. Por segurança, você precisa definir uma nova senha antes de continuar.
                     </p>
                 </div>
 
-                {/* Form */}
-                <form onSubmit={handleSubmit} className="p-6 space-y-4">
-                    {/* Usuário */}
-                    <div className="p-4 bg-blue-50 border border-blue-200 rounded-xl">
-                        <p className="text-sm text-blue-900">
-                            <span className="font-medium">Olá, {user.nome}!</span>
-                            <br />
-                            <span className="text-blue-700">
-                                Esta é sua primeira vez no sistema. Escolha uma senha segura.
-                            </span>
-                        </p>
-                    </div>
-
-                    {/* Nova Senha */}
+                <form onSubmit={handleSubmit} className="space-y-4 p-5 sm:p-6">
                     <div>
-                        <label className="block text-sm font-medium text-gray-700 mb-2">
-                            Nova Senha
-                        </label>
+                        <label htmlFor="change-password-new" className={formLabelClass}>Nova Senha</label>
                         <div className="relative">
-                            <div className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400">
-                                <Lock size={18} />
-                            </div>
+                            <Lock size={16} aria-hidden="true" className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500" />
                             <input
+                                id="change-password-new"
                                 type={showPasswords.new ? 'text' : 'password'}
                                 value={formData.newPassword}
                                 onChange={(e) => setFormData({ ...formData, newPassword: e.target.value })}
                                 required
                                 minLength={6}
-                                className="w-full pl-10 pr-12 py-2.5 border border-gray-200 rounded-xl
-                                         focus:ring-2 focus:ring-primary/20 focus:border-primary
-                                         transition-all duration-200 outline-none"
+                                className={`${controlClass} pl-10 pr-12`}
                                 placeholder="Mínimo 6 caracteres"
                             />
                             <button
                                 type="button"
+                                aria-label={showPasswords.new ? 'Ocultar senha' : 'Mostrar senha'}
                                 onClick={() => setShowPasswords({ ...showPasswords, new: !showPasswords.new })}
-                                className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 transition-colors"
+                                className="absolute right-1 top-1/2 -translate-y-1/2 rounded-md p-2.5 text-slate-500 transition-colors hover:text-slate-800"
                             >
                                 {showPasswords.new ? <EyeOff size={18} /> : <Eye size={18} />}
                             </button>
                         </div>
                     </div>
-
-                    {/* Confirmar Senha */}
                     <div>
-                        <label className="block text-sm font-medium text-gray-700 mb-2">
-                            Confirmar Nova Senha
-                        </label>
+                        <label htmlFor="change-password-confirm" className={formLabelClass}>Confirmar Nova Senha</label>
                         <div className="relative">
-                            <div className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400">
-                                <Lock size={18} />
-                            </div>
+                            <Lock size={16} aria-hidden="true" className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500" />
                             <input
+                                id="change-password-confirm"
                                 type={showPasswords.confirm ? 'text' : 'password'}
                                 value={formData.confirmPassword}
                                 onChange={(e) => setFormData({ ...formData, confirmPassword: e.target.value })}
                                 required
                                 minLength={6}
-                                className="w-full pl-10 pr-12 py-2.5 border border-gray-200 rounded-xl
-                                         focus:ring-2 focus:ring-primary/20 focus:border-primary
-                                         transition-all duration-200 outline-none"
+                                className={`${controlClass} pl-10 pr-12`}
                                 placeholder="Digite novamente a senha"
                             />
                             <button
                                 type="button"
+                                aria-label={showPasswords.confirm ? 'Ocultar senha' : 'Mostrar senha'}
                                 onClick={() => setShowPasswords({ ...showPasswords, confirm: !showPasswords.confirm })}
-                                className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 transition-colors"
+                                className="absolute right-1 top-1/2 -translate-y-1/2 rounded-md p-2.5 text-slate-500 transition-colors hover:text-slate-800"
                             >
                                 {showPasswords.confirm ? <EyeOff size={18} /> : <Eye size={18} />}
                             </button>
                         </div>
                     </div>
 
-                    {/* Erro */}
                     {error && (
-                        <div className="flex items-center gap-2 p-3 bg-red-50 border border-red-200 rounded-xl text-red-700 text-sm animate-fade-in">
-                            <AlertCircle size={16} className="flex-shrink-0" />
+                        <div role="alert" className="flex items-center gap-2 rounded-lg bg-red-50 px-3.5 py-3 text-sm text-red-700">
+                            <AlertCircle size={16} className="shrink-0" aria-hidden="true" />
                             <span>{error}</span>
                         </div>
                     )}
 
-                    {/* Dicas de Segurança */}
-                    <div className="p-3 bg-gray-50 border border-gray-200 rounded-xl">
-                        <p className="text-xs font-medium text-gray-700 mb-1">💡 Dicas para uma senha forte:</p>
-                        <ul className="text-xs text-gray-600 space-y-0.5">
-                            <li>• Use no mínimo 6 caracteres</li>
-                            <li>• Combine letras, números e símbolos</li>
-                            <li>• Evite informações pessoais óbvias</li>
+                    <div className="text-xs leading-5 text-slate-600">
+                        <p className="font-medium text-slate-700">Dicas para uma senha forte:</p>
+                        <ul className="mt-1 list-disc space-y-0.5 pl-4">
+                            <li>Use no mínimo 6 caracteres</li>
+                            <li>Combine letras, números e símbolos</li>
+                            <li>Evite informações pessoais óbvias</li>
                         </ul>
                     </div>
 
-                    {/* Botão */}
-                    <button
-                        type="submit"
-                        disabled={isLoading}
-                        className="w-full py-3 px-4 bg-gradient-to-r from-primary to-secondary
-                                 text-white font-medium rounded-xl shadow-md
-                                 hover:shadow-lg hover:scale-[1.02]
-                                 active:scale-[0.98]
-                                 disabled:opacity-60 disabled:cursor-not-allowed disabled:hover:scale-100
-                                 transition-all duration-200 flex items-center justify-center gap-2"
-                    >
-                        {isLoading ? (
-                            <>
-                                <Loader2 size={18} className="animate-spin" />
-                                <span>Alterando senha...</span>
-                            </>
-                        ) : (
-                            'Confirmar e Continuar'
-                        )}
-                    </button>
+                    <Button type="submit" size="lg" className="w-full" loading={isLoading} loadingLabel="Alterando senha...">Confirmar e Continuar</Button>
                 </form>
             </div>
         </div>

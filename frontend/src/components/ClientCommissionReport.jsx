@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Check, ClipboardList, Copy, LockKeyhole, RefreshCw, X } from 'lucide-react';
+import { Check, Copy, LockKeyhole, RefreshCw, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { fetchClientCommissionReport } from '../services/api';
 import { formatClientCommission } from '../utils/clientCommission';
@@ -105,40 +105,39 @@ export default function ClientCommissionReport({ clients, scope, onClose }) {
 
   if (!canAccess) return null;
 
-  return createPortal(<div className="mobile-safe-overlay fixed inset-0 z-[9800] flex items-center justify-center bg-slate-950/50 p-3 backdrop-blur-sm sm:p-6" onMouseDown={event => { if (event.target === event.currentTarget) onClose(); }}>
+  return createPortal(<div className="mobile-safe-overlay fixed inset-0 z-[9800] flex items-center justify-center bg-gray-950/50 p-3 sm:p-6" onMouseDown={event => { if (event.target === event.currentTarget) onClose(); }}>
     <section ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby={titleId} aria-describedby={descriptionId} aria-busy={loading}
-      className="flex max-h-[92dvh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
-      <header className="flex shrink-0 items-start gap-3 border-b border-slate-100 p-5 sm:px-6">
-        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary"><ClipboardList size={22} aria-hidden="true" /></span>
+      className="flex max-h-[92dvh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl bg-white shadow-xl">
+      <header className="flex shrink-0 items-start gap-3 px-5 pb-3 pt-5 sm:px-6">
         <div className="min-w-0 flex-1">
-          <p className="flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-primary"><LockKeyhole size={12} aria-hidden="true" />Administrativo</p>
-          <h2 ref={titleRef} tabIndex={-1} id={titleId} className="mt-1 text-lg font-bold text-slate-900 outline-none" style={{ boxShadow: 'none' }}>Relatório de comissões</h2>
+          <h2 ref={titleRef} tabIndex={-1} id={titleId} className="text-lg font-semibold text-slate-900 outline-none font-wide" style={{ boxShadow: 'none' }}>Relatório de comissões</h2>
           <p id={descriptionId} className="mt-1 text-xs leading-5 text-slate-500">Vendas da aba e dos filtros selecionados, com dados atualizados.</p>
+          <p className="mt-1 flex items-center gap-1 text-xs font-medium text-primary"><LockKeyhole size={12} aria-hidden="true" />Administrativo</p>
         </div>
         <Button variant="ghost" size="icon" onClick={onClose} aria-label="Fechar relatório"><X size={19} aria-hidden="true" /></Button>
       </header>
-      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-5 sm:px-6">
-        <p className="break-words text-xs leading-5 text-slate-500"><span className="font-semibold text-slate-700">Seleção</span> · {scope}</p>
+      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 pb-5 pt-1 sm:px-6">
+        <p className="break-words text-xs leading-5 text-slate-500"><span className="font-semibold text-slate-700">Seleção:</span> {scope}</p>
         {loading && <div role="status" className="space-y-3 py-2"><p className="text-sm text-slate-500">Gerando relatório…</p><div className="h-24 animate-pulse rounded-xl bg-slate-100" /><div className="h-44 animate-pulse rounded-xl bg-slate-100" /></div>}
-        {error && <div role="alert" className="space-y-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700"><p>{error}</p><Button variant="secondary" size="sm" onClick={() => { setResult(null); setRevision(value => value + 1); }}><RefreshCw size={15} aria-hidden="true" />Tentar novamente</Button></div>}
+        {error && <div role="alert" className="space-y-3 rounded-lg bg-red-50 p-4 text-sm text-red-700"><p>{error}</p><Button variant="secondary" size="sm" onClick={() => { setResult(null); setRevision(value => value + 1); }}><RefreshCw size={15} aria-hidden="true" />Tentar novamente</Button></div>}
         {report && <>
-          <div className="rounded-xl border border-primary/20 bg-primary/5 p-4">
-            <p className="text-xs font-semibold uppercase tracking-wide text-primary">Total líquido estimado</p>
-            <p className="mt-1 text-2xl font-bold tabular-nums text-primary [overflow-wrap:anywhere]">{formatClientCommission(report.total)}</p>
-            <p className="mt-2 text-xs text-slate-500">{report.count} {report.count === 1 ? 'venda' : 'vendas'} · {report.missingCount} {report.missingCount === 1 ? 'comissão a informar' : 'comissões a informar'}{report.reviewCount > 0 && ` · ${report.reviewCount} ${report.reviewCount === 1 ? 'comissão para revisar' : 'comissões para revisar'}`}</p>
+          <div className="rounded-lg bg-primary/10 px-4 py-3.5">
+            <p className="text-[13px] font-medium text-primary">Total líquido estimado</p>
+            <p className="mt-1 text-2xl font-semibold tabular-nums text-primary font-wide [overflow-wrap:anywhere]">{formatClientCommission(report.total)}</p>
+            <p className="mt-1.5 text-xs text-slate-600">{report.count} {report.count === 1 ? 'venda' : 'vendas'} · {report.missingCount} {report.missingCount === 1 ? 'comissão a informar' : 'comissões a informar'}{report.reviewCount > 0 && ` · ${report.reviewCount} ${report.reviewCount === 1 ? 'comissão para revisar' : 'comissões para revisar'}`}</p>
           </div>
-          {report.reviewCount > 0 && <p role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm leading-5 text-amber-800">Total parcial. Revise as comissões cujos descontos superam o valor bruto para incluí-las na soma.</p>}
+          {report.reviewCount > 0 && <p role="alert" className="rounded-lg bg-amber-50 p-3 text-sm leading-5 text-amber-800">Total parcial. Revise as comissões cujos descontos superam o valor bruto para incluí-las na soma.</p>}
           {report.count > 0 && <div>
             <p className="mb-2 text-xs font-semibold text-slate-700">Prévia do texto</p>
-            {copyError ? <textarea ref={manualCopyRef} readOnly value={report.text} aria-label="Texto do relatório para copiar manualmente" className="min-h-80 w-full rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm leading-6 text-slate-700" />
-              : <pre className="whitespace-pre-wrap break-words rounded-xl border border-slate-200 bg-slate-50 p-4 font-sans text-sm leading-6 text-slate-700">{report.text}</pre>}
+            {copyError ? <textarea ref={manualCopyRef} readOnly value={report.text} aria-label="Texto do relatório para copiar manualmente" className="min-h-80 w-full rounded-lg border border-slate-300 bg-white p-4 text-sm leading-6 text-slate-700" />
+              : <pre className="whitespace-pre-wrap break-words rounded-lg bg-slate-50 p-4 font-sans text-sm leading-6 text-slate-700">{report.text}</pre>}
           </div>}
         </>}
-        {!loading && !error && !report?.count && <p className="rounded-xl bg-slate-50 p-4 text-sm text-slate-500">Nenhuma venda encontrada nesta seleção.</p>}
-        {copyError && <p role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm leading-5 text-amber-800">Não foi possível copiar automaticamente. O texto está selecionado para copiar manualmente.</p>}
+        {!loading && !error && !report?.count && <p className="rounded-lg bg-slate-50 p-4 text-sm text-slate-600">Nenhuma venda encontrada nesta seleção.</p>}
+        {copyError && <p role="alert" className="rounded-lg bg-amber-50 p-3 text-sm leading-5 text-amber-800">Não foi possível copiar automaticamente. O texto está selecionado para copiar manualmente.</p>}
         <p role="status" aria-live="polite" className="text-xs font-semibold text-emerald-700">{copied ? 'Relatório copiado.' : ''}</p>
       </div>
-      <footer className="flex shrink-0 flex-col-reverse gap-2 border-t border-slate-100 bg-slate-50 px-5 py-4 sm:flex-row sm:justify-end sm:px-6">
+      <footer className="flex shrink-0 flex-col-reverse gap-2 border-t border-slate-100 px-5 py-4 sm:flex-row sm:justify-end sm:px-6">
         <Button variant="ghost" onClick={onClose}>Fechar</Button>
         <Button disabled={!report?.count || loading || Boolean(error)} loading={copying} loadingLabel="Copiando…" onClick={copy}>
           {copied ? <Check size={17} aria-hidden="true" /> : <Copy size={17} aria-hidden="true" />}{copied ? 'Copiado' : 'Copiar relatório'}

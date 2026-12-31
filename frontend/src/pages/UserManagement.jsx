@@ -1,14 +1,23 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useAuth } from '../context/AuthContext';
-import { Users, Plus, Edit2, Trash2, Shield, ShieldOff, AlertCircle, CheckCircle } from 'lucide-react';
-import ModernInput from '../components/ModernInput';
+import { Users, Plus, Edit2, Search, Trash2, Shield, ShieldOff } from 'lucide-react';
+import { toast } from 'sonner';
 import UserModal from '../components/UserModal';
 import ConfirmModal from '../components/ConfirmModal';
 import LoadingAnimation from '../components/LoadingAnimation';
-import LoadingSpinner from '../components/LoadingSpinner';
+import Button from '../components/ui/Button';
+import { EmptyState } from '../components/ui/FeedbackState';
+import { compactControlClass } from '../components/ui/styles';
 import StatusBadge from '../components/ui/StatusBadge';
 
 import { API_BASE_URL } from '../config/api';
+
+const ROLE_FILTERS = [['ALL', 'Todos'], ['ADM', 'Admins'], ['CORRETOR', 'Corretores'], ['ASSISTENTE', 'Assistentes']];
+const lastLogin = user => (user.lastLogin ? new Date(user.lastLogin).toLocaleDateString('pt-BR') : 'Nunca');
+
+function UserInitial({ user }) {
+    return <span aria-hidden="true" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-sm font-semibold text-primary">{user.nome?.charAt(0)?.toUpperCase() || '?'}</span>;
+}
 
 const UserManagement = ({ embedded = false }) => {
     const { user: currentUser, isAdmin } = useAuth();
@@ -19,13 +28,11 @@ const UserManagement = ({ embedded = false }) => {
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [selectedUser, setSelectedUser] = useState(null);
     const [confirmModal, setConfirmModal] = useState({ isOpen: false, user: null, action: null });
-    const [notification, setNotification] = useState(null);
 
     const admin = currentUser?.role === 'ADM';
 
     const showNotification = useCallback((message, type = 'success') => {
-        setNotification({ message, type });
-        setTimeout(() => setNotification(null), 4000);
+        toast[type](message, { duration: 4000 });
     }, []);
 
     // Recargas após salvar/ativar são silenciosas: sem isso a lista inteira some
@@ -190,7 +197,7 @@ const UserManagement = ({ embedded = false }) => {
 
     const getRoleBadge = (role) => {
         const label = role === 'ADM' ? 'Administrador' : role === 'ASSISTENTE' ? 'Assistente' : 'Corretor';
-        return <StatusBadge status={label} />;
+        return <StatusBadge status={label} tone="gray" />;
     };
 
     const getStatusBadge = isActive => <StatusBadge status={isActive ? 'Ativo' : 'Inativo'} />;
@@ -204,220 +211,119 @@ const UserManagement = ({ embedded = false }) => {
     }
 
     return (
-        <div className={embedded ? 'space-y-5 sm:space-y-6' : 'space-y-5 p-3 sm:space-y-6 sm:p-6'}>
-            {/* Notificação */}
-            {notification && (
-                <div
-                    className={`fixed left-3 right-3 top-3 z-50 flex items-center gap-3 rounded-xl px-4 py-3 shadow-lg animate-fade-in sm:left-auto sm:right-4 sm:top-4 sm:max-w-md ${
-                        notification.type === 'success'
-                            ? 'bg-green-50 border border-green-200 text-green-700'
-                            : 'bg-red-50 border border-red-200 text-red-700'
-                    }`}
-                >
-                    {notification.type === 'success' ? (
-                        <CheckCircle size={20} />
-                    ) : (
-                        <AlertCircle size={20} />
-                    )}
-                    <span className="font-medium">{notification.message}</span>
-                </div>
-            )}
-
-            {/* Header */}
-            <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className={embedded ? '' : 'mx-auto max-w-[1600px] px-3 py-3 lg:px-7'}>
+            <div className="flex flex-col items-start gap-3 px-4 pt-5 sm:flex-row sm:items-start sm:justify-between sm:px-6">
                 <div>
                     {embedded ? (
-                        <h2 className="app-page-title text-lg">Gerenciamento de Usuários</h2>
+                        <h2 className="text-lg font-semibold text-slate-900 font-wide">Gerenciamento de Usuários</h2>
                     ) : (
-                        <h1 className="app-page-title text-2xl">Gerenciamento de Usuários</h1>
+                        <h1 className="text-lg font-semibold text-slate-900 font-wide">Gerenciamento de Usuários</h1>
                     )}
-                    <p className="app-page-description mt-1">Gerencie usuários e permissões do sistema</p>
+                    <p className="mt-0.5 text-sm text-slate-500">Gerencie usuários e permissões do sistema</p>
                 </div>
-                <button
-                    onClick={handleCreateUser}
-                    className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-primary to-secondary px-4 py-2.5 text-white transition-all duration-200 hover:shadow-lg sm:w-auto"
-                >
-                    <Plus size={18} />
-                    Novo Usuário
-                </button>
+                <Button onClick={handleCreateUser} className="w-full sm:w-auto"><Plus size={18} aria-hidden="true" />Novo Usuário</Button>
             </div>
 
             {/* Filtros */}
-            <div className="app-card rounded-2xl border bg-white p-4">
-                <div className="flex flex-col md:flex-row gap-4">
-                    <div className="flex-1">
-                        <ModernInput
-                            placeholder="Buscar por nome ou email..."
-                            value={searchTerm}
-                            onChange={(e) => setSearchTerm(e.target.value)}
-                            icon={Users}
-                        />
-                    </div>
-                    <div className="no-scrollbar flex gap-2 overflow-x-auto pb-1 md:pb-0">
-                        {['ALL', 'ADM', 'CORRETOR', 'ASSISTENTE'].map((role) => (
-                            <button
-                                key={role}
-                                onClick={() => setFilterRole(role)}
-                                className={`shrink-0 rounded-xl px-4 py-2 font-medium transition-all duration-200 ${
-                                    filterRole === role
-                                        ? 'bg-primary text-white shadow-md'
-                                        : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
-                                }`}
-                            >
-                                {role === 'ALL' ? 'Todos' : role === 'ADM' ? 'Admins' : role === 'ASSISTENTE' ? 'Assistentes' : 'Corretores'}
-                            </button>
-                        ))}
-                    </div>
+            <div className="flex flex-col gap-3 px-4 py-4 sm:px-6 md:flex-row md:items-center">
+                <label className="relative block min-w-0 flex-1 md:max-w-md">
+                    <span className="sr-only">Buscar por nome ou email</span>
+                    <Search size={16} aria-hidden="true" className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500" />
+                    <input value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} placeholder="Buscar por nome ou email..." className={`${compactControlClass} pl-10`} />
+                </label>
+                <div role="group" aria-label="Filtrar por função" className="no-scrollbar flex gap-1 overflow-x-auto">
+                    {ROLE_FILTERS.map(([role, label]) => (
+                        <button
+                            key={role}
+                            type="button"
+                            aria-pressed={filterRole === role}
+                            onClick={() => setFilterRole(role)}
+                            className={`min-h-10 shrink-0 rounded-lg px-3 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/40 ${filterRole === role ? 'bg-primary/10 font-semibold text-primary' : 'text-slate-600 hover:bg-slate-100'}`}
+                        >
+                            {label}
+                        </button>
+                    ))}
                 </div>
             </div>
 
             {/* Lista de Usuários */}
-            {isLoading ? (
-                <div className="flex items-center justify-center py-12">
-                    <Loader2 className="w-8 h-8 text-primary animate-spin" />
-                </div>
-            ) : filteredUsers.length === 0 ? (
-                <div className="app-card rounded-2xl border bg-white p-12 text-center">
-                    <Users size={48} className="mx-auto text-gray-300 mb-4" />
-                    <h3 className="text-lg font-medium text-gray-900 mb-2">Nenhum usuário encontrado</h3>
-                    <p className="text-gray-500">
-                        {searchTerm || filterRole !== 'ALL'
-                            ? 'Tente ajustar os filtros'
-                            : 'Comece criando um novo usuário'}
-                    </p>
-                </div>
+            {filteredUsers.length === 0 ? (
+                <EmptyState icon={Users} title="Nenhum usuário encontrado" description={searchTerm || filterRole !== 'ALL' ? 'Tente ajustar os filtros' : 'Comece criando um novo usuário'} />
             ) : (
                 <>
-                    <div className="space-y-3 lg:hidden" aria-label="Lista de usuários">
-                        {filteredUsers.map((user) => (
-                            <article key={user.id} className="app-card rounded-2xl border bg-white p-4">
-                                <div className="flex min-w-0 items-start gap-3">
-                                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-primary to-secondary font-medium text-white">
-                                        {user.nome?.charAt(0)?.toUpperCase() || '?'}
+                    <div className="divide-y divide-slate-100 border-t border-slate-100 lg:hidden" aria-label="Lista de usuários">
+                        {filteredUsers.map((user) => {
+                            const self = user.id === currentUser.id;
+                            return (
+                                <article key={user.id} className="px-4 py-4 sm:px-6">
+                                    <div className="flex min-w-0 items-start gap-3">
+                                        <UserInitial user={user} />
+                                        <div className="min-w-0 flex-1">
+                                            <h3 className="truncate text-sm font-semibold text-slate-900">{user.nome}</h3>
+                                            <p className="break-all text-sm text-slate-500">{user.email}</p>
+                                            <div className="mt-2 flex flex-wrap items-center gap-2">{getRoleBadge(user.role)}{getStatusBadge(user.isActive)}</div>
+                                            <p className="mt-2 text-xs text-slate-500">Último login: {lastLogin(user)}</p>
+                                        </div>
                                     </div>
-                                    <div className="min-w-0 flex-1">
-                                        <h2 className="truncate font-semibold text-gray-900">{user.nome}</h2>
-                                        <p className="break-all text-sm text-gray-500">{user.email}</p>
+                                    <div className="mt-3 grid grid-cols-3 gap-2 [&_svg]:shrink-0">
+                                        <Button variant="secondary" className="gap-1.5 px-1 max-sm:text-[13px]" aria-label={user.isActive ? `Desativar ${user.nome}` : `Ativar ${user.nome}`} onClick={() => handleToggleActive(user)} disabled={self}>
+                                            {user.isActive ? <ShieldOff size={16} aria-hidden="true" /> : <Shield size={16} aria-hidden="true" />}{user.isActive ? 'Desativar' : 'Ativar'}
+                                        </Button>
+                                        <Button variant="secondary" className="gap-1.5 px-1 max-sm:text-[13px]" aria-label={`Editar ${user.nome}`} onClick={() => handleEditUser(user)}><Edit2 size={16} aria-hidden="true" />Editar</Button>
+                                        <Button variant="dangerSoft" className="gap-1.5 px-1 max-sm:text-[13px]" aria-label={`Excluir ${user.nome}`} onClick={() => handleDeleteUser(user)} disabled={self}><Trash2 size={16} aria-hidden="true" />Excluir</Button>
                                     </div>
-                                </div>
-                                <div className="mt-4 grid grid-cols-2 gap-3 border-y border-gray-100 py-3">
-                                    <div>
-                                        <p className="mb-1 text-xs font-medium text-gray-400">Função</p>
-                                        {getRoleBadge(user.role)}
-                                    </div>
-                                    <div>
-                                        <p className="mb-1 text-xs font-medium text-gray-400">Status</p>
-                                        {getStatusBadge(user.isActive)}
-                                    </div>
-                                    <div className="col-span-2">
-                                        <p className="text-xs font-medium text-gray-400">Último login</p>
-                                        <p className="mt-1 text-sm text-gray-700">{user.lastLogin ? new Date(user.lastLogin).toLocaleDateString('pt-BR') : 'Nunca'}</p>
-                                    </div>
-                                </div>
-                                <div className="mt-3 grid grid-cols-3 gap-2">
-                                    <button type="button" aria-label={user.isActive ? `Desativar ${user.nome}` : `Ativar ${user.nome}`} onClick={() => handleToggleActive(user)} disabled={user.id === currentUser.id} className={`inline-flex items-center justify-center gap-2 rounded-xl border px-3 py-2 text-sm font-medium ${user.id === currentUser.id ? 'cursor-not-allowed border-gray-100 text-gray-300' : user.isActive ? 'border-orange-100 text-orange-700 hover:bg-orange-50' : 'border-green-100 text-green-700 hover:bg-green-50'}`}>
-                                        {user.isActive ? <ShieldOff size={17} /> : <Shield size={17} />}<span className="sr-only sm:not-sr-only">{user.isActive ? 'Desativar' : 'Ativar'}</span>
-                                    </button>
-                                    <button type="button" aria-label={`Editar ${user.nome}`} onClick={() => handleEditUser(user)} className="inline-flex items-center justify-center gap-2 rounded-xl border border-blue-100 px-3 py-2 text-sm font-medium text-blue-700 hover:bg-blue-50">
-                                        <Edit2 size={17} /><span>Editar</span>
-                                    </button>
-                                    <button type="button" aria-label={`Excluir ${user.nome}`} onClick={() => handleDeleteUser(user)} disabled={user.id === currentUser.id} className={`inline-flex items-center justify-center gap-2 rounded-xl border px-3 py-2 text-sm font-medium ${user.id === currentUser.id ? 'cursor-not-allowed border-gray-100 text-gray-300' : 'border-red-100 text-red-700 hover:bg-red-50'}`}>
-                                        <Trash2 size={17} /><span>Excluir</span>
-                                    </button>
-                                </div>
-                            </article>
-                        ))}
+                                </article>
+                            );
+                        })}
                     </div>
 
-                    <div className="app-card hidden overflow-hidden rounded-2xl border bg-white lg:block">
-                    <div className="overflow-x-auto">
-                        <table className="w-full">
-                            <thead className="bg-gray-50 border-b border-gray-100">
+                    <div className="hidden overflow-x-auto lg:block">
+                        <table className="w-full text-sm">
+                            <thead className="border-y border-slate-100 text-xs text-slate-500">
                                 <tr>
-                                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                                        Usuário
-                                    </th>
-                                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                                        Função
-                                    </th>
-                                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                                        Status
-                                    </th>
-                                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                                        Último Login
-                                    </th>
-                                    <th className="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">
-                                        Ações
-                                    </th>
+                                    <th scope="col" className="px-6 py-2.5 text-left font-medium">Usuário</th>
+                                    <th scope="col" className="px-6 py-2.5 text-left font-medium">Função</th>
+                                    <th scope="col" className="px-6 py-2.5 text-left font-medium">Status</th>
+                                    <th scope="col" className="px-6 py-2.5 text-left font-medium">Último Login</th>
+                                    <th scope="col" className="px-6 py-2.5 text-right font-medium">Ações</th>
                                 </tr>
                             </thead>
-                            <tbody className="divide-y divide-gray-100">
-                                {filteredUsers.map((user) => (
-                                    <tr key={user.id} className="hover:bg-gray-50 transition-colors">
-                                        <td className="px-6 py-4">
-                                            <div className="flex items-center">
-                                                <div className="w-10 h-10 rounded-full bg-gradient-to-br from-primary to-secondary flex items-center justify-center text-white font-medium">
-                                                    {user.nome?.charAt(0)?.toUpperCase() || '?'}
+                            <tbody className="divide-y divide-slate-100">
+                                {filteredUsers.map((user) => {
+                                    const self = user.id === currentUser.id;
+                                    const action = 'rounded-lg p-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 disabled:cursor-not-allowed disabled:opacity-40';
+                                    return (
+                                        <tr key={user.id} className="transition-colors hover:bg-slate-50">
+                                            <td className="px-6 py-3">
+                                                <div className="flex items-center gap-3">
+                                                    <UserInitial user={user} />
+                                                    <div className="min-w-0">
+                                                        <div className="font-semibold text-slate-900">{user.nome}</div>
+                                                        <div className="text-slate-500">{user.email}</div>
+                                                    </div>
                                                 </div>
-                                                <div className="ml-3">
-                                                    <div className="font-medium text-gray-900">{user.nome}</div>
-                                                    <div className="text-sm text-gray-500">{user.email}</div>
+                                            </td>
+                                            <td className="px-6 py-3">{getRoleBadge(user.role)}</td>
+                                            <td className="px-6 py-3">{getStatusBadge(user.isActive)}</td>
+                                            <td className="px-6 py-3 tabular-nums text-slate-600">{lastLogin(user)}</td>
+                                            <td className="px-6 py-3">
+                                                <div className="flex items-center justify-end gap-1">
+                                                    <button type="button" onClick={() => handleToggleActive(user)} disabled={self} title={user.isActive ? 'Desativar' : 'Ativar'} aria-label={`${user.isActive ? 'Desativar' : 'Ativar'} ${user.nome}`} className={`${action} text-slate-600 enabled:hover:bg-slate-100 enabled:hover:text-slate-900`}>
+                                                        {user.isActive ? <ShieldOff size={18} /> : <Shield size={18} />}
+                                                    </button>
+                                                    <button type="button" onClick={() => handleEditUser(user)} title="Editar" aria-label={`Editar ${user.nome}`} className={`${action} text-slate-600 hover:bg-slate-100 hover:text-slate-900`}>
+                                                        <Edit2 size={18} />
+                                                    </button>
+                                                    <button type="button" onClick={() => handleDeleteUser(user)} disabled={self} title="Deletar" aria-label={`Deletar ${user.nome}`} className={`${action} text-red-600 enabled:hover:bg-red-50`}>
+                                                        <Trash2 size={18} />
+                                                    </button>
                                                 </div>
-                                            </div>
-                                        </td>
-                                        <td className="px-6 py-4">
-                                            {getRoleBadge(user.role)}
-                                        </td>
-                                        <td className="px-6 py-4">
-                                            {getStatusBadge(user.isActive)}
-                                        </td>
-                                        <td className="px-6 py-4 text-sm text-gray-500">
-                                            {user.lastLogin
-                                                ? new Date(user.lastLogin).toLocaleDateString('pt-BR')
-                                                : 'Nunca'}
-                                        </td>
-                                        <td className="px-6 py-4">
-                                            <div className="flex items-center justify-end gap-2">
-                                                <button
-                                                    onClick={() => handleToggleActive(user)}
-                                                    disabled={user.id === currentUser.id}
-                                                    className={`p-2 rounded-lg transition-colors ${
-                                                        user.id === currentUser.id
-                                                            ? 'text-gray-300 cursor-not-allowed'
-                                                            : user.isActive
-                                                            ? 'text-orange-600 hover:bg-orange-50'
-                                                            : 'text-green-600 hover:bg-green-50'
-                                                    }`}
-                                                    title={user.isActive ? 'Desativar' : 'Ativar'}
-                                                >
-                                                    {user.isActive ? <ShieldOff size={18} /> : <Shield size={18} />}
-                                                </button>
-                                                <button
-                                                    onClick={() => handleEditUser(user)}
-                                                    className="p-2 text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
-                                                    title="Editar"
-                                                >
-                                                    <Edit2 size={18} />
-                                                </button>
-                                                <button
-                                                    onClick={() => handleDeleteUser(user)}
-                                                    disabled={user.id === currentUser.id}
-                                                    className={`p-2 rounded-lg transition-colors ${
-                                                        user.id === currentUser.id
-                                                            ? 'text-gray-300 cursor-not-allowed'
-                                                            : 'text-red-600 hover:bg-red-50'
-                                                    }`}
-                                                    title="Deletar"
-                                                >
-                                                    <Trash2 size={18} />
-                                                </button>
-                                            </div>
-                                        </td>
-                                    </tr>
-                                ))}
+                                            </td>
+                                        </tr>
+                                    );
+                                })}
                             </tbody>
                         </table>
-                    </div>
                     </div>
                 </>
             )}

@@ -41,7 +41,7 @@ export default function MatriculaStreetInput({ value, city, streets, onChange, i
   };
 
   return <div className="relative min-w-0">
-    <label className="block text-sm font-medium text-gray-700" htmlFor={inputId}>Rua ou avenida{required ? ' *' : ''}</label>
+    <label className="block text-[13px] font-medium text-slate-700" htmlFor={inputId}>Rua ou avenida{required ? ' *' : ''}</label>
     <input id={inputId} role="combobox" aria-autocomplete="list" aria-expanded={open} required={required}
       aria-controls={open ? `${inputId}-options` : undefined}
       aria-activedescendant={open && activeIndex >= 0 ? `${inputId}-option-${activeIndex}` : undefined}
@@ -50,7 +50,7 @@ export default function MatriculaStreetInput({ value, city, streets, onChange, i
       onChange={event => { onChange(event.target.value); setDismissed(false); setActive(-1); }}
       onFocus={() => { setFocused(true); setDismissed(false); setActive(-1); }}
       onBlur={() => { setFocused(false); setActive(-1); }} onKeyDown={handleKeyDown} />
-    {open && <div className="absolute left-0 right-0 z-20 mt-1 overflow-hidden rounded-xl border border-gray-200 bg-white shadow-lg">
+    {open && <div className="absolute left-0 right-0 z-20 mt-1 overflow-hidden rounded-lg app-floating">
       <p className="border-b border-gray-100 px-3 py-2 text-xs text-gray-500">Ruas da base · selecione para preencher</p>
       <ul id={`${inputId}-options`} role="listbox" aria-label="Sugestões de ruas">
         {suggestions.map((street, index) => <li key={street.name} role="presentation">
