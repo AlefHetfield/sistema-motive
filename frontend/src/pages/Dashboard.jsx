@@ -9,6 +9,7 @@ import MyTasks from '../components/dashboard/MyTasks';
 import RecentActivity from '../components/dashboard/RecentActivity';
 import TodayAgenda from '../components/dashboard/TodayAgenda';
 import ToResolve from '../components/dashboard/ToResolve';
+import WeatherCard from '../components/dashboard/WeatherCard';
 import { useAuth } from '../context/AuthContext';
 import useMobileLayout from '../hooks/useMobileLayout';
 import { API_BASE_URL } from '../config/api';
@@ -132,24 +133,25 @@ export default function Dashboard() {
         <button type="button" onClick={refresh} className="inline-flex min-h-9 shrink-0 items-center gap-1.5 font-semibold hover:underline"><RefreshCw size={15} aria-hidden="true" />Tentar novamente</button>
       </div>}
 
-      {/* No celular o dia vem antes; na tela larga ele fica na coluna da direita. */}
+      {/* Duas colunas que descem cada uma no seu ritmo. Na tela estreita elas se desfazem (contents) e vale a ordem
+          escrita em cada parte: o tempo e o dia, o que há para resolver, os números e, por último, as notícias. */}
       <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-3 compact:gap-4">
-        <section aria-labelledby="my-day-title" className="min-w-0 rounded-2xl bg-white pb-3 xl:col-start-3 xl:row-start-1">
-          <h2 id="my-day-title" className="font-display px-3 pb-1 pt-4 text-lg font-semibold leading-7 text-gray-900 lg:px-5 lg:pt-5 compact:pt-4">Seu dia</h2>
-          <div className="grid grid-cols-1 items-start gap-3 md:grid-cols-2 xl:grid-cols-1">
-            <TodayAgenda />
-            {tasks && <MyTasks data={tasks} onChange={next => setData(current => ({ ...current, tasks: next }))} />}
-          </div>
-        </section>
-        <ToResolve clients={overview?.priorities ?? null} properties={reviews} className="min-w-0 xl:col-span-2 xl:col-start-1 xl:row-start-1" />
-      </div>
-
-      {/* No celular os números do mês vêm depois do que há para fazer. */}
-      {mobile && overview && <div className="process-band rounded-2xl p-2 sm:p-3"><MonthFigures summary={overview.summary} className="sm:grid sm:grid-cols-3" /></div>}
-
-      <div className="grid grid-cols-1 gap-5 pt-3 max-xl:gap-y-8 xl:grid-cols-3">
-        <MarketPanel className="min-w-0 xl:col-span-2 xl:pr-5" />
-        <RecentActivity activities={activities} className="min-w-0" />
+        <div className="min-w-0 max-xl:contents xl:col-start-3 xl:row-start-1 xl:space-y-5 xl:compact:space-y-4">
+          <WeatherCard className="max-xl:order-1" />
+          <section aria-labelledby="my-day-title" className="min-w-0 rounded-2xl bg-white pb-3 max-xl:order-2">
+            <h2 id="my-day-title" className="font-display px-3 pb-1 pt-4 text-lg font-semibold leading-7 text-gray-900 lg:px-5 lg:pt-5 compact:pt-4">Seu dia</h2>
+            <div className="grid grid-cols-1 items-start gap-3 md:grid-cols-2 xl:grid-cols-1">
+              <TodayAgenda />
+              {tasks && <MyTasks data={tasks} onChange={next => setData(current => ({ ...current, tasks: next }))} />}
+            </div>
+          </section>
+          <RecentActivity activities={activities} className="min-w-0 pt-2 max-xl:order-6" />
+        </div>
+        <div className="min-w-0 max-xl:contents xl:col-span-2 xl:col-start-1 xl:row-start-1 xl:space-y-5 xl:compact:space-y-4">
+          <ToResolve clients={overview?.priorities ?? null} properties={reviews} className="min-w-0 max-xl:order-3" />
+          {mobile && overview && <div className="process-band order-4 rounded-2xl p-2 sm:p-3"><MonthFigures summary={overview.summary} className="sm:grid sm:grid-cols-3" /></div>}
+          <MarketPanel className="min-w-0 max-xl:order-5" />
+        </div>
       </div>
     </div>
   </div>;

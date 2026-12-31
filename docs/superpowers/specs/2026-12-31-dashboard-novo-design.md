@@ -1,6 +1,6 @@
 # Dashboard novo (31/12/2026)
 
-Pedido: "Recria do zero agora o dashboard". Mesma branch do visual novo (`visual-novo`), sem publicar. API e banco não mudam.
+Pedido: "Recria do zero agora o dashboard". Mesma branch do visual novo (`visual-novo`), sem publicar. O banco não muda; a API ganhou só a previsão do tempo.
 
 ## Para que serve
 
@@ -17,7 +17,8 @@ Quem abre é o ADM, no começo do dia. A tela responde, nesta ordem: por quem co
 3. **Números do mês**, ao lado: assinados (com os últimos seis meses), comissões a receber e em financiamento. No celular, depois das listas.
 4. **Para resolver**: os clientes na ordem do tempo parado e os imóveis para confirmar, que abrem a tela de Imóveis já filtrada.
 5. **Seu dia**: compromissos do Google Agenda e tarefas, concluídas ali mesmo.
-6. **Mercado** e **Atividade recente**, sem quadro, embaixo.
+6. **Notícias do mercado**, abaixo de "Para resolver": manchete com foto grande e as outras ao lado, com os indicadores embaixo. **Atividade recente** fica na coluna da direita, sem quadro.
+7. **Tempo em Sumaré**, no alto da coluna da direita: o céu de agora desenhado sobre prédios como os do gráfico, o que ainda muda hoje e os próximos dias.
 
 ## Caminhos descartados
 
@@ -29,6 +30,10 @@ Quem abre é o ADM, no começo do dia. A tela responde, nesta ordem: por quem co
 
 As mesmas da tela de Clientes (`utils/dashboard.js`, `clientStatusAge.js`, `signedStage.js`). Cada fonte carrega por conta própria; a que falha é avisada e nunca vira zero. O número de imóveis para confirmar usa o próprio filtro da tela de Imóveis, então os dois sempre batem. Mudou só isto: a lista desses imóveis, que abria dentro do Dashboard, agora é a tela de Imóveis filtrada (`?situacao=Disponível&pendencia=disponibilidade`).
 
+## Tempo
+
+Pedido: "incluir um widget de previsão do tempo em Sumaré/SP? Pra embelezar o sistema". `api/weather.js` busca a previsão do MET Norway (aberta, uso comercial permitido, exige crédito e no máximo uma busca por validade), guarda por uma hora e responde em `/api/weather`. Vai só a posição da cidade; o navegador não fala com a fonte. Sem previsão, o quadro some e nada mais muda. O amarelo do sol, da lua e das janelas só existe nesse desenho. Nada se mexe sozinho.
+
 ## Testes
 
-`scripts/verify-dashboard.mjs` (regras) e `frontend/scripts/verify-dashboard-ui.mjs` (tela).
+`scripts/verify-dashboard.mjs` e `scripts/verify-weather.mjs` (regras) e `frontend/scripts/verify-dashboard-ui.mjs` (tela).

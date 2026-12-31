@@ -19,6 +19,7 @@ import { createCalendarRouter } from './calendarRoutes.js';
 import { createEngineeringRouter } from './engineeringRoutes.js';
 import { createReleaseRouter } from './releaseRoutes.js';
 import { createMarketRouter } from './marketOverview.js';
+import { createWeatherRouter } from './weather.js';
 import { lookupReceiptCompany } from './receiptCompany.js';
 import { createAuth, createSession, destroySession } from './auth.js';
 import { createClientTrashRouter, NOT_IN_TRASH, purgeExpiredClients, reportClients } from './clientTrash.js';
@@ -71,6 +72,7 @@ app.use('/api/calendar', createCalendarRouter(prisma, requireRole('ADM', 'ASSIST
 app.use('/api/engineerings', createEngineeringRouter(prisma, requireAuth));
 app.use('/api/releases', createReleaseRouter(prisma, requireAuth));
 app.use('/api/market', createMarketRouter(requireAuth));
+app.use('/api/weather', createWeatherRouter(requireAuth));
 app.post('/api/receipts/company', requireAuth, async (req, res) => {
   try {
     res.json(await lookupReceiptCompany(req.body?.cnpj));

@@ -281,6 +281,13 @@ export async function fetchMarketOverview() {
     return response.json();
 }
 
+// Tempo em Sumaré; null quando a previsão está fora do ar.
+export async function fetchWeather() {
+    const response = await fetch(`${API_BASE_URL}/api/weather`, { credentials: 'include' });
+    if (!response.ok) throw await apiError(response, 'Falha ao carregar a previsão do tempo.');
+    return (await response.json()).weather;
+}
+
 export async function fetchCalendarEvents(timeMin, timeMax) {
     const query = new URLSearchParams({ timeMin, timeMax });
     const response = await fetch(`${API_BASE_URL}/api/calendar/events?${query}`, { credentials: 'include' });

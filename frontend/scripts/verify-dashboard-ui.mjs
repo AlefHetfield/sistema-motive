@@ -1,4 +1,4 @@
-// Dashboard: a frase do topo, as barras dos clientes, os números do mês, o que há para resolver e as falhas de carga.
+// Dashboard: a frase do topo, as barras dos clientes, os números do mês, o que há para resolver, o tempo, as notícias e as falhas de carga.
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { unlink, writeFile } from 'node:fs/promises';
@@ -8,6 +8,7 @@ import { build } from 'esbuild';
 import { JSDOM } from 'jsdom';
 import React, { act } from 'react';
 import { MemoryRouter } from 'react-router-dom';
+import { describeDay, shortDay, weatherNote } from '../src/utils/weather.js';
 
 const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost:5173/dashboard', pretendToBeVisual: true });
 const server = {};
@@ -30,7 +31,7 @@ const output = await build({
     builder.onLoad({ filter: /.*/, namespace: 'fixture' }, ({ path }) => {
       if (path === 'sonner') return { contents: 'export const toast={error(){},success(){}};' };
       if (path.endsWith('/AuthContext')) return { contents: 'export const useAuth=()=>({user:{id:1,nome:"Alef Teste",role:"ADM"}});' };
-      return { contents: ['fetchClients', 'fetchProperties', 'taskApi', 'getHealth', 'fetchCalendarStatus', 'fetchCalendarEvents', 'fetchMarketOverview']
+      return { contents: ['fetchClients', 'fetchProperties', 'taskApi', 'getHealth', 'fetchCalendarStatus', 'fetchCalendarEvents', 'fetchMarketOverview', 'fetchWeather']
         .map(name => `export const ${name}=async(...args)=>globalThis.__dashboardServer.${name}(...args);`).join('') };
     });
   } }],
@@ -68,6 +69,7 @@ beforeEach(() => {
     fetchCalendarStatus: () => ({ configured: true }),
     fetchCalendarEvents: () => ({ events: [] }),
     fetchMarketOverview: () => ({ indicators: [{ id: 'selic', label: 'Selic', value: 13.75, unit: '% ao ano', reference: 'day', date: '2026-12-31' }], news: [], updatedAt: null }),
+    fetchWeather: () => ({ city: 'Sumaré', temperature: 32, kind: 'clear', label: 'Céu limpo', night: false, high: { temperature: 34, hour: 15 }, low: 22, rainHour: 17, days: [{ date: '2027-01-01', kind: 'rain', label: 'Chuva fraca', max: 33, min: 21, rain: 4 }] }),
   });
 });
 const settle = () => act(async () => { for (let i = 0; i < 6; i += 1) await new Promise(resolve => setTimeout(resolve, 0)); });
@@ -197,4 +199,53 @@ test('sem Google Agenda, "Seu dia" fica só com as tarefas', async () => {
   await open();
   assert.equal(all('#today-agenda').length, 0);
   assert.match(byTitle('Seu dia').textContent, /Pedir matrícula/);
+});
+
+test('tempo em Sumaré: agora, o que muda até a noite e os próximos dias, com o crédito da fonte', async () => {
+  await open();
+  const card = region('Tempo em Sumaré');
+  assert.match(card.textContent, /Sumaré32°Céu limpo/);
+  assert.match(card.textContent, /Chega a 34° às 15h\. Chuva a partir das 17h\./);
+  assert.match(card.querySelector('li').textContent, /^sexta-feira: chuva fraca, de 21° a 33°, 4 mm de chuva/);
+  assert.equal(card.querySelector('.weather-sky').dataset.sky, 'clear');
+  assert.match(card.querySelector('a').textContent, /MET Norway/);
+});
+
+test('sem previsão o quadro some, e o resto do Dashboard não é afetado nem avisa erro', async () => {
+  for (const fetchWeather of [() => null, () => { throw new Error('fora do ar'); }]) {
+    server.fetchWeather = fetchWeather;
+    await open();
+    assert.equal(region('Tempo em Sumaré'), null);
+    assert.equal(document.querySelector('[role="alert"]'), null);
+    assert.ok(byTitle('Seu dia'));
+    await act(async () => root.unmount());
+    document.body.replaceChildren();
+  }
+  await open();
+});
+
+test('a frase do tempo: calor que ainda vem, queda à noite e chuva', () => {
+  const now = { kind: 'cloudy', temperature: 28, high: null, low: 28, rainHour: null };
+  assert.equal(weatherNote(now), 'Sem chuva até o fim do dia.');
+  assert.equal(weatherNote({ ...now, low: 19 }), 'Cai para 19° até a meia-noite. Sem chuva até o fim do dia.');
+  assert.equal(weatherNote({ ...now, high: { temperature: 30, hour: 1 }, rainHour: 1 }), 'Chega a 30° à 1h. Chuva a partir da 1h.');
+  // Já está chovendo: o nome do tempo diz isso.
+  assert.equal(weatherNote({ ...now, kind: 'rain', low: 19, rainHour: 14 }), 'Cai para 19° até a meia-noite.');
+  assert.equal(shortDay('2027-01-02'), 'sáb');
+  assert.equal(describeDay({ date: '2027-01-03', label: 'Céu limpo', max: 30, min: 18, rain: 0 }), 'domingo: céu limpo, de 18° a 30°');
+});
+
+test('notícias: a primeira com foto é a manchete, as outras vêm ao lado e abrem em nova aba', async () => {
+  const news = (title, image) => ({ title, image, url: `https://exemplo.com/${title}`, source: 'Jornal', publishedAt: new Date().toISOString() });
+  server.fetchMarketOverview = () => ({ indicators: [], updatedAt: null, news: [news('Sem foto'), news('Com foto', 'https://exemplo.com/a.jpg'), news('Outra com foto', 'https://exemplo.com/b.jpg')] });
+  await open();
+  const section = byTitle('Notícias do mercado');
+  const links = [...section.querySelectorAll('a')];
+  assert.deepEqual(links.map(link => decodeURI(link.href).split('/').at(-1)), ['Com foto', 'Outra com foto', 'Sem foto']);
+  assert.equal(links[0].closest('li'), null, 'a manchete fica fora da lista');
+  assert.ok(links.every(link => link.target === '_blank' && link.rel.includes('noopener')));
+  // A foto que não abre some e deixa o título.
+  await act(async () => { links[0].querySelector('img').dispatchEvent(new window.Event('error')); });
+  assert.equal(section.querySelectorAll('img').length, 1);
+  assert.match(section.querySelector('a').textContent, /Com foto/);
 });

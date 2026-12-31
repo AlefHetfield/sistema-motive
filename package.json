@@ -9,6 +9,7 @@
     "test:client-trash": "node --test scripts/verify-client-trash.mjs",
     "test:user-access": "node --test scripts/verify-user-access.mjs",
     "test:dashboard": "node --test scripts/verify-dashboard.mjs",
+    "test:weather": "node --test scripts/verify-weather.mjs",
     "test:reports": "node --test scripts/verify-report-generator.mjs",
     "test:client-signed-stage": "node --test scripts/verify-client-signed-stage.mjs",
     "test:docker-api-files": "node --test scripts/verify-dockerfile-api-files.mjs",

@@ -1,0 +1,43 @@
+/* Céu do quadro do tempo. O amarelo do sol e das janelas só existe neste desenho. */
+.weather-sky {
+    --sky: #abceec;
+    --ink: #0b283e;
+    --back: #6aa4d6;
+    --front: #1e5f90;
+    --window: #abceec;
+    --cloud: #ffffff;
+    --sun: #f7c64f;
+    position: relative;
+    /* A proporção do desenho: assim uma cena larga cresce em vez de cortar o sol. */
+    aspect-ratio: 448 / 148;
+    min-height: 148px;
+    padding: 14px 20px;
+    overflow: hidden;
+    background: var(--sky);
+    color: var(--ink);
+}
+
+.weather-sky[data-sky="cloudy"], .weather-sky[data-sky="fog"] { --sky: #c9d4de; --back: #94a9bc; --front: #4a6580; --window: #c9d4de; --cloud: #f1f4f7; }
+.weather-sky[data-sky="rain"] { --sky: #9db3c6; --back: #7390aa; --front: #2f4e69; --window: #9db3c6; --cloud: #dfe6ec; }
+.weather-sky[data-sky="storm"] { --sky: #3b5268; --ink: #ffffff; --back: #2c4256; --front: #14293b; --window: #f7c64f; --cloud: #8194a6; }
+.weather-sky[data-sky="night"] { --sky: #103552; --ink: #ffffff; --back: #1e5f90; --front: #061a2a; --window: #f7c64f; --cloud: #47749a; --sun: #f6e7b4; }
+.weather-sky[data-overcast] { --sky: #23394c; --back: #34506a; --cloud: #5f788e; }
+
+/* No tema escuro o céu do dia escurece, para não ofuscar. */
+:root[data-theme="dark"] .weather-sky:not([data-sky="night"], [data-sky="storm"]) { --sky: #1e5f90; --ink: #ffffff; --back: #15466a; --front: #0b283e; --window: #3c79ab; --cloud: #abceec; }
+:root[data-theme="dark"] .weather-sky:is([data-sky="cloudy"], [data-sky="fog"], [data-sky="rain"]) { --sky: #3a5065; --back: #2c4256; --front: #14293b; --window: #5f788e; --cloud: #8194a6; }
+
+.weather-scene { position: absolute; inset: 0; width: 100%; height: 100%; }
+.scene-sun, .scene-moon, .scene-bolt { fill: var(--sun); }
+.scene-star { fill: #ffffff; opacity: .8; }
+.scene-cloud { fill: var(--cloud); }
+.scene-back { fill: var(--back); }
+.scene-front { fill: var(--front); }
+.scene-window { fill: var(--window); opacity: .85; }
+.scene-rain { stroke: #ffffff; stroke-width: 1.8; stroke-linecap: round; opacity: .75; }
+.scene-fog { stroke: var(--cloud); stroke-width: 7; stroke-linecap: round; opacity: .8; }
+
+/* Ao lado dos próximos dias a cena não passa da largura do desenho: mais larga, cortaria o sol. */
+@media (min-width: 640px) and (max-width: 1279px) {
+    .weather-sky { flex: 0 0 min(448px, 50%); }
+}
