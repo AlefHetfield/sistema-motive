@@ -67,7 +67,7 @@ try {
     ['2026-05-30', 'Vence em 31 dias', 'slate'],
     ['2026-05-31', 'Vence em 30 dias', 'amber'],
     ['2026-06-30', 'Vence hoje', 'amber'],
-    ['2026-07-01', 'Vencida há 1 dia', 'red'],
+    ['2026-07-01', 'Vencida há 1 dia', 'amber'],
   ]) {
     const markup = renderToStaticMarkup(React.createElement(EngineeringSituation, { item: { dataPedido: '2026-01-01', valorAvaliado: '1.00' }, today }));
     assert.ok(markup.includes(label), `Aviso apresenta o prazo em dias: ${label}`);

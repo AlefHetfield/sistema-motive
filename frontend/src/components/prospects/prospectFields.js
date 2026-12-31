@@ -1,9 +1,10 @@
+// A cor acompanha o avanço: do cinza ao verde cheio.
 export const prospectStages = [
-  { value: 'SEARCHING', label: 'Buscar proprietário', color: 'bg-amber-50 text-amber-800 border-amber-200' },
-  { value: 'CONTACT_FOUND', label: 'Contato localizado', color: 'bg-blue-50 text-blue-800 border-blue-200' },
-  { value: 'IN_CONTACT', label: 'Em contato', color: 'bg-purple-50 text-purple-800 border-purple-200' },
-  { value: 'CAPTURED', label: 'Captado', color: 'bg-emerald-50 text-emerald-800 border-emerald-200' },
-  { value: 'DISCARDED', label: 'Descartado', color: 'bg-slate-100 text-slate-600 border-slate-200' },
+  { value: 'SEARCHING', label: 'Buscar proprietário', color: 'bg-gray-100 text-gray-700' },
+  { value: 'CONTACT_FOUND', label: 'Contato localizado', color: 'bg-emerald-100 text-emerald-800' },
+  { value: 'IN_CONTACT', label: 'Em contato', color: 'bg-menta text-mata-800' },
+  { value: 'CAPTURED', label: 'Captado', color: 'bg-primary text-white' },
+  { value: 'DISCARDED', label: 'Descartado', color: 'bg-gray-100 text-gray-500' },
 ];
 export const prospectAddress = item => [
   [item.street, item.number].filter(Boolean).join(', '), item.complement,

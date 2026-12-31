@@ -5,11 +5,11 @@ const focusRing = 'focus-visible:outline-none focus-visible:ring-2 focus-visible
 
 /**
  * Topo verde das telas de trabalho. A primeira linha leva as abas e, à direita, as ações (`actions`);
- * `children` vem embaixo. `fluid` ocupa a janela toda (mapa) em vez da largura das folhas.
+ * `children` vem embaixo. `fluid` tira a largura máxima, para telas de ponta a ponta (mapa).
  */
 export default function Band({ tabs, actions, children, fluid = false }) {
   return <div className="process-band shrink-0">
-    <div className={`mx-auto px-3 compact:px-4 ${fluid ? 'lg:px-5' : 'max-w-[1600px] lg:px-7'} ${children ? 'pb-4 pt-1 lg:pb-6 lg:pt-5 compact:pb-4 compact:pt-3' : 'py-1 lg:py-3.5 compact:py-2.5'}`}>
+    <div className={`mx-auto px-3 lg:px-7 compact:px-4 ${fluid ? '' : 'max-w-[1600px]'} ${children ? 'pb-4 pt-1 lg:pb-6 lg:pt-5 compact:pb-4 compact:pt-3' : 'py-1 lg:py-3.5 compact:py-2.5'}`}>
       {(tabs || actions) && <div className="flex items-center justify-between gap-1 lg:flex-wrap lg:gap-3">
         {tabs}
         {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}

@@ -145,7 +145,7 @@ export default function PropertyAddressSearch({
 
       {showDropdown && (
         <div className="absolute left-0 right-0 top-[calc(100%+6px)] z-[80] max-h-[360px] overflow-y-auto rounded-xl border border-gray-200 bg-white p-1.5 shadow-2xl">
-          {localResults.length > 0 && <p className="px-3 pb-1 pt-2 text-[10px] font-bold uppercase tracking-[0.12em] text-gray-400">Imóveis cadastrados</p>}
+          {localResults.length > 0 && <p className="px-3 pb-1 pt-2 text-xs font-semibold text-gray-600">Imóveis cadastrados</p>}
           {localResults.map(property => (
             <button key={property.id} type="button" onClick={() => { setIsOpen(false); onSelectProperty?.(property); }} className="flex w-full items-start gap-3 rounded-lg px-3 py-2.5 text-left hover:bg-primary/5">
               <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"><Building2 className="h-4 w-4" /></span>
@@ -153,7 +153,7 @@ export default function PropertyAddressSearch({
             </button>
           ))}
 
-          {googleResults.length > 0 && <p className="mt-1 border-t border-gray-100 px-3 pb-1 pt-3 text-[10px] font-bold uppercase tracking-[0.12em] text-gray-400">Endereços encontrados</p>}
+          {googleResults.length > 0 && <p className="mt-1 border-t border-gray-100 px-3 pb-1 pt-3 text-xs font-semibold text-gray-600">Endereços encontrados</p>}
           {googleResults.map(prediction => (
             <button key={prediction.placeId} type="button" onClick={() => selectGoogleAddress(prediction)} className="flex w-full items-start gap-3 rounded-lg px-3 py-2.5 text-left hover:bg-gray-50">
               <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-gray-100 text-gray-500"><MapPin className="h-4 w-4" /></span>

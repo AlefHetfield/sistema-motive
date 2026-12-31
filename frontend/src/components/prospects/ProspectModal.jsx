@@ -109,8 +109,8 @@ export default function ProspectModal({ item, focusContact = false, onClose, onS
 
   return createPortal(<>
     <div className="mobile-safe-overlay fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/50 p-3 backdrop-blur-sm sm:p-6">
-      <section ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby={`${formId}-title`} tabIndex={-1} className="flex max-h-[94dvh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
-        <header className="flex shrink-0 items-start justify-between gap-3 border-b border-slate-100 px-5 py-4 sm:px-6"><div><p className="text-[10px] font-bold uppercase tracking-widest text-primary">Captação de imóveis</p><h2 id={`${formId}-title`} className="mt-1 text-lg font-bold text-slate-900">{item ? 'Editar captação' : 'Nova captação'}</h2><p className="mt-1 text-xs leading-5 text-slate-500">Registre o endereço agora. Complete o contato do proprietário depois.</p></div><button type="button" onClick={close} disabled={saving || processing} aria-label="Fechar captação" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-slate-400 hover:bg-slate-100 disabled:opacity-50"><X size={20} /></button></header>
+      <section ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby={`${formId}-title`} tabIndex={-1} className="flex max-h-[94dvh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
+        <header className="flex shrink-0 items-start justify-between gap-3 border-b border-slate-100 px-5 py-4 sm:px-6"><div><h2 id={`${formId}-title`} className="font-wide text-xl font-semibold text-slate-900">{item ? 'Editar captação' : 'Nova captação'}</h2><p className="mt-1 text-xs leading-5 text-slate-500">Registre o endereço agora. Complete o contato do proprietário depois.</p></div><button type="button" onClick={close} disabled={saving || processing} aria-label="Fechar captação" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-slate-400 hover:bg-slate-100 disabled:opacity-50"><X size={20} /></button></header>
         <form id={formId} onSubmit={save} className="min-h-0 flex-1 overflow-y-auto">
           <fieldset disabled={saving} className="space-y-6 px-5 py-5 sm:px-6">
             {error && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</p>}
@@ -154,7 +154,7 @@ export default function ProspectModal({ item, focusContact = false, onClose, onS
               </p>
               <datalist id={`${formId}-cities`}>{(metadata?.cities || []).map(city => <option key={city.value} value={city.label} />)}</datalist>
             </section>
-            <section aria-label="Matrícula do imóvel" className="rounded-2xl border border-primary/20 bg-primary/5 p-4">
+            <section aria-label="Matrícula do imóvel" className="rounded-2xl bg-slate-100 p-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <h3 className="text-sm font-bold text-slate-800">Matrícula do imóvel</h3>
                 <Button variant="secondary" onClick={() => searchRegistration()} loading={looking} loadingLabel="Buscando…" disabled={!addressReady || Boolean(legacyState)}><FileSearch size={16} />Buscar pelo endereço</Button>
@@ -186,7 +186,7 @@ export default function ProspectModal({ item, focusContact = false, onClose, onS
             </div>
           </fieldset>
         </form>
-        <footer className="flex shrink-0 justify-end gap-2 border-t border-slate-100 bg-slate-50 px-5 py-4 sm:px-6"><Button variant="secondary" onClick={close} disabled={saving || processing}>Cancelar</Button><Button type="submit" form={formId} loading={saving} loadingLabel="Salvando…" disabled={processing || looking}><Save size={16} />Salvar captação</Button></footer>
+        <footer className="flex shrink-0 justify-end gap-2 border-t border-slate-200 bg-white px-5 py-4 sm:px-6"><Button variant="secondary" onClick={close} disabled={saving || processing}>Cancelar</Button><Button type="submit" form={formId} loading={saving} loadingLabel="Salvando…" disabled={processing || looking}><Save size={16} />Salvar captação</Button></footer>
       </section>
     </div>
     <ConfirmModal isOpen={confirmDiscard} title="Descartar alterações?" message="As alterações desta captação ainda não foram salvas." confirmText="Descartar alterações" cancelText="Continuar preenchendo" confirmColor="orange" onClose={() => setConfirmDiscard(false)} onConfirm={onClose} />

@@ -46,8 +46,8 @@ function Section({ title, action, children }) {
 
 // Só as linhas preenchidas: nada de "Não informado" ocupando espaço.
 function InfoList({ rows }) {
-  return <dl className="divide-y divide-slate-100 overflow-hidden rounded-xl border border-slate-200">
-    {rows.map(({ label, value }) => <div key={label} className="grid gap-0.5 px-3.5 py-2.5 text-sm sm:grid-cols-[minmax(0,13rem)_minmax(0,1fr)] sm:gap-4">
+  return <dl className="divide-y divide-slate-100 border-y border-slate-100">
+    {rows.map(({ label, value }) => <div key={label} className="grid gap-0.5 py-2.5 text-sm sm:grid-cols-[minmax(0,13rem)_minmax(0,1fr)] sm:gap-4">
       <dt className="text-slate-500">{label}</dt>
       <dd className="min-w-0 select-text break-words font-semibold text-slate-800">
         {value}
@@ -183,14 +183,14 @@ export default function PropertyDetailsModal({ propertyId, onClose }) {
         {(property.code || subtitle) && <p className="text-xs font-semibold text-slate-500">
           {property.code && <span className="font-bold text-primary">{property.code}</span>}{property.code && subtitle && <span aria-hidden="true"> · </span>}{subtitle}
         </p>}
-        <h2 id={titleId} title={property.title || undefined} className="mt-0.5 break-words text-xl font-bold leading-7 text-slate-900">{displayTitle}</h2>
+        <h2 id={titleId} title={property.title || undefined} className="mt-0.5 break-words font-wide text-xl font-semibold leading-7 text-slate-900">{displayTitle}</h2>
         <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1.5">
-          <p className="text-lg font-bold leading-6 text-primary">{property.price ? currency.format(property.price) : 'Valor sob consulta'}</p>
+          <p className="font-display text-xl font-semibold leading-7 tabular-nums text-primary">{property.price ? currency.format(property.price) : 'Valor sob consulta'}</p>
           {property.status && <StatusBadge status={property.status} />}
         </div>
       </>,
       body: <>
-        <div className="overflow-hidden rounded-xl border border-slate-200 bg-slate-100">
+        <div className="overflow-hidden rounded-xl bg-slate-100">
           {cover ? <button type="button" onClick={openPhotos} aria-label={gallery.length > 1 ? `Ver as ${gallery.length} fotos do imóvel` : 'Ampliar a foto do imóvel'} className="relative block h-[clamp(170px,34dvh,320px)] w-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/40">
             <img src={cover.url} alt={`Foto do imóvel ${displayTitle}`} className="h-full w-full object-cover" onError={() => photoFailed(cover.id)} />
             <span aria-hidden="true" className="absolute right-3 top-3 inline-flex min-h-8 items-center gap-1.5 rounded-lg bg-slate-950/70 px-2.5 py-1.5 text-xs font-semibold text-white backdrop-blur-sm"><Images size={14} />{gallery.length > 1 ? `Ver ${gallery.length} fotos` : 'Ampliar foto'}</span>
@@ -202,7 +202,7 @@ export default function PropertyDetailsModal({ propertyId, onClose }) {
 
         {/* Antes de usar o imóvel: indisponível ou com a disponibilidade vencida aparece como aviso. */}
         {property.status === 'Indisponível'
-          ? <p className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-3.5 py-3 text-sm font-semibold text-red-700"><AlertTriangle size={16} aria-hidden="true" className="mt-0.5 shrink-0" />Imóvel indisponível. Confirme com o proprietário antes de usar este imóvel.</p>
+          ? <p className="flex items-start gap-2 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-3 text-sm font-semibold text-amber-800"><AlertTriangle size={16} aria-hidden="true" className="mt-0.5 shrink-0" />Imóvel indisponível. Confirme com o proprietário antes de usar este imóvel.</p>
           : availability.stale
             ? <p title={availability.title} className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-3 text-sm text-amber-800"><AlertTriangle size={16} aria-hidden="true" className="mt-0.5 shrink-0" /><span><strong className="font-semibold">{availability.label}.</strong> Confirme com o proprietário se ainda está disponível.</span></p>
             : <p title={availability.title} className="flex items-center gap-1.5 text-sm font-semibold text-emerald-700"><CalendarCheck size={16} aria-hidden="true" className="shrink-0" />{availability.label}</p>}
@@ -216,7 +216,7 @@ export default function PropertyDetailsModal({ propertyId, onClose }) {
         </div>}
 
         {/* Só a largura das métricas: uma ou duas não se esticam pela janela; ao quebrar a linha, preenchem a largura. */}
-        {metrics.length > 0 && <div aria-label="Características" role="group" className="flex w-fit max-w-full flex-wrap gap-px overflow-hidden rounded-xl border border-slate-200 bg-slate-200">
+        {metrics.length > 0 && <div aria-label="Características" role="group" className="flex w-fit max-w-full flex-wrap gap-px overflow-hidden rounded-xl bg-slate-200">
           {metrics.map(metric => <div key={metric.label} className="min-w-[6.5rem] flex-1 bg-white"><PropertyMetric {...metric} /></div>)}
         </div>}
 
@@ -243,7 +243,7 @@ export default function PropertyDetailsModal({ propertyId, onClose }) {
       <button type="button" tabIndex={-1} onClick={onClose} aria-label="Fechar visualização do imóvel" className="absolute inset-0" />
       <section ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} className="relative flex h-full min-h-0 w-full min-w-0 max-w-4xl max-h-[900px] flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
         <header className="flex shrink-0 items-start justify-between gap-4 border-b border-slate-100 px-5 py-4 sm:px-6">
-          <div className="min-w-0">{details?.header || <><p className="text-xs font-bold uppercase tracking-[0.15em] text-primary">Consulta do imóvel</p><h2 id={titleId} className="mt-1 text-xl font-bold text-slate-900">Dados do imóvel</h2></>}</div>
+          <div className="min-w-0">{details?.header || <h2 id={titleId} className="font-wide text-xl font-semibold text-slate-900">Dados do imóvel</h2>}</div>
           <button ref={closeButtonRef} type="button" onClick={onClose} aria-label="Fechar dados do imóvel" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"><X size={20} /></button>
         </header>
         <div className="min-h-0 min-w-0 flex-1 space-y-5 overflow-y-auto overscroll-contain px-5 py-5 sm:px-6" aria-busy={loading}>
@@ -251,7 +251,7 @@ export default function PropertyDetailsModal({ propertyId, onClose }) {
           {error && <div role="alert" className="rounded-xl border border-red-100 bg-red-50 p-4 text-sm text-red-700"><p>{error}</p><button type="button" onClick={() => setAttempt(value => value + 1)} className="mt-3 rounded-lg font-semibold underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-300">Tentar novamente</button></div>}
           {details?.body}
         </div>
-        <footer className="flex shrink-0 items-center justify-between gap-3 border-t border-slate-100 bg-slate-50 px-5 py-4 sm:px-6">
+        <footer className="flex shrink-0 items-center justify-between gap-3 border-t border-slate-200 bg-white px-5 py-4 sm:px-6">
           {/* The Drive photos of the property in one .zip; the site cover is left out (another address, usually in the folder). */}
           {/* The photo editor opens in another tab: this window can sit above a task being edited, which would be lost. */}
           {property?.driveFolderUrl ? <div className="flex min-w-0 flex-wrap items-center gap-2"><PhotoDownloadMenu options={downloadOptions} onDownload={downloadAllPhotos} side="top" align="left" className="min-w-0"

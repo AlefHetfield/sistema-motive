@@ -1,9 +1,9 @@
 import { lazy, Suspense, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
-import { ClipboardList, HardHat, MapPinned } from 'lucide-react';
+import { useSearchParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import PrivateRoute from '../components/PrivateRoute';
 import LoadingAnimation from '../components/LoadingAnimation';
+import Band, { BandTabs } from '../components/ui/Band';
 
 const PropertiesMap = lazy(() => import('./PropertiesMap'));
 const Engineerings = lazy(() => import('./Engineerings'));
@@ -57,19 +57,18 @@ export default function PropertiesWorkspace() {
     return <PrivateRoute requiredRole={PROSPECT_ROLES} />;
   }
 
+  const tabs = [
+    { value: 'map', label: 'Mapa' },
+    ...(canManageEngineerings ? [{ value: 'engineerings', label: 'Engenharias' }] : []),
+    ...(canAccessProspects ? [{ value: 'captacao', label: 'Captação' }] : []),
+  ].map(tab => ({ ...tab, id: `properties-tab-${tab.value}`, to: tabUrl(tab.value) }));
+
   return <div className="flex h-full min-h-[400px] min-w-0 flex-col overflow-hidden">
-    <header className="flex shrink-0 items-center justify-between gap-3 border-b border-slate-200 bg-white px-3 py-1 lg:px-5 lg:py-2">
-      <nav aria-label="Áreas de imóveis" className="flex min-w-0 flex-1 gap-1 overflow-x-auto lg:flex-none">
-        {[{ value: 'map', label: 'Mapa', icon: MapPinned }, ...(canManageEngineerings ? [{ value: 'engineerings', label: 'Engenharias', icon: HardHat }] : []), ...(canAccessProspects ? [{ value: 'captacao', label: 'Captação', icon: ClipboardList }] : [])].map(tab => {
-          const Icon = tab.icon;
-          return <Link key={tab.value} id={`properties-tab-${tab.value}`} to={tabUrl(tab.value)} aria-current={activeTab === tab.value ? 'page' : undefined}
-            className={`inline-flex min-h-11 shrink-0 flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-xl px-2.5 text-sm font-semibold outline-none transition focus-visible:ring-2 focus-visible:ring-primary/30 sm:flex-none sm:px-4 ${activeTab === tab.value ? 'bg-primary/10 text-primary' : 'text-slate-500 hover:bg-slate-50 hover:text-slate-800'}`}>
-            <Icon size={17} aria-hidden="true" />{tab.label}
-          </Link>;
-        })}
-      </nav>
-      <div ref={setToolbarTarget} role="group" aria-label="Ações da área de imóveis" className="hidden shrink-0 items-center lg:flex" />
-    </header>
+    <Band
+      fluid={activeTab === 'map'}
+      tabs={<BandTabs label="Áreas de imóveis" value={activeTab} tabs={tabs} />}
+      actions={<div ref={setToolbarTarget} role="group" aria-label="Ações da área de imóveis" className="hidden shrink-0 items-center lg:flex" />}
+    />
     <section aria-labelledby="properties-tab-map" hidden={activeTab !== 'map'} className={`${activeTab === 'map' ? 'block' : 'hidden'} min-h-0 min-w-0 flex-1`}>
       {visitedTabs.map && <Suspense fallback={<LoadingAnimation message="Carregando mapa…" />}>
         <PropertiesMap active={activeTab === 'map'} toolbarTarget={toolbarTarget} engineeringRevision={engineeringRevision}

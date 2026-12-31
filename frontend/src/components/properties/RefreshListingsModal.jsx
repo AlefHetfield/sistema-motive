@@ -82,10 +82,10 @@ export default function RefreshListingsModal({ total = 0, job, loading, busy, er
           <div className="flex items-center justify-between gap-3 text-xs font-bold text-gray-600"><span role="status" aria-live="polite">{status}</span>{job && <span className="shrink-0">{processed} de {currentTotal}</span>}</div>
           {job && <>
             <div role="progressbar" aria-label="Progresso da atualização" aria-valuemin={0} aria-valuemax={currentTotal || 1} aria-valuenow={processed} className="mt-2 h-2.5 overflow-hidden rounded-full bg-gray-100"><div className="h-full rounded-full bg-primary transition-all duration-300" style={{ width: `${progress}%` }} /></div>
-            <div className="mt-4 grid grid-cols-3 gap-2 sm:gap-3">
-              <div className="rounded-xl bg-emerald-50 p-3"><p className="text-[10px] font-bold uppercase tracking-wide text-emerald-600">Atualizados</p><p className="mt-1 text-xl font-bold text-emerald-700">{job.updatedCount}</p></div>
-              <div className="rounded-xl bg-primary/[0.05] p-3"><p className="text-[10px] font-bold uppercase tracking-wide text-primary">Pendentes</p><p className="mt-1 text-xl font-bold text-primary">{job.pendingCount}</p></div>
-              <div className="rounded-xl bg-amber-50 p-3"><p className="text-[10px] font-bold uppercase tracking-wide text-amber-600">Para revisão</p><p className="mt-1 text-xl font-bold text-amber-700">{failed.length}</p></div>
+            <div className="mt-4 grid grid-cols-3 divide-x divide-gray-200 border-y border-gray-200">
+              <div className="py-3 pr-3"><p className="text-xs text-gray-600">Atualizados</p><p className="font-display mt-0.5 text-2xl font-semibold tabular-nums text-primary">{job.updatedCount}</p></div>
+              <div className="p-3"><p className="text-xs text-gray-600">Pendentes</p><p className="font-display mt-0.5 text-2xl font-semibold tabular-nums text-gray-900">{job.pendingCount}</p></div>
+              <div className="p-3"><p className="text-xs text-gray-600">Para revisão</p><p className={`font-display mt-0.5 text-2xl font-semibold tabular-nums ${failed.length ? 'text-amber-700' : 'text-gray-900'}`}>{failed.length}</p></div>
             </div>
           </>}
         </div>}
@@ -98,7 +98,7 @@ export default function RefreshListingsModal({ total = 0, job, loading, busy, er
         {isActive && !error && <p className="mt-4 text-xs leading-5 text-gray-500">Você pode fechar esta janela e continuar usando o mapa. O progresso fica salvo para retomar quando voltar.</p>}
       </div>
 
-      <footer className="flex shrink-0 flex-wrap justify-end gap-2 border-t border-gray-100 bg-gray-50 px-5 py-4">
+      <footer className="flex shrink-0 flex-wrap justify-end gap-2 border-t border-gray-200 bg-white px-5 py-4">
         {(isActive || job?.status === 'paused') && <Button variant="ghost" disabled={busy} onClick={onCancel} className="mr-auto">Cancelar atualização</Button>}
         <Button variant="secondary" onClick={onClose}>{completed ? 'Concluir' : 'Fechar'}</Button>
         {error ? <Button onClick={onRetry} loading={busy} loadingLabel="Reconectando…">Reconectar</Button> : canResume ? <Button onClick={onResume} disabled={busy || cooldown} loading={busy}>Retomar pendentes</Button> : (!job || completed) && <Button onClick={onStart} loading={busy || loading} loadingLabel={loading ? 'Verificando…' : 'Iniciando…'} disabled={total === 0}>{completed ? 'Nova atualização' : 'Atualizar todos'}</Button>}

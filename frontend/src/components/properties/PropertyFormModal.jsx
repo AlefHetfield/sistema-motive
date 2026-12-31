@@ -284,7 +284,7 @@ export default function PropertyFormModal({ property, initialLocation, propertie
       <button type="button" className="absolute inset-0" onClick={onClose} aria-label="Fechar cadastro" />
       <form ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="property-form-title" onSubmit={submit} className="relative flex max-h-[94vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
         <header className="flex items-start justify-between gap-4 border-b border-gray-100 px-5 py-4 sm:px-6">
-          <div><p className="text-xs font-bold uppercase tracking-[0.15em] text-primary">Mapa de imóveis</p><h2 id="property-form-title" className="mt-1 text-xl font-bold text-gray-900">{property ? 'Editar imóvel' : 'Cadastrar imóvel'}</h2></div>
+          <div><h2 id="property-form-title" className="font-wide text-xl font-semibold text-gray-900">{property ? 'Editar imóvel' : 'Cadastrar imóvel'}</h2></div>
           <button type="button" onClick={onClose} aria-label="Fechar" className="rounded-lg p-2 text-gray-400 hover:bg-gray-100 hover:text-gray-700"><X className="h-5 w-5" /></button>
         </header>
 
@@ -298,7 +298,7 @@ export default function PropertyFormModal({ property, initialLocation, propertie
               <Field label="Bairro" value={form.neighborhood || ''} onChange={event => update('neighborhood', event.target.value)} />
               <Field label="Cidade" value={form.city || ''} onChange={event => update('city', event.target.value)} />
             </div>
-            <p className="mt-3 flex items-center gap-2 text-xs text-gray-400">{isLocating ? <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" /> : <MapPin className="h-3.5 w-3.5 text-emerald-500" />}{isLocating ? 'Preenchendo a localização automaticamente...' : 'A localização do pin será definida automaticamente pelo endereço.'}</p>
+            <p className="mt-3 flex items-center gap-2 text-xs text-gray-600">{isLocating ? <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" /> : <MapPin className="h-3.5 w-3.5 text-primary" />}{isLocating ? 'Preenchendo a localização automaticamente...' : 'A localização do pin será definida automaticamente pelo endereço.'}</p>
           </section>
 
           <section className="border-t border-gray-100 pt-5">
@@ -325,7 +325,7 @@ export default function PropertyFormModal({ property, initialLocation, propertie
 
           <section className="border-t border-gray-100 pt-5">
             <h3 className="mb-1 text-sm font-bold text-gray-900">Proprietário</h3>
-            <p className="mb-3 text-xs leading-5 text-gray-400">Esses dados também poderão ser encontrados pela busca geral do mapa.</p>
+            <p className="mb-3 text-xs leading-5 text-gray-600">Esses dados também poderão ser encontrados pela busca geral do mapa.</p>
             <div className="grid gap-4 sm:grid-cols-2">
               <Field label="Nome do proprietário" value={form.ownerName || ''} onChange={event => update('ownerName', event.target.value)} placeholder="Nome completo" />
               <Field label="WhatsApp do proprietário" type="tel" inputMode="tel" value={formatWhatsapp(form.ownerWhatsapp)} onChange={event => update('ownerWhatsapp', whatsappDigits(event.target.value))} placeholder="(19) 99999-9999" />
@@ -343,7 +343,7 @@ export default function PropertyFormModal({ property, initialLocation, propertie
                     <span className="hidden sm:inline">Atualizar dados</span>
                   </button>
                 </div>
-                <p className={`mt-1.5 text-xs ${photoPreviewError ? 'text-amber-600' : 'text-gray-400'}`}>{photoPreviewError || 'Ao colar um anúncio da Motive, a foto e os dados disponíveis serão preenchidos automaticamente.'}</p>
+                <p className={`mt-1.5 text-xs ${photoPreviewError ? 'font-medium text-amber-700' : 'text-gray-600'}`}>{photoPreviewError || 'Ao colar um anúncio da Motive, a foto e os dados disponíveis serão preenchidos automaticamente.'}</p>
               </div>
               <div className="sm:col-span-2">
                 <div className="flex items-end gap-2">
@@ -353,10 +353,10 @@ export default function PropertyFormModal({ property, initialLocation, propertie
                     <span className="hidden sm:inline">Carregar fotos</span>
                   </button>
                 </div>
-                <p className={`mt-1.5 text-xs ${drivePreviewError ? 'text-amber-600' : 'text-gray-400'}`}>{drivePreviewError || (drivePreview.length ? `${drivePreview.length} foto(s) vinculada(s). Elas serão usadas na galeria e como alternativa à foto do site.` : 'Cole o link da pasta do Drive ou do álbum compartilhado do Google Fotos para usar as fotos na galeria e como alternativa à foto do site.')}</p>
+                <p className={`mt-1.5 text-xs ${drivePreviewError ? 'font-medium text-amber-700' : 'text-gray-600'}`}>{drivePreviewError || (drivePreview.length ? `${drivePreview.length} foto(s) vinculada(s). Elas serão usadas na galeria e como alternativa à foto do site.` : 'Cole o link da pasta do Drive ou do álbum compartilhado do Google Fotos para usar as fotos na galeria e como alternativa à foto do site.')}</p>
                 {drivePreview.length > 0 && <div className="mt-2 flex gap-2 overflow-x-auto pb-1">{drivePreview.slice(0, 8).map((file, index) => <img key={file.id} src={propertyDriveImageUrl(file.id)} alt={file.name || `Foto ${index + 1}`} className={`h-16 w-24 shrink-0 rounded-lg object-cover ring-2 ${index === 0 ? 'ring-primary' : 'ring-transparent'}`} />)}</div>}
               </div>
-              <div className="overflow-hidden rounded-xl border border-gray-200 bg-gray-50 sm:col-span-2">
+              <div className="overflow-hidden rounded-xl bg-gray-100 sm:col-span-2">
                 {form.photoUrl && !photoPreviewError ? (
                   <div className="flex flex-col gap-3 p-3 sm:flex-row sm:items-center sm:gap-4">
                     <img src={form.photoUrl} alt="Prévia da foto principal" className="h-40 w-full shrink-0 rounded-lg object-cover sm:h-24 sm:w-36" onError={() => setPhotoPreviewError('Não foi possível exibir a foto encontrada no anúncio.')} />
@@ -367,7 +367,7 @@ export default function PropertyFormModal({ property, initialLocation, propertie
                     </div>
                   </div>
                 ) : (
-                  <div className="flex h-28 items-center justify-center gap-2 px-4 text-center text-xs text-gray-400"><ImageIcon className="h-5 w-5" />A prévia da foto principal aparecerá aqui.</div>
+                  <div className="flex h-28 items-center justify-center gap-2 px-4 text-center text-xs text-gray-600"><ImageIcon className="h-5 w-5" />A prévia da foto principal aparecerá aqui.</div>
                 )}
               </div>
               <label className="block sm:col-span-2"><span className={formLabelClass}>Informações complementares</span><textarea rows={5} value={form.additionalInformation || ''} onChange={event => update('additionalInformation', event.target.value)} placeholder="Informações internas, negociações, observações e detalhes que não serão publicados no site..." className={textAreaClass} /><span className="mt-1.5 block text-xs text-gray-400">Uso interno: este conteúdo não faz parte da descrição do anúncio.</span></label>
@@ -375,9 +375,9 @@ export default function PropertyFormModal({ property, initialLocation, propertie
           </section>
         </div>
 
-        <footer className="flex flex-col-reverse gap-2 border-t border-gray-100 bg-gray-50 px-5 py-4 sm:flex-row sm:justify-end sm:px-6">
+        <footer className="flex flex-col-reverse gap-2 border-t border-gray-200 bg-white px-5 py-4 sm:flex-row sm:justify-end sm:px-6">
           <button type="button" onClick={onClose} className="rounded-xl px-5 py-2.5 text-sm font-bold text-gray-600 hover:bg-gray-200">Cancelar</button>
-          <button type="submit" disabled={isSaving} className="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-5 py-2.5 text-sm font-bold text-white shadow-sm hover:bg-emerald-700 disabled:opacity-60">{isSaving ? <Loader2 className="h-4 w-4 animate-spin" /> : <MapPin className="h-4 w-4" />}{isSaving ? 'Salvando...' : 'Salvar imóvel'}</button>
+          <button type="submit" disabled={isSaving} className="inline-flex items-center justify-center gap-2 rounded-xl bg-primary px-5 py-2.5 text-sm font-semibold text-white hover:bg-primary-hover disabled:opacity-60">{isSaving ? <Loader2 className="h-4 w-4 animate-spin" /> : <MapPin className="h-4 w-4" />}{isSaving ? 'Salvando...' : 'Salvar imóvel'}</button>
         </footer>
       </form>
     </div>

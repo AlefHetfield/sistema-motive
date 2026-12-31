@@ -101,6 +101,11 @@ a {
   outline: 2px solid transparent;
   @apply ring-2 ring-primary ring-offset-2;
 }
+/* Títulos e janelas que recebem o foco ao abrir só orientam o leitor de tela: não são controles, ficam sem anel. */
+:is(h1, h2, h3, main, [role="dialog"])[tabindex="-1"]:focus-visible {
+  --tw-ring-shadow: 0 0 transparent;
+  --tw-ring-offset-shadow: 0 0 transparent;
+}
 
 /* Smooth scrolling */
 html {

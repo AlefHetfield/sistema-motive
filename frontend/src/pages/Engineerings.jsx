@@ -21,7 +21,7 @@ import { ENGINEERING_TABS } from '../utils/engineeringTabs';
 const emptyResponse = { items: [], total: 0, page: 1, pageSize: 20, cidades: [] };
 const isEmpty = value => value === null || value === undefined || value === '';
 const sameCity = (a, b) => a.toLocaleLowerCase('pt-BR') === b.toLocaleLowerCase('pt-BR');
-const nameButtonClass = 'rounded text-left font-semibold leading-5 text-slate-800 hover:text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30';
+const nameButtonClass = 'rounded text-left font-semibold leading-5 text-slate-900 hover:text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30';
 
 // Avaliação, com o alerta que muda a negociação: abaixo do valor final, a entrada do comprador sobe.
 function Appraisal({ item }) {
@@ -30,7 +30,7 @@ function Appraisal({ item }) {
   return <>
     <span className="whitespace-nowrap font-semibold text-slate-800">{engineeringMoney(item.valorAvaliado)}</span>
     <span className="mt-0.5 block text-xs leading-5 text-slate-500">Financia {engineeringMoney(calculateEngineeringFinancing(item.valorAvaliado))}</span>
-    {shortfall && <span className="block text-xs font-semibold leading-5 text-amber-800">{engineeringMoney(shortfall)} abaixo do valor final</span>}
+    {shortfall && <span className="block text-xs font-semibold leading-5 text-amber-700">{engineeringMoney(shortfall)} abaixo do valor final</span>}
   </>;
 }
 
@@ -38,7 +38,7 @@ function Entry({ item }) {
   const value = getEngineeringEntry(item);
   if (value === null) return <span className="text-xs text-slate-500">{isEmpty(item.valorAvaliado) ? 'Após a avaliação' : 'Falta o valor final'}</span>;
   return <>
-    <strong className="whitespace-nowrap font-bold text-primary">{engineeringMoney(value)}</strong>
+    <strong className="whitespace-nowrap font-semibold text-primary">{engineeringMoney(value)}</strong>
     {!isEmpty(item.valorEntradaManual) && <span className="mt-0.5 block text-xs leading-5 text-slate-500">Informada à mão</span>}
   </>;
 }
@@ -74,15 +74,15 @@ function EngineeringTableRow({ item, today, onEdit, onArchive, onPreview }) {
       </div>
     </td>
     <td className="px-3 py-3"><EngineeringSituation item={item} today={today} /></td>
-    <td className="whitespace-nowrap px-3 py-3 tabular-nums text-slate-700">{isEmpty(item.valorImovel) ? <span className="text-xs text-slate-500">Não informado</span> : engineeringMoney(item.valorImovel)}</td>
-    <td className="break-words px-3 py-3 tabular-nums"><Appraisal item={item} /></td>
-    <td className="break-words px-3 py-3 tabular-nums"><Entry item={item} /></td>
+    <td className="whitespace-nowrap px-3 py-3 text-right tabular-nums text-slate-700">{isEmpty(item.valorImovel) ? <span className="text-xs text-slate-500">Não informado</span> : engineeringMoney(item.valorImovel)}</td>
+    <td className="break-words px-3 py-3 text-right tabular-nums"><Appraisal item={item} /></td>
+    <td className="break-words px-3 py-3 text-right tabular-nums"><Entry item={item} /></td>
     <td className="py-2.5 pl-1 pr-2"><RowActions item={item} onEdit={onEdit} onArchive={onArchive} onPreview={onPreview} /></td>
   </tr>;
 }
 
 function EngineeringCard({ item, today, onEdit, onArchive, onPreview }) {
-  return <article className="flex min-w-0 flex-col rounded-2xl border border-slate-200 bg-white p-4">
+  return <article className="flex min-w-0 flex-col rounded-2xl bg-white p-4">
     <div className="flex items-start gap-3">
       {item.property && <EngineeringPropertyThumbnail property={item.property} compact className="!h-11 !w-11 !rounded-lg" />}
       <div className="min-w-0 flex-1">
@@ -230,18 +230,18 @@ export default function Engineerings({ active = true, onChanged, toolbarTarget }
     } catch (reason) { toast.error(reason.message); }
   };
   const rowProps = { today, onEdit: edit, onArchive: setArchiveTarget, onPreview: setPreview };
-  return <div className="mx-auto w-full max-w-[1600px] space-y-4 px-3 pb-4 pt-2 sm:px-5 lg:px-7 lg:pb-7">
+  return <div className="mx-auto w-full max-w-[1600px] space-y-4 px-3 pb-4 pt-2 lg:px-7 lg:pb-7 lg:pt-3 compact:px-4">
     {active && toolbarTarget && createPortal(<div className="hidden lg:flex">
-      <Button onClick={create}><Plus size={17} aria-hidden="true" />Nova engenharia</Button>
+      <Button variant="band" onClick={create}><Plus size={17} aria-hidden="true" />Nova engenharia</Button>
     </div>, toolbarTarget)}
 
-    <div ref={tabsRef} role="tablist" aria-label="Situação das engenharias" className="no-scrollbar -mx-3 flex gap-5 overflow-x-auto border-b border-slate-200 px-3 sm:-mx-5 sm:gap-7 sm:px-5 lg:mx-0 lg:px-0">
+    <div ref={tabsRef} role="tablist" aria-label="Situação das engenharias" className="no-scrollbar -mx-3 flex gap-5 overflow-x-auto border-b border-slate-300 px-3 sm:gap-7 lg:mx-0 lg:px-0">
       {ENGINEERING_TABS.map(item => {
         const count = counts?.[item.key];
         const attention = item.key === 'expiring' && count > 0;
         return <button key={item.key} type="button" role="tab" aria-selected={tab === item.key} onClick={() => openTab(item.key)}
-          className={`min-h-11 shrink-0 whitespace-nowrap border-b-2 px-0.5 text-[15px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/40 ${tab === item.key ? 'border-primary text-slate-900' : 'border-transparent text-slate-500 hover:text-slate-800'}`}>
-          {item.label}{count > 0 && <span className={`tabular-nums ${attention ? 'font-semibold text-amber-700' : 'font-normal text-slate-500'}`}> {count}</span>}
+          className={`min-h-11 shrink-0 whitespace-nowrap border-b-2 px-0.5 text-[15px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/40 ${tab === item.key ? 'border-primary text-primary' : 'border-transparent text-slate-600 hover:text-slate-900'}`}>
+          {item.label}{count > 0 && <span className={`tabular-nums ${attention ? 'font-semibold text-amber-700' : 'font-normal text-slate-600'}`}> {count}</span>}
         </button>;
       })}
     </div>
@@ -268,16 +268,16 @@ export default function Engineerings({ active = true, onChanged, toolbarTarget }
         )}
       />
     ) : <>
-      <div className="hidden overflow-hidden rounded-2xl border border-slate-200 bg-white min-[1160px]:block">
+      <div className="hidden overflow-hidden rounded-2xl bg-white min-[1160px]:block">
         <table className="w-full table-fixed text-left text-sm">
           <caption className="sr-only">Engenharias de imóveis exclusivos</caption>
-          <thead className="border-b border-slate-200 bg-slate-50 text-xs text-slate-500">
-            <tr className="[&>th]:py-2.5 [&>th]:font-semibold">
+          <thead className="border-b border-slate-200 text-[13px] text-slate-600">
+            <tr className="[&>th]:py-3 [&>th]:font-medium">
               <th scope="col" className="w-[27%] pl-4 pr-3">Imóvel</th>
               <th scope="col" className="w-[18%] px-3">Situação</th>
-              <th scope="col" className="w-[13.5%] px-3">Valor final</th>
-              <th scope="col" className="w-[16.5%] px-3">Avaliação</th>
-              <th scope="col" className="px-3">Entrada</th>
+              <th scope="col" className="w-[13.5%] px-3 text-right">Valor final</th>
+              <th scope="col" className="w-[16.5%] px-3 text-right">Avaliação</th>
+              <th scope="col" className="px-3 text-right">Entrada</th>
               <th scope="col" className="w-[110px] px-2"><span className="sr-only">Ações</span></th>
             </tr>
           </thead>

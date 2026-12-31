@@ -352,8 +352,8 @@ export default function PropertyMap({ properties, selectedPropertyId, hoveredPro
 
   if (!googleMapsIsConfigured || mapError) {
     return (
-      <div className="flex h-full min-h-0 items-center justify-center bg-gradient-to-br from-slate-100 to-blue-50 p-6">
-        <div className="max-w-md rounded-2xl border border-amber-200 bg-white p-6 text-center shadow-sm">
+      <div className="flex h-full min-h-0 items-center justify-center bg-background p-6">
+        <div className="max-w-md rounded-2xl bg-white p-6 text-center">
           <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-amber-50 text-amber-600"><MapPinned className="h-7 w-7" /></span>
           <h2 className="mt-4 text-lg font-bold text-gray-900">Mapa aguardando configuração</h2>
           <p className="mt-2 text-sm leading-6 text-gray-500">Cadastros, filtros e importações já funcionam. Para visualizar os pins, configure <code className="rounded bg-gray-100 px-1.5 py-0.5 text-xs">VITE_GOOGLE_MAPS_API_KEY</code> no frontend.</p>
@@ -385,7 +385,7 @@ export default function PropertyMap({ properties, selectedPropertyId, hoveredPro
           </button>
           <button type="button" onClick={copyCoordinates} className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm font-semibold text-gray-600 hover:bg-gray-50" role="menuitem">
             <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-gray-100 text-gray-500"><Copy className="h-4 w-4" /></span>
-            <span><span className="block">Copiar coordenadas</span><span className="mt-0.5 block text-[10px] font-normal text-gray-400"><MapPin className="mr-1 inline h-3 w-3" />{contextMenu.latitude.toFixed(5)}, {contextMenu.longitude.toFixed(5)}</span></span>
+            <span><span className="block">Copiar coordenadas</span><span className="mt-0.5 block text-[11px] font-normal text-gray-600"><MapPin className="mr-1 inline h-3 w-3" />{contextMenu.latitude.toFixed(5)}, {contextMenu.longitude.toFixed(5)}</span></span>
           </button>
         </div>
       )}

@@ -111,20 +111,20 @@ const PropertyListCard = memo(function PropertyListCard({ property, selected, hi
   const driveCoverUrl = property.driveCoverFileId ? propertyDriveImageUrl(property.driveCoverFileId) : '';
   const [imageFailed, setImageFailed] = useState(false);
   return (
-    <div data-property-id={property.id} onMouseEnter={() => onHover(property.id)} onMouseLeave={() => onHover(null)} className={`relative w-full overflow-hidden rounded-xl border bg-white text-left transition [content-visibility:auto] [contain-intrinsic-size:76px] ${selected ? 'border-primary shadow-[0_6px_18px_rgba(49,91,120,0.14)] ring-2 ring-primary/10' : highlighted ? 'border-primary/50 shadow-sm ring-2 ring-primary/5' : 'border-slate-200/80 hover:border-primary/25 hover:shadow-sm'}`}>
-      <button type="button" onClick={() => onSelect(property)} className="block w-full text-left">
-        <div className="flex gap-2.5 p-2.5">
-        <div className="flex h-[52px] w-16 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-gray-100">
-          {coverUrl && !imageFailed ? <img src={coverUrl} alt="" loading="lazy" decoding="async" onError={event => { if (driveCoverUrl && !event.currentTarget.dataset.driveFallback && event.currentTarget.src !== driveCoverUrl) { event.currentTarget.dataset.driveFallback = 'true'; event.currentTarget.src = driveCoverUrl; return; } setImageFailed(true); }} className="h-full w-full object-cover" /> : <div className="flex h-full w-full flex-col items-center justify-center bg-gradient-to-br from-slate-50 to-slate-100 text-gray-300"><ImageIcon className="h-5 w-5" /><span className="mt-0.5 text-[9px] font-semibold uppercase tracking-wide">Sem foto</span></div>}
+    <div data-property-id={property.id} onMouseEnter={() => onHover(property.id)} onMouseLeave={() => onHover(null)} className={`relative w-full border-b border-slate-100 text-left transition-colors [content-visibility:auto] [contain-intrinsic-size:80px] ${selected ? 'bg-primary/10 shadow-[inset_3px_0_0_0_var(--color-primary)]' : highlighted ? 'bg-slate-100' : 'hover:bg-slate-50'}`}>
+      <button type="button" onClick={() => onSelect(property)} className="block w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/40">
+        <div className="flex gap-3 px-4 py-3">
+        <div className="flex h-14 w-[4.5rem] shrink-0 items-center justify-center overflow-hidden rounded bg-gray-100">
+          {coverUrl && !imageFailed ? <img src={coverUrl} alt="" loading="lazy" decoding="async" onError={event => { if (driveCoverUrl && !event.currentTarget.dataset.driveFallback && event.currentTarget.src !== driveCoverUrl) { event.currentTarget.dataset.driveFallback = 'true'; event.currentTarget.src = driveCoverUrl; return; } setImageFailed(true); }} className="h-full w-full object-cover" /> : <div className="flex h-full w-full flex-col items-center justify-center text-gray-400"><ImageIcon className="h-5 w-5" aria-hidden="true" /><span className="mt-0.5 text-[11px] leading-4 text-gray-500">Sem foto</span></div>}
         </div>
         <div className="min-w-0 flex-1">
-          <div className="flex items-start justify-between gap-1.5"><p className="line-clamp-2 pr-7 text-sm font-bold leading-4 text-gray-900" title={displayTitle}>{displayTitle}</p><ChevronRight className="h-4 w-4 shrink-0 text-gray-300" /></div>
-          <p className="mt-0.5 text-sm font-bold leading-5 text-primary">{property.price ? currency.format(property.price) : 'Valor não informado'}</p>
-          <div className="mt-1 flex min-w-0 items-center gap-1.5 text-[10px] leading-4 text-gray-500">{property.code && <span className="shrink-0 font-bold text-gray-400">{property.code}</span>}{property.code && <span className="text-gray-300">·</span>}<StatusBadge status={property.status} size="xs" />{property.bedrooms !== null && property.bedrooms !== undefined && <span className="shrink-0">· {property.bedrooms} dorm.</span>}</div>
+          <p className="line-clamp-2 pr-8 text-sm font-semibold leading-[1.15rem] text-gray-900" title={displayTitle}>{displayTitle}</p>
+          <p className="mt-0.5 text-sm font-semibold leading-5 tabular-nums text-primary">{property.price ? currency.format(property.price) : 'Valor não informado'}</p>
+          <div className="mt-1 flex min-w-0 items-center gap-2 text-xs text-gray-600">{property.code && <span className="shrink-0">{property.code}</span>}<StatusBadge status={property.status} size="xs" />{property.bedrooms !== null && property.bedrooms !== undefined && <span className="shrink-0">{property.bedrooms} dorm.</span>}</div>
         </div>
         </div>
       </button>
-      <button type="button" onClick={() => onToggleFavorite(property)} disabled={isFavoriteUpdating} aria-label={property.isFavorite ? 'Remover dos favoritos' : 'Adicionar aos favoritos'} title={property.isFavorite ? 'Remover dos favoritos' : 'Adicionar aos favoritos'} className={`absolute right-8 top-2 z-10 rounded-lg p-1.5 transition disabled:opacity-50 ${property.isFavorite ? 'bg-amber-50 text-amber-500 hover:bg-amber-100' : 'text-gray-300 hover:bg-amber-50 hover:text-amber-500'}`}>
+      <button type="button" onClick={() => onToggleFavorite(property)} disabled={isFavoriteUpdating} aria-label={property.isFavorite ? 'Remover dos favoritos' : 'Adicionar aos favoritos'} title={property.isFavorite ? 'Remover dos favoritos' : 'Adicionar aos favoritos'} className={`absolute right-2 top-1.5 z-10 flex h-9 w-9 items-center justify-center rounded-lg transition hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 disabled:opacity-50 ${property.isFavorite ? 'text-primary' : 'text-gray-400 hover:text-primary'}`}>
         <Star className="h-4 w-4" fill={property.isFavorite ? 'currentColor' : 'none'} />
       </button>
     </div>
@@ -142,12 +142,12 @@ function CityChips({ chips, activeCity, onToggle, className }) {
     {chips.map(({ city, count, color }) => {
       const active = activeCity === city;
       return <button key={city} type="button" aria-pressed={active} onClick={() => onToggle(city)} title={active ? 'Mostrar todas as cidades' : `Mostrar só ${city}`}
-        className={`inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 compact:px-2 text-[11px] font-bold shadow-sm backdrop-blur transition ${active
-          ? 'border-primary bg-primary text-white'
-          : `border-gray-200 bg-white/95 text-gray-700 hover:border-primary/30 hover:text-primary ${activeCity ? 'opacity-75 hover:opacity-100' : ''}`}`}>
+        className={`inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 compact:px-2 text-xs font-semibold shadow-md transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 ${active
+          ? 'bg-primary text-white'
+          : `bg-white text-gray-800 hover:text-primary ${activeCity ? 'opacity-80 hover:opacity-100' : ''}`}`}>
         <span className="h-2.5 w-2.5 shrink-0 rounded-full ring-2 ring-white" style={{ backgroundColor: color }} aria-hidden="true" />
         {city}
-        <span className={`tabular-nums ${active ? 'text-white/80' : 'text-gray-400'}`}>{count}</span>
+        <span className={`font-normal tabular-nums ${active ? 'text-white' : 'text-gray-600'}`}>{count}</span>
       </button>;
     })}
   </div>;
@@ -189,7 +189,7 @@ const headerIconClass = `${headerIconBase} text-gray-500 hover:text-gray-700`;
 // Avisos do download embaixo, no centro: em cima ficariam sobre os botões da galeria e da ficha.
 const PHOTO_TOAST = { position: 'bottom-center' };
 
-function PropertyDetail({ property, onClose, onEdit, onDelete, onToggleFavorite, isFavoriteUpdating, canManageEngineerings, onOpenEngineering, onCreateEngineering, engineeringRevision, active, mapExpanded = false }) {
+function PropertyDetail({ property, onClose, onEdit, onDelete, onToggleFavorite, isFavoriteUpdating, canManageEngineerings, onOpenEngineering, onCreateEngineering, engineeringRevision, active, mapExpanded = false, dockTop = 0 }) {
   const mobile = useMobileLayout();
   // A agenda é só de administradores e assistentes; corretores não veem "Agendar visita".
   const { user } = useAuth();
@@ -273,6 +273,8 @@ function PropertyDetail({ property, onClose, onEdit, onDelete, onToggleFavorite,
     callback();
   };
   const summary = mobile && !expanded;
+  // No computador a ficha fica encostada no mapa: começa onde ele começa, qualquer que seja a altura do topo.
+  const docked = !mobile && !expanded && !mapExpanded;
   const displayPrice = property.price ? currency.format(property.price) : 'Valor sob consulta';
   const subtitle = propertySubtitle(property);
   const addressLines = propertyAddressLines(property);
@@ -288,10 +290,10 @@ function PropertyDetail({ property, onClose, onEdit, onDelete, onToggleFavorite,
   if (!active) return null;
   return createPortal(<>
     {expanded && <button type="button" tabIndex={-1} onClick={() => setExpanded(false)} aria-label="Recolher ficha do imóvel" className="fixed inset-0 z-[85] bg-slate-950/40 backdrop-blur-[2px]" />}
-    <aside ref={panelRef} data-map-panel role={expanded ? 'dialog' : undefined} aria-modal={expanded || undefined} aria-labelledby={titleId}
-      className={`fixed flex min-h-0 flex-col overflow-hidden border border-slate-200 bg-white shadow-2xl ${expanded ? 'z-[90]' : mapExpanded ? 'z-[84]' : 'z-[60]'} ${mobile
+    <aside ref={panelRef} data-map-panel style={docked ? { top: `calc(${dockTop}px + 0.75rem)` } : undefined} role={expanded ? 'dialog' : undefined} aria-modal={expanded || undefined} aria-labelledby={titleId}
+      className={`fixed flex min-h-0 flex-col overflow-hidden bg-white shadow-2xl ${expanded ? 'z-[90]' : mapExpanded ? 'z-[84]' : 'z-[60]'} ${mobile
         ? `inset-x-0 bottom-0 rounded-t-2xl ${expanded ? 'h-[90dvh]' : 'max-h-[65dvh]'}`
-        : expanded ? 'inset-x-4 inset-y-4 mx-auto max-w-3xl rounded-2xl' : `bottom-3 right-4 w-[390px] rounded-2xl ${mapExpanded ? 'top-3' : 'top-[148px] compact:top-[116px]'}`}`}>
+        : expanded ? 'inset-x-4 inset-y-4 mx-auto max-w-3xl rounded-2xl' : `bottom-3 right-3 w-[390px] rounded-2xl ${mapExpanded ? 'top-3' : ''}`}`}>
       {summary ? <div className="mobile-safe-bottom overflow-y-auto p-4">
         <div className="flex items-start gap-3">
           <div className="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-slate-100">
@@ -306,22 +308,22 @@ function PropertyDetail({ property, onClose, onEdit, onDelete, onToggleFavorite,
       <header className="shrink-0 border-b border-slate-200 px-4 pb-3 pt-2">
         <div className="flex items-center justify-between gap-2">
           {property.code
-            ? <button type="button" onClick={() => copyToClipboard(property.code, `Código ${property.code} copiado.`)} title="Copiar código" aria-label={`Copiar código ${property.code}`} className="-ml-1.5 inline-flex min-w-0 items-center gap-1.5 rounded-lg px-1.5 py-1 text-[11px] font-bold uppercase tracking-wide text-primary transition hover:bg-primary/5"><span className="truncate">{property.code}</span><Copy className="h-3 w-3 shrink-0 opacity-60" aria-hidden="true" /></button>
-            : <span className="text-[11px] font-bold uppercase tracking-wide text-primary">Imóvel</span>}
+            ? <button type="button" onClick={() => copyToClipboard(property.code, `Código ${property.code} copiado.`)} title="Copiar código" aria-label={`Copiar código ${property.code}`} className="-ml-1.5 inline-flex min-w-0 items-center gap-1.5 rounded-lg px-1.5 py-1 text-sm font-semibold text-gray-600 transition hover:bg-primary/5 hover:text-primary"><span className="truncate">{property.code}</span><Copy className="h-3 w-3 shrink-0 opacity-60" aria-hidden="true" /></button>
+            : <span className="text-sm font-semibold text-gray-600">Imóvel</span>}
           <div className="flex shrink-0 items-center">
-            <button type="button" onClick={() => onToggleFavorite(property)} disabled={isFavoriteUpdating} aria-label={property.isFavorite ? 'Remover dos favoritos' : 'Adicionar aos favoritos'} title={property.isFavorite ? 'Remover dos favoritos' : 'Adicionar aos favoritos'} className={`${headerIconBase} ${property.isFavorite ? 'text-amber-500 hover:text-amber-600' : 'text-gray-500 hover:text-amber-500'}`}><Star className="h-[18px] w-[18px]" fill={property.isFavorite ? 'currentColor' : 'none'} /></button>
+            <button type="button" onClick={() => onToggleFavorite(property)} disabled={isFavoriteUpdating} aria-label={property.isFavorite ? 'Remover dos favoritos' : 'Adicionar aos favoritos'} title={property.isFavorite ? 'Remover dos favoritos' : 'Adicionar aos favoritos'} className={`${headerIconBase} ${property.isFavorite ? 'text-primary' : 'text-gray-500 hover:text-primary'}`}><Star className="h-[18px] w-[18px]" fill={property.isFavorite ? 'currentColor' : 'none'} /></button>
             <button type="button" onClick={onEdit} aria-label="Editar imóvel" title="Editar imóvel" className={headerIconClass}><Pencil className="h-4 w-4" /></button>
             {property.sourceUrl && <a href={property.sourceUrl} target="_blank" rel="noreferrer" aria-label="Abrir anúncio no site" title="Abrir anúncio no site" className={headerIconClass}><Globe2 className="h-4 w-4" /></a>}
             <button type="button" onClick={() => setExpanded(current => !current)} aria-label={expanded ? 'Recolher detalhes do imóvel' : 'Ampliar ficha do imóvel'} title={expanded ? 'Recolher detalhes' : 'Ampliar ficha'} className={headerIconClass}>{expanded ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}</button>
             <button type="button" onClick={onClose} aria-label="Fechar dados do imóvel" title="Fechar" className={headerIconClass}><X className="h-5 w-5" /></button>
           </div>
         </div>
-        <h2 ref={titleRef} id={titleId} tabIndex={-1} title={displayTitle} className="mt-0.5 line-clamp-2 break-words text-base font-bold leading-6 text-gray-900 outline-none">{displayTitle}</h2>
+        <h2 ref={titleRef} id={titleId} tabIndex={-1} title={displayTitle} className="mt-0.5 line-clamp-2 break-words text-base font-semibold leading-6 text-gray-900 outline-none">{displayTitle}</h2>
         {subtitle && <p className="text-xs font-medium text-slate-500">{subtitle}</p>}
-        <p className="mt-1 text-lg font-bold leading-6 text-primary">{displayPrice}</p>
+        <p className="font-display mt-1.5 text-xl font-semibold leading-7 tabular-nums text-primary">{displayPrice}</p>
       </header>
       <div role="region" aria-label="Informações do imóvel" tabIndex={0} className="thin-scrollbar min-h-0 flex-1 overflow-y-auto overscroll-contain">
-        <div className={`relative bg-gradient-to-br from-slate-200 to-slate-100 ${expanded && !mobile ? 'h-[clamp(120px,30dvh,280px)]' : 'h-[clamp(100px,22dvh,180px)]'}`}>
+        <div className={`relative bg-slate-200 ${expanded && !mobile ? 'h-[clamp(120px,30dvh,280px)]' : 'h-[clamp(100px,22dvh,180px)]'}`}>
           {displayedPhoto ? <button type="button" onClick={() => setPhotosOpen(true)} aria-label="Ampliar fotos do imóvel" className="block h-full w-full"><img src={displayedPhoto.url} alt={displayedPhoto.name || displayTitle} onError={() => photoFailed(displayedPhoto.id)} className="h-full w-full object-cover" /></button> : <div className="flex h-full items-center justify-center">{isLoadingPhotos ? <Loader2 className="h-7 w-7 animate-spin text-primary" /> : <Home className="h-12 w-12 text-gray-300" />}</div>}
           {/* Ações das fotos juntas, sobre a foto: "Ver fotos" só indica (o clique cai na foto), "Baixar fotos" é botão. */}
           {displayedPhoto && <div className="pointer-events-none absolute right-3 top-3 flex items-center gap-1.5">
@@ -349,26 +351,26 @@ function PropertyDetail({ property, onClose, onEdit, onDelete, onToggleFavorite,
             {mapsUrl && <a href={mapsUrl} target="_blank" rel="noreferrer" className="mt-1 inline-flex items-center gap-1 text-xs font-bold text-primary hover:underline">Abrir no Google Maps<ChevronRight className="h-3.5 w-3.5" aria-hidden="true" /></a>}
           </div>
         </div>
-        <div className="mt-4 grid gap-px overflow-hidden rounded-xl border border-slate-200 bg-slate-200" style={{ gridTemplateColumns: `repeat(${Math.min(metrics.length, 5)}, minmax(0, 1fr))` }}>
+        <div className="mt-4 grid divide-x divide-slate-100 border-y border-slate-100" style={{ gridTemplateColumns: `repeat(${Math.min(metrics.length, 5)}, minmax(0, 1fr))` }}>
           {metrics.map(metric => <PropertyMetric key={metric.label} {...metric} />)}
         </div>
 
-        <div className="mt-5 space-y-2.5 border-t border-slate-100 pt-4">
-          {property.description && <details className="group overflow-hidden rounded-xl border border-slate-200 bg-white"><summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-3.5 py-3 text-sm font-bold text-slate-800 hover:bg-slate-50 [&::-webkit-details-marker]:hidden"><span>Descrição do anúncio</span><ChevronRight className="h-4 w-4 text-slate-400 transition-transform group-open:rotate-90" /></summary><div className="whitespace-pre-wrap break-words border-t border-slate-100 bg-slate-50/60 px-3.5 py-3 text-sm leading-6 text-gray-600">{property.description}</div></details>}
+        <div className="divide-y divide-slate-100">
+          {property.description && <details className="group"><summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-lg py-3 text-sm font-semibold text-slate-800 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 [&::-webkit-details-marker]:hidden"><span>Descrição do anúncio</span><ChevronRight className="h-4 w-4 text-slate-400 transition-transform group-open:rotate-90" /></summary><div className="whitespace-pre-wrap break-words pb-4 text-sm leading-6 text-gray-600">{property.description}</div></details>}
           {canManageEngineerings && <PropertyEngineeringSummary property={property} onOpen={onOpenEngineering} onCreate={onCreateEngineering} revision={engineeringRevision} active={active} />}
-          {otherData.length > 0 && <details open className="group overflow-hidden rounded-xl border border-slate-200 bg-white">
-            <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-3.5 py-3 text-sm font-bold text-slate-800 hover:bg-slate-50 [&::-webkit-details-marker]:hidden"><span>Outros dados</span><ChevronRight className="h-4 w-4 text-slate-400 transition-transform group-open:rotate-90" /></summary>
-            <div className="space-y-3 border-t border-slate-100 bg-slate-50/60 px-3.5 py-3 text-sm">
+          {otherData.length > 0 && <details open className="group">
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-lg py-3 text-sm font-semibold text-slate-800 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 [&::-webkit-details-marker]:hidden"><span>Outros dados</span><ChevronRight className="h-4 w-4 text-slate-400 transition-transform group-open:rotate-90" /></summary>
+            <div className="space-y-3 pb-4 text-sm">
               {otherData.map(({ label, value, icon: Icon }) => <div key={label} className="flex items-center justify-between gap-3"><span className="flex items-center gap-1.5 text-gray-500">{Icon && <Icon className="h-4 w-4" aria-hidden="true" />}{label}</span><strong className="text-right text-gray-800">{value}</strong></div>)}
             </div>
           </details>}
-          {(property.ownerName || property.ownerWhatsapp) && <details className="group overflow-hidden rounded-xl border border-slate-200 bg-white"><summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-3.5 py-3 text-sm font-bold text-slate-800 hover:bg-slate-50 [&::-webkit-details-marker]:hidden"><span className="flex items-center gap-2"><UserRound className="h-4 w-4 text-primary" />Dados do proprietário</span><ChevronRight className="h-4 w-4 text-slate-400 transition-transform group-open:rotate-90" /></summary><div className="space-y-3 border-t border-slate-100 bg-slate-50/60 px-3.5 py-3 text-sm">{property.ownerName && <div className="flex items-center justify-between gap-3"><span className="text-gray-500">Nome</span><strong className="text-right text-gray-800">{property.ownerName}</strong></div>}{property.ownerWhatsapp && <div className="flex items-center justify-between gap-3"><span className="flex items-center gap-1.5 text-gray-500"><MessageCircle className="h-4 w-4" />WhatsApp</span><button type="button" onClick={copyOwnerWhatsapp} title="Copiar contato" className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-50 px-2.5 py-1.5 font-bold text-emerald-700 transition hover:bg-emerald-100"><span>{formatWhatsapp(property.ownerWhatsapp)}</span><Copy className="h-3.5 w-3.5" /></button></div>}</div></details>}
-          {property.additionalInformation && <details className="group overflow-hidden rounded-xl border border-slate-200 bg-white"><summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-3.5 py-3 text-sm font-bold text-slate-800 hover:bg-slate-50 [&::-webkit-details-marker]:hidden"><span>Informações complementares</span><ChevronRight className="h-4 w-4 text-slate-400 transition-transform group-open:rotate-90" /></summary><div className="whitespace-pre-wrap break-words border-t border-slate-100 bg-slate-50/60 px-3.5 py-3 text-sm leading-6 text-gray-600">{property.additionalInformation}</div></details>}
+          {(property.ownerName || property.ownerWhatsapp) && <details className="group"><summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-lg py-3 text-sm font-semibold text-slate-800 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 [&::-webkit-details-marker]:hidden"><span className="flex items-center gap-2"><UserRound className="h-4 w-4 text-primary" />Dados do proprietário</span><ChevronRight className="h-4 w-4 text-slate-400 transition-transform group-open:rotate-90" /></summary><div className="space-y-3 pb-4 text-sm">{property.ownerName && <div className="flex items-center justify-between gap-3"><span className="text-gray-500">Nome</span><strong className="text-right text-gray-800">{property.ownerName}</strong></div>}{property.ownerWhatsapp && <div className="flex items-center justify-between gap-3"><span className="flex items-center gap-1.5 text-gray-500"><MessageCircle className="h-4 w-4" />WhatsApp</span><button type="button" onClick={copyOwnerWhatsapp} title="Copiar contato" className="inline-flex items-center gap-1.5 rounded-lg bg-primary/10 px-2.5 py-1.5 font-semibold text-primary transition hover:bg-primary/15"><span>{formatWhatsapp(property.ownerWhatsapp)}</span><Copy className="h-3.5 w-3.5" /></button></div>}</div></details>}
+          {property.additionalInformation && <details className="group"><summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-lg py-3 text-sm font-semibold text-slate-800 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 [&::-webkit-details-marker]:hidden"><span>Informações complementares</span><ChevronRight className="h-4 w-4 text-slate-400 transition-transform group-open:rotate-90" /></summary><div className="whitespace-pre-wrap break-words pb-4 text-sm leading-6 text-gray-600">{property.additionalInformation}</div></details>}
         </div>
       </div>
       </div>
-      <footer className="mobile-safe-bottom flex shrink-0 items-center gap-2 border-t border-slate-200 bg-slate-50 p-3">
-        {canUseAgenda && <Link to={`/agenda?newProperty=${property.id}`} className="inline-flex min-h-11 min-w-0 flex-1 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-3 py-2 text-sm font-bold text-white shadow-sm transition hover:bg-emerald-700 active:scale-[0.99]"><CalendarPlus className="h-4 w-4 shrink-0" />Agendar visita</Link>}
+      <footer className="mobile-safe-bottom flex shrink-0 items-center gap-2 border-t border-slate-200 bg-white p-3">
+        {canUseAgenda && <Link to={`/agenda?newProperty=${property.id}`} className="inline-flex min-h-11 min-w-0 flex-1 items-center justify-center gap-2 rounded-xl bg-primary px-3 py-2 text-sm font-semibold text-white transition hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"><CalendarPlus className="h-4 w-4 shrink-0" />Agendar visita</Link>}
         <button type="button" onClick={() => copyToClipboard(propertyShareText(property, displayTitle), 'Resumo copiado. É só colar no WhatsApp do cliente.')} title="Copiar resumo para enviar ao cliente" className={`inline-flex min-h-11 ${canUseAgenda ? 'shrink-0' : 'flex-1'} items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-bold text-gray-600 transition hover:bg-slate-100`}><Share2 className="h-4 w-4" />Compartilhar</button>
         <details ref={actionsRef} className="group relative shrink-0">
           <summary aria-label="Mais ações" title="Mais ações" className="flex min-h-11 min-w-11 cursor-pointer list-none items-center justify-center rounded-xl border border-slate-200 bg-white px-3 text-gray-600 hover:bg-slate-100 [&::-webkit-details-marker]:hidden"><MoreHorizontal className="h-4 w-4" /></summary>
@@ -427,6 +429,8 @@ export default function PropertiesMap({ active = true, onOpenEngineering, onCrea
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
   const [sidebarWidth, setSidebarWidth] = useState(350);
   const [mapExpanded, setMapExpanded] = useState(false);
+  const mapAreaRef = useRef(null);
+  const [mapTop, setMapTop] = useState(0);
 
   // Tela cheia: o mapa cobre o sistema (a ficha, avisos e janelas continuam por cima) e, quando o navegador
   // permite, também entra em tela cheia de verdade. Esc ou sair da tela cheia do navegador volta ao normal.
@@ -453,6 +457,18 @@ export default function PropertiesMap({ active = true, onOpenEngineering, onCrea
       if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
     };
   }, [mapExpanded]);
+
+  // Onde o mapa começa na janela: muda com o modo compacto, os filtros ativos e a quebra da linha de filtros.
+  useLayoutEffect(() => {
+    const area = mapAreaRef.current;
+    if (!active || mapExpanded || !area) return undefined;
+    const measure = () => setMapTop(Math.round(area.getBoundingClientRect().top));
+    measure();
+    if (typeof ResizeObserver === 'undefined') return undefined;
+    const observer = new ResizeObserver(measure);
+    observer.observe(area);
+    return () => observer.disconnect();
+  }, [active, mapExpanded, mobile, mobileView]);
 
   useEffect(() => { saveMapView(sessionStorage, user?.id, { filters, sort, followMap }); }, [filters, followMap, sort, user?.id]);
 
@@ -738,19 +754,19 @@ export default function PropertiesMap({ active = true, onOpenEngineering, onCrea
   const searchField = <PropertyAddressSearch compact value={filters.search} onChange={value => updateFilter('search', value)} onClear={() => updateFilter('search', '')} properties={properties} onSelectProperty={selectSearchProperty} onSelectAddress={selectAddressResult} placeholder="Imóvel ou endereço" label="Buscar imóvel por nome, código, bairro ou proprietário, ou um endereço" />;
   const mobileFilterCount = activeFilterChips.filter(chip => chip.field !== 'search').length;
   const favoritesButton = <button type="button" aria-pressed={Boolean(filters.favorites)} onClick={() => updateFilter('favorites', filters.favorites ? '' : 'yes')}
-    className={`inline-flex h-10 items-center justify-center gap-2 whitespace-nowrap rounded-xl border px-3 text-sm font-bold transition focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/10 ${filters.favorites ? 'border-amber-300 bg-amber-50 text-amber-700' : 'border-gray-200 bg-white text-gray-600 hover:bg-gray-50'}`}>
+    className={`inline-flex h-10 items-center justify-center gap-2 whitespace-nowrap rounded-xl border px-3 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 ${filters.favorites ? 'border-primary bg-primary/10 text-primary' : 'border-gray-300 bg-white text-gray-700 hover:bg-gray-50'}`}>
     <Star className="h-4 w-4" fill={filters.favorites ? 'currentColor' : 'none'} aria-hidden="true" />Favoritos
   </button>;
 
   const mapActions = <div className="hidden items-center gap-2 lg:flex">
-    <Button variant="secondary" onClick={openListingRefresh} disabled={!listingRefreshTotal && !listingRefresh.job}><RefreshCw className="h-4 w-4" />{listingRefreshLabel}</Button>
-    <Button onClick={() => { setCreationLocation(null); setEditingProperty(null); }}><Plus className="h-4 w-4" />Cadastrar imóvel</Button>
+    <Button variant={toolbarTarget ? 'bandSoft' : 'secondary'} onClick={openListingRefresh} disabled={!listingRefreshTotal && !listingRefresh.job}><RefreshCw className="h-4 w-4" />{listingRefreshLabel}</Button>
+    <Button variant={toolbarTarget ? 'band' : 'primary'} onClick={() => { setCreationLocation(null); setEditingProperty(null); }}><Plus className="h-4 w-4" />Cadastrar imóvel</Button>
   </div>;
 
   return (
-    <div className="relative flex h-full min-h-[400px] flex-col overflow-hidden bg-gray-100 dark:bg-background">
+    <div className="relative flex h-full min-h-[400px] flex-col overflow-hidden bg-background">
       {active && toolbarTarget && createPortal(mapActions, toolbarTarget)}
-      <header className="shrink-0 border-b border-slate-200 bg-white px-3 py-2 lg:mx-3 lg:mt-3 lg:rounded-t-2xl lg:border lg:px-5 lg:py-3">
+      <header className="shrink-0 border-b border-slate-200 bg-white px-3 py-2 lg:px-7 lg:py-2.5 compact:px-4">
         {mobile && <div className="flex items-center gap-2">
           <div className="min-w-0 flex-1">{searchField}</div>
           <button type="button" aria-expanded={mobileFilters} onClick={() => setMobileFilters(true)} aria-label={mobileFilterCount ? `Filtros (${mobileFilterCount} ativos)` : 'Filtros'} className={`relative flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border ${mobileFilterCount ? 'border-primary/40 bg-primary/5 text-primary' : 'border-gray-200 bg-white text-gray-600'}`}>
@@ -763,15 +779,15 @@ export default function PropertiesMap({ active = true, onOpenEngineering, onCrea
           {isSidebarCollapsed ? <p className="whitespace-nowrap text-xs font-semibold text-slate-500">{totalLabel}</p> : <span />}
           {!toolbarTarget && mapActions}
         </div>}
-        <div className="hidden gap-2 lg:grid lg:grid-cols-3 xl:grid-cols-[minmax(200px,1fr)_152px_156px_140px_136px_auto_auto]">
-          {!mobile && !mapExpanded && searchField}
-          <FancySelect size="compact" ariaLabel="Filtrar por status" value={filters.status} onChange={value => updateFilter('status', value)} placeholder="Todos os status" options={[{ value: '', label: 'Todos os status' }, ...PROPERTY_STATUSES.map(item => ({ value: item, label: item }))]} />
-          <FancySelect size="compact" ariaLabel="Filtrar por cidade" value={filters.city} onChange={value => updateFilter('city', value)} placeholder="Todas as cidades" options={[{ value: '', label: 'Todas as cidades' }, ...cities.map(item => ({ value: item, label: item }))]} />
-          <FancySelect size="compact" ariaLabel="Filtrar por tipo" value={filters.propertyType} onChange={updatePropertyTypeFilter} placeholder="Todos os tipos" options={[{ value: '', label: 'Todos os tipos' }, ...propertyTypes.map(item => ({ value: item, label: item }))]} />
-          <FancySelect size="compact" ariaLabel="Filtrar por dormitórios" value={filters.bedrooms} onChange={value => updateFilter('bedrooms', value)} placeholder="Dormitórios" options={[{ value: '', label: 'Dormitórios' }, ...[1, 2, 3, 4].map(item => ({ value: String(item), label: `${item}+` }))]} />
+        <div className="hidden items-center gap-2 lg:flex">
+          {!mobile && !mapExpanded && <div className="min-w-0 flex-[1_1_10rem]">{searchField}</div>}
+          <FancySelect size="compact" className="w-40 min-w-0" ariaLabel="Filtrar por status" value={filters.status} onChange={value => updateFilter('status', value)} placeholder="Todos os status" options={[{ value: '', label: 'Todos os status' }, ...PROPERTY_STATUSES.map(item => ({ value: item, label: item }))]} />
+          <FancySelect size="compact" className="w-40 min-w-0" ariaLabel="Filtrar por cidade" value={filters.city} onChange={value => updateFilter('city', value)} placeholder="Todas as cidades" options={[{ value: '', label: 'Todas as cidades' }, ...cities.map(item => ({ value: item, label: item }))]} />
+          <FancySelect size="compact" className="w-36 min-w-0" ariaLabel="Filtrar por tipo" value={filters.propertyType} onChange={updatePropertyTypeFilter} placeholder="Todos os tipos" options={[{ value: '', label: 'Todos os tipos' }, ...propertyTypes.map(item => ({ value: item, label: item }))]} />
+          <FancySelect size="compact" className="w-36 min-w-0" ariaLabel="Filtrar por dormitórios" value={filters.bedrooms} onChange={value => updateFilter('bedrooms', value)} placeholder="Dormitórios" options={[{ value: '', label: 'Dormitórios' }, ...[1, 2, 3, 4].map(item => ({ value: String(item), label: `${item}+` }))]} />
           {favoritesButton}
-          <details className="group relative z-30">
-            <summary className={`${compactControlClass} flex cursor-pointer list-none items-center justify-between gap-2 whitespace-nowrap font-bold text-gray-600 [&::-webkit-details-marker]:hidden`}><span className="inline-flex items-center gap-2"><SlidersHorizontal className="h-4 w-4" />Mais filtros</span><ChevronDown className="h-3.5 w-3.5 transition group-open:rotate-180" /></summary>
+          <details className="group relative z-30 shrink-0">
+            <summary className={`${compactControlClass} flex cursor-pointer list-none items-center justify-between gap-2 whitespace-nowrap font-semibold text-gray-700 [&::-webkit-details-marker]:hidden`}><span className="inline-flex items-center gap-2"><SlidersHorizontal className="h-4 w-4" />Mais filtros</span><ChevronDown className="h-3.5 w-3.5 transition group-open:rotate-180" /></summary>
             <div className="relative mt-2 w-full lg:absolute lg:right-0 lg:top-[calc(100%+6px)] lg:mt-0 lg:w-72 space-y-3 rounded-xl border border-gray-200 bg-white p-4 shadow-xl">
               <PriceRangeFilter minPrice={filters.minPrice} maxPrice={filters.maxPrice} onChange={updateFilter} />
               <label className="block"><span className="mb-1.5 block text-xs font-bold text-gray-600">Suíte</span><FancySelect size="compact" ariaLabel="Filtrar por suíte" value={filters.suite} onChange={value => updateFilter('suite', value)} placeholder="Todas" options={[{ value: '', label: 'Todas' }, { value: 'yes', label: 'Sim' }, { value: 'no', label: 'Não' }]} /></label>
@@ -780,7 +796,7 @@ export default function PropertiesMap({ active = true, onOpenEngineering, onCrea
             </div>
           </details>
         </div>
-        {activeFilterChips.length > 0 && <div className="mt-2 hidden flex-wrap items-center gap-1.5 rounded-xl border border-primary/10 bg-primary/[0.04] px-2.5 py-2 lg:flex"><span className="mr-1 text-[10px] font-extrabold uppercase tracking-[0.1em] text-primary">Filtros ativos</span>{activeFilterChips.map(chip => <button key={chip.field} type="button" onClick={() => clearFilter(chip.field)} aria-label={`Remover filtro ${chip.label}`} className="inline-flex items-center gap-1.5 rounded-full border border-primary/15 bg-white px-2.5 py-1 text-xs font-bold text-primary shadow-sm hover:bg-primary/5">{chip.label}<X className="h-3 w-3" /></button>)}<button type="button" onClick={() => setFilters(initialFilters)} className="ml-auto inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-bold text-gray-500 hover:bg-white hover:text-gray-700"><FilterX className="h-3.5 w-3.5" />Limpar todos</button></div>}
+        {activeFilterChips.length > 0 && <div className="mt-2 hidden flex-wrap items-center gap-2 lg:flex"><span className="text-xs text-gray-600">Filtros ativos</span>{activeFilterChips.map(chip => <button key={chip.field} type="button" onClick={() => clearFilter(chip.field)} aria-label={`Remover filtro ${chip.label}`} className="inline-flex items-center gap-1.5 rounded-full border border-primary/20 bg-primary/5 px-2.5 py-1 text-xs font-medium text-primary hover:bg-primary/10">{chip.label}<X className="h-3 w-3" /></button>)}<button type="button" onClick={() => setFilters(initialFilters)} className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-xs font-semibold text-gray-600 hover:text-gray-900"><FilterX className="h-3.5 w-3.5" />Limpar todos</button></div>}
       </header>
 
       {mobile && mobileFilters && <div className="fixed inset-0 z-[80] bg-gray-950/35 backdrop-blur-[1px]" role="presentation" onClick={() => setMobileFilters(false)}>
@@ -799,31 +815,43 @@ export default function PropertiesMap({ active = true, onOpenEngineering, onCrea
               {(!filters.propertyType || ['Casa', 'Sobrado'].includes(filters.propertyType)) && <FancySelect size="compact" className="col-span-2" ariaLabel="Filtrar por configuração do terreno" value={filters.landConfiguration} onChange={value => updateFilter('landConfiguration', value)} placeholder="Todos os terrenos" options={[{ value: '', label: 'Todos os terrenos' }, ...LAND_CONFIGURATIONS.map(item => ({ value: item, label: landConfigurationOptionLabel(item) })), { value: 'unknown', label: 'Não informado' }]} />}
             </div>
             {activeFilterChips.length > 0 && <button type="button" onClick={() => setFilters(initialFilters)} className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-gray-100 text-sm font-bold text-gray-600"><FilterX className="h-4 w-4" />Limpar todos os filtros</button>}
-            <div className="border-t border-gray-100 pt-4"><p className="mb-3 text-xs font-bold uppercase tracking-wider text-gray-400">Ações rápidas</p><div className="grid gap-2"><Button variant="secondary" onClick={() => { setMobileFilters(false); openListingRefresh(); }} disabled={!listingRefreshTotal && !listingRefresh.job} className="w-full"><RefreshCw className="h-4 w-4" />{listingRefreshLabel}</Button><Button onClick={() => { setMobileFilters(false); setCreationLocation(null); setEditingProperty(null); }} className="w-full"><Plus className="h-4 w-4" />Cadastrar imóvel</Button></div></div>
+            <div className="border-t border-gray-100 pt-4"><p className="mb-3 text-sm font-semibold text-gray-900">Ações rápidas</p><div className="grid gap-2"><Button variant="secondary" onClick={() => { setMobileFilters(false); openListingRefresh(); }} disabled={!listingRefreshTotal && !listingRefresh.job} className="w-full"><RefreshCw className="h-4 w-4" />{listingRefreshLabel}</Button><Button onClick={() => { setMobileFilters(false); setCreationLocation(null); setEditingProperty(null); }} className="w-full"><Plus className="h-4 w-4" />Cadastrar imóvel</Button></div></div>
             <Button onClick={() => setMobileFilters(false)} size="lg" className="w-full">Ver {plural(filtered.length, 'imóvel', 'imóveis')}</Button>
           </div>
         </section>
       </div>}
 
-      <div style={{ '--property-sidebar-width': isSidebarCollapsed ? '0px' : `${sidebarWidth}px` }} className="grid min-h-0 flex-1 border-slate-200 transition-[grid-template-columns] duration-200 lg:mx-3 lg:mb-3 lg:overflow-hidden lg:rounded-b-2xl lg:border-x lg:border-b lg:grid-cols-[var(--property-sidebar-width)_minmax(0,1fr)]">
-        <aside className={`${mobile && mobileView !== 'list' ? 'hidden' : 'flex'} order-2 min-h-0 flex-col overflow-hidden border-r border-slate-200 bg-slate-50/95 dark:border-[var(--color-border)] dark:bg-[var(--color-surface-muted)] lg:order-1 ${isSidebarCollapsed ? 'lg:border-r-0' : ''}`}>
-          {!isLoading && !isSidebarCollapsed && filtered.length > 0 && <div className="shrink-0 space-y-2 border-b border-slate-200 px-3 py-2.5 dark:border-[var(--color-border)]">
+      <div style={{ '--property-sidebar-width': isSidebarCollapsed ? '0px' : `${sidebarWidth}px` }} className="grid min-h-0 flex-1 transition-[grid-template-columns] duration-200 lg:overflow-hidden lg:grid-cols-[var(--property-sidebar-width)_minmax(0,1fr)]">
+        <aside className={`${mobile && mobileView !== 'list' ? 'hidden' : 'flex'} order-2 min-h-0 flex-col overflow-hidden border-r border-slate-200 bg-white lg:order-1 ${isSidebarCollapsed ? 'lg:border-r-0' : ''}`}>
+          {!isLoading && !isSidebarCollapsed && filtered.length > 0 && <div className="shrink-0 space-y-2 border-b border-slate-200 px-4 py-2.5">
             <div className="flex items-center justify-between gap-2">
-              <p className="min-w-0 text-xs font-semibold text-slate-500" aria-live="polite">{limitedToArea ? <><strong className="text-slate-800">{listed.length}</strong> de {filtered.length} nesta área</> : totalLabel}</p>
-              <FancySelect size="compact" className="w-44 shrink-0" ariaLabel="Ordenar a lista" value={sort} onChange={setSort} options={PROPERTY_SORTS} />
+              <p className="min-w-0 text-[13px] leading-5 text-slate-600" aria-live="polite">{limitedToArea ? <><strong className="text-slate-800">{listed.length}</strong> de {filtered.length} nesta área</> : totalLabel}</p>
+              <FancySelect size="compact" className="w-[10.5rem] shrink-0" ariaLabel="Ordenar a lista" value={sort} onChange={setSort} options={PROPERTY_SORTS} />
             </div>
-            <button type="button" role="switch" aria-checked={followMap} onClick={() => setFollowMap(current => !current)} className="flex min-h-11 w-full items-center justify-between gap-3 rounded-lg text-left text-xs font-semibold text-gray-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 lg:min-h-7">
+            <button type="button" role="switch" aria-checked={followMap} onClick={() => setFollowMap(current => !current)} className="flex min-h-11 w-full items-center justify-between gap-3 rounded-lg text-left text-sm text-gray-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 lg:min-h-7">
               Só a área do mapa
               <span aria-hidden="true" className={`relative h-5 w-9 shrink-0 rounded-full transition ${followMap ? 'bg-primary' : 'bg-gray-300'}`}><span className={`absolute top-0.5 h-4 w-4 rounded-full bg-[#ffffff] shadow transition-all ${followMap ? 'left-[18px]' : 'left-0.5'}`} /></span>
             </button>
           </div>}
-          <div ref={propertyListRef} className={`min-h-0 flex-1 overflow-y-auto ${isSidebarCollapsed ? 'lg:overflow-hidden' : 'p-3 pb-24 lg:pb-3'}`}>
-          {isLoading ? <LoadingState label="Carregando imóveis..." description="Organizando a lista por cidade e disponibilidade." /> : listed.length ? <div className="space-y-3">{cityGroups.map(group => { const collapsed = collapsedCities.has(group.city); return <section key={group.city}><button type="button" onClick={() => toggleCity(group.city)} aria-expanded={!collapsed} className={`sticky -top-3 z-10 -mx-1 flex w-[calc(100%+8px)] items-center justify-between border-b border-gray-200 bg-gray-50/95 px-2 py-2.5 text-left backdrop-blur transition hover:bg-gray-100 dark:border-[var(--color-border)] dark:bg-[var(--color-surface)]/95 dark:hover:bg-[var(--color-surface-raised)] ${collapsed ? 'mb-0' : 'mb-2'}`}><span className="flex min-w-0 items-center gap-2 text-xs font-extrabold uppercase tracking-[0.08em] text-gray-700 dark:text-slate-200"><ChevronDown className={`h-4 w-4 shrink-0 text-gray-400 transition-transform ${collapsed ? '-rotate-90' : ''}`} /><span className="h-3 w-3 shrink-0 rounded-full ring-4 ring-white dark:ring-[var(--color-surface)]" style={{ backgroundColor: group.color }} />{group.city}</span><span className="flex items-center gap-1.5"><span className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-600"><Star className="h-3 w-3" fill="currentColor" />{group.items.filter(item => item.isFavorite).length}</span><span className="rounded-full bg-white px-2 py-0.5 text-[10px] font-bold text-gray-500 ring-1 ring-gray-200">{group.items.length}</span></span></button>{!collapsed && <div className="space-y-2">{group.items.map(property => <PropertyListCard key={property.id} property={property} selected={selectedProperty?.id === property.id} highlighted={hoveredPropertyId === property.id} onSelect={selectProperty} onHover={setHoveredPropertyId} onToggleFavorite={toggleFavoriteStable} isFavoriteUpdating={favoritePending.has(property.id)} />)}</div>}</section>; })}</div> : filtered.length
+          <div ref={propertyListRef} className={`min-h-0 flex-1 overflow-y-auto ${isSidebarCollapsed ? 'lg:overflow-hidden' : 'pb-24 lg:pb-0'}`}>
+          {isLoading ? <LoadingState label="Carregando imóveis..." description="Organizando a lista por cidade e disponibilidade." /> : listed.length ? <div>{cityGroups.map(group => {
+              const collapsed = collapsedCities.has(group.city);
+              const favorites = group.items.filter(item => item.isFavorite).length;
+              return <section key={group.city}>
+                <button type="button" onClick={() => toggleCity(group.city)} aria-expanded={!collapsed} className="sticky top-0 z-20 flex min-h-11 w-full items-center gap-2.5 border-b border-slate-200 bg-slate-100 px-4 text-left transition-colors hover:bg-slate-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/40 lg:min-h-10">
+                  <span className="h-3 w-3 shrink-0 rounded-full ring-2 ring-white" style={{ backgroundColor: group.color }} aria-hidden="true" />
+                  <span className="font-wide min-w-0 flex-1 truncate text-sm font-semibold text-gray-900">{group.city} <span className="font-normal tabular-nums text-gray-600 [font-stretch:100%]">{group.items.length}</span></span>
+                  {favorites > 0 && <span title={plural(favorites, 'favorito', 'favoritos')} className="inline-flex items-center gap-1 text-xs font-semibold tabular-nums text-primary"><Star className="h-3 w-3" fill="currentColor" aria-hidden="true" />{favorites}</span>}
+                  <ChevronDown className={`h-4 w-4 shrink-0 text-gray-500 transition-transform ${collapsed ? '-rotate-90' : ''}`} aria-hidden="true" />
+                </button>
+                {!collapsed && group.items.map(property => <PropertyListCard key={property.id} property={property} selected={selectedProperty?.id === property.id} highlighted={hoveredPropertyId === property.id} onSelect={selectProperty} onHover={setHoveredPropertyId} onToggleFavorite={toggleFavoriteStable} isFavoriteUpdating={favoritePending.has(property.id)} />)}
+              </section>;
+            })}</div> : filtered.length
             ? <EmptyState icon={MapPin} title="Nenhum imóvel nesta área" description="Mova o mapa ou afaste o zoom para ver mais imóveis." action={<Button variant="secondary" onClick={() => setFitRequest(current => current + 1)}>Ver todos no mapa</Button>} />
             : <EmptyState icon={Building2} title="Nenhum imóvel encontrado" description="Ajuste os filtros ou cadastre um novo imóvel para começar." />}
           </div>
         </aside>
-        <main className={`${mobile && mobileView !== 'map' && !mapExpanded ? 'hidden' : ''} ${mapExpanded ? 'fixed inset-0 z-[82]' : 'relative order-1 lg:order-2'} min-h-0 overflow-hidden bg-slate-100`}>
+        <main ref={mapAreaRef} className={`${mobile && mobileView !== 'map' && !mapExpanded ? 'hidden' : ''} ${mapExpanded ? 'fixed inset-0 z-[82]' : 'relative order-1 lg:order-2'} min-h-0 overflow-hidden bg-slate-100`}>
           {!isSidebarCollapsed && !mapExpanded && <div role="separator" aria-label="Ajustar largura da lista" aria-orientation="vertical" onPointerDown={startSidebarResize} onPointerMove={resizeSidebar} onPointerUp={finishSidebarResize} onPointerCancel={finishSidebarResize} className="absolute inset-y-0 -left-1 z-30 hidden w-2 touch-none cursor-col-resize lg:block"><span className="absolute inset-y-0 left-1/2 w-px bg-transparent transition hover:bg-primary/40" /></div>}
           {!mapExpanded && <button type="button" onClick={() => setIsSidebarCollapsed(current => !current)} title={isSidebarCollapsed ? 'Expandir lista de imóveis' : 'Recolher lista de imóveis'} aria-label={isSidebarCollapsed ? 'Expandir lista de imóveis' : 'Recolher lista de imóveis'} className="absolute left-3 top-4 z-30 hidden h-10 w-10 items-center justify-center rounded-xl border border-gray-200 bg-white text-primary shadow-xl transition hover:border-primary/30 hover:bg-primary/5 lg:flex">{isSidebarCollapsed ? <PanelLeftOpen className="h-[18px] w-[18px]" /> : <PanelLeftClose className="h-[18px] w-[18px]" />}</button>}
           <PropertyMap properties={filtered} selectedPropertyId={selectedProperty?.id} hoveredPropertyId={hoveredPropertyId} locatedAddress={locatedAddress} placeFilter={placeFilterKey} attributeFilter={attributeFilterKey} focusPoint={focusPoint} fitRequest={fitRequest} onAreaChange={setMapArea} onSelect={selectProperty} onHover={setHoveredPropertyId} onCreateAtLocation={createAtLocation} expanded={mapExpanded} onToggleExpanded={toggleMapExpanded} />
@@ -833,7 +861,7 @@ export default function PropertiesMap({ active = true, onOpenEngineering, onCrea
             {isLocatingAddress && <div className="mt-2 flex items-center gap-2 rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm font-semibold text-gray-600 shadow-lg"><Loader2 className="h-4 w-4 animate-spin text-primary" />Localizando endereço no mapa...</div>}
             {locatedAddress && !isLocatingAddress && (
               <div className="mt-2 overflow-hidden rounded-xl border border-gray-200 bg-white shadow-xl">
-                <div className="flex gap-3 p-4"><span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-purple-50 text-purple-600"><MapPin className="h-5 w-5" /></span><div className="min-w-0"><p className="text-xs font-bold uppercase tracking-wide text-purple-600">Endereço localizado</p><p className="mt-1 text-sm font-bold leading-5 text-gray-800">{locatedAddress.formattedAddress || locatedAddress.address}</p></div></div>
+                <div className="flex gap-3 p-4"><span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary"><MapPin className="h-5 w-5" /></span><div className="min-w-0"><p className="text-xs font-semibold text-primary">Endereço localizado</p><p className="mt-1 text-sm font-bold leading-5 text-gray-800">{locatedAddress.formattedAddress || locatedAddress.address}</p></div></div>
                 {nearbyProperties.length > 0 && <div className="mx-3 mb-3 rounded-xl border border-amber-200 bg-amber-50 p-3"><p className="text-xs font-bold text-amber-800">Encontramos {plural(nearbyProperties.length, 'imóvel próximo', 'imóveis próximos')}</p><div className="mt-2 space-y-1">{nearbyProperties.slice(0, 3).map(property => <button key={property.id} type="button" onClick={() => selectSearchProperty(property)} className="block w-full truncate rounded-lg px-2 py-1.5 text-left text-xs font-semibold text-amber-800 hover:bg-amber-100">{property.code ? `${property.code} · ` : ''}{property.title}</button>)}</div></div>}
                 <div className="flex justify-end gap-2 border-t border-gray-100 bg-gray-50 p-3"><button type="button" onClick={() => setLocatedAddress(null)} className="rounded-lg px-3 py-2 text-xs font-bold text-gray-500 hover:bg-gray-200">Limpar</button><button type="button" onClick={createLocatedProperty} className="inline-flex items-center gap-2 rounded-lg bg-primary px-3.5 py-2 text-xs font-bold text-white hover:bg-primary-hover"><Plus className="h-4 w-4" />Cadastrar neste endereço</button></div>
               </div>
@@ -848,7 +876,7 @@ export default function PropertiesMap({ active = true, onOpenEngineering, onCrea
         {mobileView === 'map' ? <><List className="h-4 w-4" aria-hidden="true" />Ver lista<span className="tabular-nums text-white/80">{listed.length}</span></> : <><MapIcon className="h-4 w-4" aria-hidden="true" />Ver mapa</>}
       </button>}
 
-      {selectedProperty && <PropertyDetail key={`detail-${selectedProperty.id}`}property={selectedProperty} onClose={() => setSelectedProperty(null)} onEdit={() => setEditingProperty(selectedProperty)} onDelete={() => setDeletePending(selectedProperty)} onToggleFavorite={toggleFavorite} isFavoriteUpdating={favoritePending.has(selectedProperty.id)} canManageEngineerings={canManageEngineerings} onOpenEngineering={onOpenEngineering} onCreateEngineering={onCreateEngineering} engineeringRevision={engineeringRevision} mapExpanded={mapExpanded} active={active && editingProperty === undefined && !deletePending && !mobileFilters && !showListingRefresh} />}
+      {selectedProperty && <PropertyDetail key={`detail-${selectedProperty.id}`}property={selectedProperty} onClose={() => setSelectedProperty(null)} onEdit={() => setEditingProperty(selectedProperty)} onDelete={() => setDeletePending(selectedProperty)} onToggleFavorite={toggleFavorite} isFavoriteUpdating={favoritePending.has(selectedProperty.id)} canManageEngineerings={canManageEngineerings} onOpenEngineering={onOpenEngineering} onCreateEngineering={onCreateEngineering} engineeringRevision={engineeringRevision} mapExpanded={mapExpanded} dockTop={mapTop} active={active && editingProperty === undefined && !deletePending && !mobileFilters && !showListingRefresh} />}
       {active && editingProperty !== undefined && <PropertyFormModal key={editingProperty ? `form-${editingProperty.id}` : `form-${creationLocation?.latitude || 'new'}:${creationLocation?.longitude || ''}`}property={editingProperty} initialLocation={editingProperty ? null : creationLocation} properties={properties} onClose={closePropertyForm} onSave={saveProperty} isSaving={isSaving} />}
       {showListingRefresh && <RefreshListingsModal total={listingRefreshTotal} {...listingRefresh} onClose={closeListingRefresh} onStart={listingRefresh.start} onResume={listingRefresh.resume} onCancel={listingRefresh.cancel} onRetry={listingRefresh.refresh} />}
       {deletePending && <DeleteModal property={deletePending} onClose={() => setDeletePending(null)} onConfirm={confirmDelete} isDeleting={isDeleting} />}

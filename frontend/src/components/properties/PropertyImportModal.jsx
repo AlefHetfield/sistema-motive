@@ -20,7 +20,7 @@ export default function PropertyImportModal({ onClose, onImport, isImporting }) 
       <button type="button" className="absolute inset-0" onClick={onClose} aria-label="Fechar importação" />
       <form ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="property-import-title" onSubmit={submit} className="relative w-full max-w-lg overflow-hidden rounded-2xl bg-white shadow-2xl">
         <header className="flex items-start justify-between border-b border-gray-100 px-5 py-4">
-          <div><p className="text-xs font-bold uppercase tracking-[0.15em] text-primary">Migração</p><h2 id="property-import-title" className="mt-1 text-xl font-bold text-gray-900">Importar do My Maps</h2></div>
+          <div><h2 id="property-import-title" className="font-wide text-xl font-semibold text-gray-900">Importar do My Maps</h2></div>
           <button type="button" onClick={onClose} aria-label="Fechar" className="rounded-lg p-2 text-gray-400 hover:bg-gray-100"><X className="h-5 w-5" /></button>
         </header>
         <div className="p-5">

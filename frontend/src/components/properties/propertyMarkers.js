@@ -4,8 +4,9 @@
 import { propertyCityColor, propertyMarkerColor } from './propertyConstants.js';
 
 const priceFormatter = new Intl.NumberFormat('pt-BR', { notation: 'compact', maximumFractionDigits: 1 });
-const INK = '#172F43';
-const FAVORITE = '#f59e0b';
+const INK = '#232C37';
+// Favorito em verde: o laranja do sistema é só para o que pede atenção.
+const FAVORITE = '#0E4D45';
 const SHADOW = 'rgba(15,23,42,.3)';
 const UNAVAILABLE = 'Indisponível';
 
@@ -164,6 +165,6 @@ export const markerTitle = property => {
 
 export const locatedAddressDrawing = () => ({
   key: 'located-address',
-  svg: `<svg xmlns="http://www.w3.org/2000/svg" width="46" height="46" viewBox="0 0 48 48"><path fill="#7c3aed" stroke="white" stroke-width="3" d="M24 2C13.5 2 5 10.2 5 20.3 5 34 24 46 24 46s19-12 19-25.7C43 10.2 34.5 2 24 2Z"/><circle cx="24" cy="22" r="9" fill="none" stroke="#ffffff" stroke-width="3"/><circle cx="24" cy="22" r="3.5" fill="#ffffff"/></svg>`,
+  svg: `<svg xmlns="http://www.w3.org/2000/svg" width="46" height="46" viewBox="0 0 48 48"><path fill="#0E4D45" stroke="white" stroke-width="3" d="M24 2C13.5 2 5 10.2 5 20.3 5 34 24 46 24 46s19-12 19-25.7C43 10.2 34.5 2 24 2Z"/><circle cx="24" cy="22" r="9" fill="none" stroke="#ffffff" stroke-width="3"/><circle cx="24" cy="22" r="3.5" fill="#ffffff"/></svg>`,
   width: 46, height: 46, x: 23, y: 46,
 });

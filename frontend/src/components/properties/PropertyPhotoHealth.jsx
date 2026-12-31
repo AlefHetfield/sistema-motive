@@ -13,7 +13,7 @@ export default function PropertyPhotoHealth({ health, editorHref, newTab = false
     return <p className={`flex items-center gap-2 text-xs text-gray-500 ${className}`}><LoaderCircle className="h-3.5 w-3.5 motion-safe:animate-spin" aria-hidden="true" />Verificando a qualidade das fotos…</p>;
   }
   const { total, checked, redo, fix, reasons, fewPhotos } = health;
-  const tone = redo ? 'border-red-200 bg-red-50 text-red-900' : fix ? 'border-slate-200 bg-slate-50 text-gray-700' : 'border-emerald-200 bg-emerald-50 text-emerald-900';
+  const tone = redo ? 'border-amber-300 bg-amber-50 text-amber-900' : fix ? 'border-slate-200 bg-slate-50 text-gray-700' : 'border-emerald-200 bg-emerald-50 text-emerald-900';
   const Icon = redo ? Camera : fix ? WandSparkles : CheckCircle2;
   const main = redo
     ? `${redo} de ${total} ${total === 1 ? 'foto' : 'fotos'} para refazer: ${redoReasonsText(reasons)}.`
