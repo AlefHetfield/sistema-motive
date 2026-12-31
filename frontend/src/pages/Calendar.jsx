@@ -25,6 +25,7 @@ import {
   X,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import Band, { BandToggle } from '../components/ui/Band';
 import Button from '../components/ui/Button';
 import FancySelect from '../components/FancySelect';
 import useDialog from '../components/ui/useDialog';
@@ -325,19 +326,19 @@ function DatePickerField({ value, onChange, min, ariaLabel, align = 'left' }) {
       <span className="truncate">{shortDateLabel(value)}</span>
       <CalendarDays className="h-4 w-4 shrink-0 text-slate-400" />
     </button>
-    {open && <div role="dialog" aria-label="Escolher data" className={`absolute top-full z-50 mt-2 w-[min(19rem,calc(100vw-3rem))] rounded-2xl border border-slate-200 bg-white p-3 shadow-2xl ${align === 'right' ? 'right-0' : 'left-0'}`}>
+    {open && <div role="dialog" aria-label="Escolher data" className={`absolute top-full z-50 mt-2 w-[min(19rem,calc(100vw-3rem))] rounded-xl border border-slate-200 bg-white p-3 shadow-xl ${align === 'right' ? 'right-0' : 'left-0'}`}>
       <div className="mb-3 flex items-center justify-between">
         <strong className="px-2 text-sm text-slate-800">{MONTHS[view.getMonth()]} de {view.getFullYear()}</strong>
         <div className="flex gap-1"><button type="button" aria-label="Mês anterior" onClick={() => setView(current => new Date(current.getFullYear(), current.getMonth() - 1, 1))} className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100"><ChevronLeft className="h-4 w-4" /></button><button type="button" aria-label="Próximo mês" onClick={() => setView(current => new Date(current.getFullYear(), current.getMonth() + 1, 1))} className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100"><ChevronRight className="h-4 w-4" /></button></div>
       </div>
-      <div className="grid grid-cols-7">{['D', 'S', 'T', 'Q', 'Q', 'S', 'S'].map((day, index) => <span key={`${day}-${index}`} className="py-1 text-center text-[10px] font-extrabold text-slate-400">{day}</span>)}</div>
+      <div className="grid grid-cols-7">{['D', 'S', 'T', 'Q', 'Q', 'S', 'S'].map((day, index) => <span key={`${day}-${index}`} className="py-1 text-center text-[11px] font-medium text-slate-500">{day}</span>)}</div>
       <div className="mt-1 grid grid-cols-7 gap-y-1">{days.map(day => {
         const key = dateKey(day);
         const selected = key === selectedKey;
         const isToday = key === today;
         const outside = day.getMonth() !== view.getMonth();
         const disabled = minimumKey && key < minimumKey;
-        return <button key={key} type="button" disabled={disabled} onClick={() => { onChange(key); setOpen(false); }} className={`mx-auto flex h-9 w-9 items-center justify-center rounded-full text-xs font-semibold transition ${selected ? 'bg-primary text-white shadow-sm' : isToday ? 'bg-sky-100 text-primary' : outside ? 'text-slate-300 hover:bg-slate-50' : 'text-slate-700 hover:bg-slate-100'} disabled:cursor-not-allowed disabled:opacity-25`}>{day.getDate()}</button>;
+        return <button key={key} type="button" disabled={disabled} onClick={() => { onChange(key); setOpen(false); }} className={`mx-auto flex h-9 w-9 items-center justify-center rounded-full text-xs font-semibold transition ${selected ? 'bg-primary text-white' : isToday ? 'bg-primary/10 text-primary' : outside ? 'text-slate-300 hover:bg-slate-50' : 'text-slate-700 hover:bg-slate-100'} disabled:cursor-not-allowed disabled:opacity-25`}>{day.getDate()}</button>;
       })}</div>
       <button type="button" onClick={() => { const key = dateKey(new Date()); if (!minimumKey || key >= minimumKey) onChange(key); setView(new Date()); setOpen(false); }} className="mt-2 rounded-lg px-2 py-1.5 text-xs font-bold text-primary hover:bg-primary/5">Hoje</button>
     </div>}
@@ -364,7 +365,7 @@ function TimePickerField({ value, onChange, options = TIME_OPTIONS, ariaLabel, a
     <button type="button" aria-haspopup="listbox" aria-expanded={open} aria-label={ariaLabel ? `${ariaLabel}: ${value}` : undefined} onClick={() => setOpen(current => !current)} className={`${inputClass} flex items-center justify-between gap-2 text-left font-semibold`}>
       <span>{value}</span><Clock3 className="h-4 w-4 shrink-0 text-slate-400" />
     </button>
-    {open && <div role="listbox" aria-label="Escolher horário" className={`absolute top-full z-50 mt-2 max-h-64 w-full min-w-40 overflow-y-auto rounded-2xl border border-slate-200 bg-white p-1.5 shadow-2xl ${align === 'right' ? 'right-0' : 'left-0'}`}>
+    {open && <div role="listbox" aria-label="Escolher horário" className={`absolute top-full z-50 mt-2 max-h-64 w-full min-w-40 overflow-y-auto rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl ${align === 'right' ? 'right-0' : 'left-0'}`}>
       {options.map(option => <button ref={option === value ? selectedRef : null} key={option} type="button" role="option" aria-selected={option === value} onClick={() => { onChange(option); setOpen(false); }} className={`block w-full rounded-xl px-3 py-2.5 text-left text-sm transition ${option === value ? 'bg-primary text-white' : 'text-slate-700 hover:bg-slate-100'}`}>{option}</button>)}
     </div>}
   </div>;
@@ -552,27 +553,27 @@ function EventModal({ event, initialDate, initialTime, initialProperty, properti
     <button type="button" aria-label="Fechar compromisso" className="absolute inset-0" onClick={onClose} />
     <form ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="event-modal-title" onSubmit={submit} className="mobile-safe-bottom relative max-h-[92dvh] w-full overflow-y-auto rounded-t-3xl bg-white shadow-2xl sm:max-w-2xl sm:rounded-3xl">
       <header className="sticky top-0 z-10 flex items-center justify-between border-b border-slate-100 bg-white/95 px-5 py-4 backdrop-blur">
-        <div><h2 id="event-modal-title" className="text-xl font-bold text-slate-900">{event ? 'Editar compromisso' : 'Novo compromisso'}</h2></div>
+        <div><h2 id="event-modal-title" className="font-wide text-xl font-semibold text-slate-900">{event ? 'Editar compromisso' : 'Novo compromisso'}</h2></div>
         <button type="button" onClick={onClose} aria-label="Fechar" className="flex h-10 w-10 items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100"><X className="h-5 w-5" /></button>
       </header>
       <div className="grid grid-cols-2 gap-x-3 gap-y-4 p-5 sm:gap-4 sm:p-6">
         <div role="group" aria-label="Tipo do compromisso" className="flex flex-wrap gap-1.5 col-span-2">
           {EVENT_TYPES.map(option => {
             const selected = option.value === type.value;
-            return <button key={option.value} type="button" aria-pressed={selected} onClick={() => chooseType(option.value)} className={`inline-flex h-9 items-center gap-1.5 rounded-full border px-3 text-sm font-semibold transition ${selected ? 'border-primary bg-primary text-white shadow-sm' : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:bg-slate-50'}`}><span aria-hidden="true" className={`h-2 w-2 rounded-full ${EVENT_LEGEND[option.category].color} ${selected ? 'ring-2 ring-white/80' : ''}`} />{option.label}</button>;
+            return <button key={option.value} type="button" aria-pressed={selected} onClick={() => chooseType(option.value)} className={`inline-flex h-10 items-center gap-1.5 rounded-lg border px-3 text-sm font-medium transition sm:h-9 ${selected ? 'border-primary bg-primary text-white' : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50'}`}><span aria-hidden="true" className={`h-2 w-2 rounded-full ${EVENT_LEGEND[option.category].color} ${selected ? 'ring-2 ring-white/80' : ''}`} />{option.label}</button>;
           })}
         </div>
         {!isDayOff && <Field label="Imóvel" className="col-span-2"><FancySelect searchable searchPlaceholder="Buscar por código, bairro, condomínio, proprietário ou valor..." ariaLabel="Imóvel do compromisso" value={form.propertyId} onChange={chooseProperty} placeholder="Sem imóvel vinculado" options={[{ value: '', label: 'Sem imóvel vinculado' }, ...properties.map(property => ({ value: String(property.id), label: propertyLabel(property), searchText: [property.code, property.propertyType, property.title, property.neighborhood, property.address, property.ownerName, property.price, formatPropertyPrice(property.price)].filter(Boolean).join(' ') }))]} /></Field>}
-        {selectedProperty?.sourceUrl && <div className="col-span-2 flex min-w-0 items-center gap-3 rounded-xl border border-sky-200 bg-sky-50 p-2.5">
-          <div className="flex h-14 w-[76px] shrink-0 items-center justify-center overflow-hidden rounded-lg bg-white ring-1 ring-sky-200">
+        {selectedProperty?.sourceUrl && <div className="col-span-2 flex min-w-0 items-center gap-3 rounded-lg bg-slate-50 p-2.5">
+          <div className="flex h-14 w-[76px] shrink-0 items-center justify-center overflow-hidden rounded-md bg-slate-200">
             {sitePreview.imageUrl ? <img src={sitePreview.imageUrl} alt={`Foto de ${propertyVisitLocation(selectedProperty) || 'imóvel vinculado'}`} loading="lazy" className="h-full w-full object-cover" onError={event => {
               const driveCover = selectedProperty.driveCoverFileId ? propertyDriveImageUrl(selectedProperty.driveCoverFileId) : '';
               if (driveCover && event.currentTarget.src !== driveCover) event.currentTarget.src = driveCover;
               else setSitePreview(current => ({ ...current, imageUrl: '' }));
-            }} /> : sitePreview.loading ? <Loader2 className="h-5 w-5 animate-spin text-sky-500" /> : <ImageIcon className="h-5 w-5 text-sky-300" />}
+            }} /> : sitePreview.loading ? <Loader2 className="h-5 w-5 animate-spin text-slate-500" /> : <ImageIcon className="h-5 w-5 text-slate-500" />}
           </div>
-          <div className="min-w-0 flex-1"><p className="text-xs font-bold text-sky-900">Site do imóvel vinculado</p><p className="mt-0.5 truncate text-xs text-sky-700">{selectedProperty.sourceUrl}</p></div>
-          <a href={selectedProperty.sourceUrl} target="_blank" rel="noreferrer" className="flex shrink-0 items-center gap-1.5 rounded-lg bg-white px-3 py-2 text-xs font-bold text-sky-800 shadow-sm ring-1 ring-sky-200 transition hover:bg-sky-100">Visualizar <ExternalLink className="h-3.5 w-3.5" /></a>
+          <div className="min-w-0 flex-1"><p className="text-sm font-semibold text-slate-900">Site do imóvel vinculado</p><p className="mt-0.5 truncate text-xs text-slate-600">{selectedProperty.sourceUrl}</p></div>
+          <a href={selectedProperty.sourceUrl} target="_blank" rel="noreferrer" className="flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-2 text-[13px] font-semibold text-primary transition hover:bg-primary/10">Visualizar <ExternalLink className="h-3.5 w-3.5" /></a>
         </div>}
         {!isDayOff && <Field label={type.person}><input maxLength={120} className={inputClass} value={form.clientName} onChange={e => updateIdentity('clientName', e.target.value)} placeholder="Opcional" /></Field>}
         <BrokerField label={isDayOff ? 'Corretor de folga' : 'Corretor responsável'} className={isDayOff ? 'col-span-2' : ''} value={form.brokerName} onChange={value => updateIdentity('brokerName', value)} people={brokers.people} />
@@ -593,7 +594,7 @@ function EventModal({ event, initialDate, initialTime, initialProperty, properti
               <TimePickerField ariaLabel="Horário final" align="right" value={form.endTime} onChange={value => update('endTime', value)} />
             </div>}
         </div>
-        {warnings.length > 0 && <div role="alert" className="col-span-2 flex gap-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-amber-900"><AlertTriangle aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0" /><div className="min-w-0 space-y-2">{warnings.map(warning => <div key={warning.title}><p className="text-sm font-bold">{warning.title}</p><p className="mt-0.5 break-words text-xs leading-5">{warning.text}</p></div>)}</div></div>}
+        {warnings.length > 0 && <div role="alert" className="col-span-2 flex gap-3 rounded-lg bg-amber-50 p-3 text-amber-900"><AlertTriangle aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0" /><div className="min-w-0 space-y-2">{warnings.map(warning => <div key={warning.title}><p className="text-sm font-bold">{warning.title}</p><p className="mt-0.5 break-words text-xs leading-5">{warning.text}</p></div>)}</div></div>}
         {!isDayOff && <Field label="Local" className="col-span-2"><input maxLength={500} className={inputClass} value={form.location} onChange={e => update('location', e.target.value)} placeholder="Endereço" /></Field>}
         <div className="border-t border-slate-100 col-span-2">
           <button type="button" aria-expanded={moreOpen} aria-controls="event-more-options" onClick={toggleMoreOptions} className="flex min-h-11 w-full items-center justify-between gap-3 pt-2 text-left text-sm font-bold text-slate-700">
@@ -626,7 +627,7 @@ function AgendaEvent({ event, onClick, compact = false, short = false }) {
     // Mês: hora e título sem caixa; na frente, as iniciais do corretor na cor do tipo (ou só o ponto, sem corretor).
     const tone = TYPE_PALETTE[eventCategoryIndex(event)];
     const broker = eventBroker(event);
-    return <button type="button" onClick={onClick} title={fullLabel} aria-label={fullLabel} className={`flex w-full min-w-0 items-center gap-1.5 rounded-md px-1 py-0.5 text-left text-[11px] leading-5 transition hover:bg-slate-100 dark:hover:!bg-white/[0.06] ${past ? 'text-slate-400 dark:!text-slate-500' : 'text-slate-800 dark:!text-slate-100'}`}>
+    return <button type="button" onClick={onClick} title={fullLabel} aria-label={fullLabel} className={`flex w-full min-w-0 items-center gap-1.5 rounded-md px-1 py-0.5 text-left text-[11px] leading-5 transition hover:bg-slate-100 dark:hover:!bg-white/[0.06] ${past ? 'text-slate-500 dark:!text-slate-400' : 'text-slate-800 dark:!text-slate-100'}`}>
       {broker
         ? <span aria-hidden="true" data-broker-avatar="" title={broker} className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[9px] font-bold leading-none ring-1 ring-inset ${tone.soft} ${tone.text} ${tone.ring} ${past ? 'opacity-50' : ''}`}>{clientInitials(broker)}</span>
         : <span aria-hidden="true" className="flex h-5 w-5 shrink-0 items-center justify-center"><span className={`h-2 w-2 rounded-full ${tone.dot} ${past ? 'opacity-40' : ''}`} /></span>}
@@ -665,8 +666,8 @@ function AgendaEntry({ event, onOpen }) {
 
 function DetailRow({ icon, label, children }) {
   return <div className="flex gap-3">
-    <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-500">{icon}</span>
-    <div className="min-w-0 flex-1"><p className="text-xs font-semibold text-slate-500">{label}</p><div className="mt-0.5 text-sm text-slate-700">{children}</div></div>
+    <span className="mt-0.5 shrink-0 text-slate-500">{icon}</span>
+    <div className="min-w-0 flex-1"><p className="text-[13px] text-slate-500">{label}</p><div className="mt-0.5 text-sm text-slate-700">{children}</div></div>
   </div>;
 }
 
@@ -707,7 +708,7 @@ function EventDetails({ event, properties, onClose, onEdit, onDeleted }) {
       <header className="flex items-start justify-between gap-3 border-b border-slate-100 px-5 py-4">
         <div className="min-w-0">
           <p className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600"><span className={`h-2 w-2 rounded-full ${EVENT_LEGEND[category].color}`} />{EVENT_LEGEND[category].label}{isPastEvent(event) ? ', já passou' : ''}</p>
-          <h2 id="event-details-title" className="mt-1 break-words text-lg font-bold leading-snug text-slate-900">{event.title}</h2>
+          <h2 id="event-details-title" className="mt-1 break-words font-wide text-lg font-semibold leading-snug text-slate-900">{event.title}</h2>
         </div>
         <button type="button" onClick={onClose} aria-label="Fechar" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100"><X className="h-5 w-5" /></button>
       </header>
@@ -735,7 +736,7 @@ function DayEventsModal({ day, events, onClose, onSelect }) {
     <button type="button" aria-label="Fechar compromissos do dia" className="absolute inset-0" onClick={onClose} />
     <section ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="day-events-title" className="mobile-safe-bottom relative max-h-[85dvh] w-full overflow-y-auto rounded-t-3xl bg-white p-5 shadow-2xl sm:max-w-md sm:rounded-3xl sm:p-6">
       <header className="mb-4 flex items-center justify-between gap-3">
-        <div><h2 id="day-events-title" className="text-xl font-bold text-slate-900">{longDayLabel(day)}</h2></div>
+        <div><h2 id="day-events-title" className="font-wide text-xl font-semibold text-slate-900">{longDayLabel(day)}</h2></div>
         <button type="button" onClick={onClose} aria-label="Fechar" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100"><X className="h-5 w-5" /></button>
       </header>
       <div className="space-y-2">{events.map(event => <AgendaEntry key={event.id} event={event} onOpen={onSelect} />)}</div>
@@ -819,18 +820,18 @@ function WeekView({ days, events, todayKey, keyOf, onCreate, onOpen }) {
   }, [ready, target, weekKey]);
 
   // Cabeçalho fixo dentro da mesma rolagem: as colunas dos dias ficam sempre alinhadas com a grade.
-  return <div ref={scrollRef} data-week-scroll="" className="overflow-auto" style={{ maxHeight: 'max(480px, calc(100dvh - 250px))' }}>
+  return <div ref={scrollRef} data-week-scroll="" className="overflow-auto" style={{ maxHeight: 'max(480px, calc(100dvh - 220px))' }}>
     <div className="min-w-[760px]">
       <div className="sticky top-0 z-40 bg-white shadow-[0_1px_0_var(--color-border)]">
       <div className="grid grid-cols-[54px_repeat(7,minmax(96px,1fr))] border-b border-slate-100">
         <div />
         {days.map(day => {
           const today = dateKey(day) === todayKey;
-          return <button key={dateKey(day)} type="button" onClick={() => onCreate(day)} aria-label={`Agendar em ${longDayLabel(day)}`} className={`flex flex-col items-center gap-1 border-l border-slate-100 py-3 hover:bg-slate-50 ${today ? 'bg-sky-50/70 dark:!bg-sky-950/60' : ''}`}><span className="text-xs font-semibold text-slate-500">{WEEKDAYS[day.getDay()]}</span><span className={`flex h-8 w-8 items-center justify-center rounded-full text-sm font-bold ${today ? 'bg-primary text-white' : 'text-slate-700'}`}>{day.getDate()}</span></button>;
+          return <button key={dateKey(day)} type="button" onClick={() => onCreate(day)} aria-label={`Agendar em ${longDayLabel(day)}`} className={`flex flex-col items-center gap-1 border-l border-slate-100 py-3 hover:bg-slate-50 ${today ? 'bg-primary/10' : ''}`}><span className="text-xs font-semibold text-slate-500">{WEEKDAYS[day.getDay()]}</span><span className={`flex h-8 w-8 items-center justify-center rounded-full text-sm font-bold ${today ? 'bg-primary text-white' : 'text-slate-700'}`}>{day.getDate()}</span></button>;
         })}
       </div>
       <div className="grid grid-cols-[54px_repeat(7,minmax(96px,1fr))] border-b border-slate-100 bg-slate-50/60 dark:!bg-[var(--color-surface-muted)]">
-        <div className="px-2 py-1.5 text-right text-[11px] font-semibold text-slate-500">Dia</div>
+        <div className="px-2 py-1.5 text-right text-[11px] font-medium text-slate-500">Dia</div>
         {days.map(day => {
           const allDayEvents = events.filter(event => isAllDay(event) && eventOccursOn(event, day));
           return <div key={dateKey(day)} className="min-h-8 space-y-1 border-l border-slate-100 p-1">{allDayEvents.map(event => <AllDayBand key={event.id} event={event} onClick={() => onOpen(event)} />)}</div>;
@@ -839,7 +840,7 @@ function WeekView({ days, events, todayKey, keyOf, onCreate, onOpen }) {
       </div>
       <div>
         <div className="grid grid-cols-[54px_repeat(7,minmax(96px,1fr))] pt-2">
-          <div data-week-hours="" className="relative" style={{ height: totalHeight }}>{WEEK_HOURS.map(hour => <span key={hour} className="absolute right-2 -translate-y-2 text-[10px] font-semibold text-slate-400" style={{ top: (hour - WEEK_START_HOUR) * WEEK_HOUR_HEIGHT }}>{String(hour).padStart(2, '0')}:00</span>)}</div>
+          <div data-week-hours="" className="relative" style={{ height: totalHeight }}>{WEEK_HOURS.map(hour => <span key={hour} className="absolute right-2 -translate-y-2 text-[11px] font-medium tabular-nums text-slate-500" style={{ top: (hour - WEEK_START_HOUR) * WEEK_HOUR_HEIGHT }}>{String(hour).padStart(2, '0')}:00</span>)}</div>
           {days.map(day => {
             const key = dateKey(day);
             const today = key === todayKey;
@@ -847,7 +848,7 @@ function WeekView({ days, events, todayKey, keyOf, onCreate, onOpen }) {
             const dayEvents = events.filter(event => !isAllDay(event) && eventOccursOn(event, day));
             const placed = layoutDayEvents(dayEvents, dayStart).filter(item => item.visualEnd > WEEK_RANGE_START && item.start < WEEK_RANGE_END);
             const nowMinutes = minutesOfDay(now);
-            return <div key={key} className={`relative border-l border-slate-100 ${today ? 'bg-sky-50/35' : day.getDay() === 0 || day.getDay() === 6 ? 'bg-slate-50/60' : 'bg-white'}`} style={{ height: totalHeight, backgroundImage: 'repeating-linear-gradient(to bottom, transparent 0, transparent 63px, var(--color-border) 64px)' }}>
+            return <div key={key} className={`relative border-l border-slate-100 ${today ? 'bg-primary/5' : day.getDay() === 0 || day.getDay() === 6 ? 'bg-slate-50/60' : 'bg-white'}`} style={{ height: totalHeight, backgroundImage: 'repeating-linear-gradient(to bottom, transparent 0, transparent 63px, var(--color-border) 64px)' }}>
               {WEEK_HOURS.map(hour => <button key={hour} type="button" aria-label={`Agendar em ${longDayLabel(day)} às ${String(hour).padStart(2, '0')}:00`} onClick={() => onCreate(day, `${String(hour).padStart(2, '0')}:00`)} className="absolute left-0 right-0 z-0 hover:bg-primary/5" style={{ top: (hour - WEEK_START_HOUR) * WEEK_HOUR_HEIGHT, height: WEEK_HOUR_HEIGHT }} />)}
               {placed.map(({ event, start, visualEnd, column, columns, staggered, layer }) => {
                 const top = ((Math.max(start, WEEK_RANGE_START) - WEEK_RANGE_START) / 60) * WEEK_HOUR_HEIGHT;
@@ -868,7 +869,7 @@ function WeekView({ days, events, todayKey, keyOf, onCreate, onOpen }) {
                   <span className="mt-0.5 block break-words text-xs font-semibold leading-snug">{withoutBroker(shortEventTitle(event), broker)}</span>
                 </button>;
               })}
-              {today && nowMinutes >= WEEK_RANGE_START && nowMinutes <= WEEK_RANGE_END && <div className="pointer-events-none absolute left-0 right-0 z-30 h-px bg-red-500" style={{ top: ((nowMinutes - WEEK_RANGE_START) / 60) * WEEK_HOUR_HEIGHT }}><span className="absolute -left-1 -top-1 h-2 w-2 rounded-full bg-red-500" /></div>}
+              {today && nowMinutes >= WEEK_RANGE_START && nowMinutes <= WEEK_RANGE_END && <div className="pointer-events-none absolute left-0 right-0 z-30 h-0.5 bg-primary" style={{ top: ((nowMinutes - WEEK_RANGE_START) / 60) * WEEK_HOUR_HEIGHT }}><span className="absolute -left-1 -top-[3px] h-2 w-2 rounded-full bg-primary" /></div>}
             </div>;
           })}
         </div>
@@ -894,9 +895,9 @@ function MobileWeekView({ days, events, todayKey, loading, onCreate, onOpen }) {
     {shownDays.map(day => {
     const dayEvents = events.filter(event => eventOccursOn(event, day));
     const today = dateKey(day) === todayKey;
-    return <section key={dateKey(day)} className={today ? 'bg-sky-50/45 dark:!bg-sky-950/45' : 'bg-white'}>
-      <header className="flex items-center justify-between gap-3 px-4 py-3"><div className="flex items-center gap-3"><span className={`flex h-10 w-10 flex-col items-center justify-center rounded-xl ${today ? 'bg-primary text-white' : 'bg-slate-100 text-slate-700'}`}><strong className="text-sm leading-none">{day.getDate()}</strong><span className="mt-0.5 text-[10px] font-semibold">{WEEKDAYS[day.getDay()]}</span></span><div><h4 className="text-sm font-bold text-slate-800">{today ? 'Hoje' : sentenceCase(day.toLocaleDateString('pt-BR', { weekday: 'long' }))}</h4><p className="text-xs text-slate-400">{day.toLocaleDateString('pt-BR', { day: 'numeric', month: 'long' })}</p></div></div><button type="button" onClick={() => onCreate(day)} aria-label={`Agendar em ${longDayLabel(day)}`} className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 text-primary"><Plus className="h-4 w-4" /></button></header>
-      <div className="space-y-2 px-4 pb-4">{dayEvents.length ? dayEvents.map(event => <AgendaEntry key={event.id} event={event} onOpen={onOpen} />) : <p className="rounded-xl border border-dashed border-slate-200 px-3 py-4 text-center text-xs text-slate-400">Sem compromissos</p>}</div>
+    return <section key={dateKey(day)} className={today ? 'bg-primary/5' : 'bg-white'}>
+      <header className="flex items-center justify-between gap-3 px-4 py-3"><div className="flex items-center gap-3"><span className={`flex h-10 w-10 flex-col items-center justify-center rounded-xl ${today ? 'bg-primary text-white' : 'bg-slate-100 text-slate-700'}`}><strong className="text-sm leading-none">{day.getDate()}</strong><span className="mt-0.5 text-[10px] font-semibold">{WEEKDAYS[day.getDay()]}</span></span><div><h4 className="text-sm font-bold text-slate-800">{today ? 'Hoje' : sentenceCase(day.toLocaleDateString('pt-BR', { weekday: 'long' }))}</h4><p className="text-xs text-slate-500">{day.toLocaleDateString('pt-BR', { day: 'numeric', month: 'long' })}</p></div></div><button type="button" onClick={() => onCreate(day)} aria-label={`Agendar em ${longDayLabel(day)}`} className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary/10 text-primary"><Plus className="h-4 w-4" /></button></header>
+      <div className="space-y-2 px-4 pb-4">{dayEvents.length ? dayEvents.map(event => <AgendaEntry key={event.id} event={event} onOpen={onOpen} />) : <p className="pb-1 pl-[3.25rem] text-sm text-slate-500">Sem compromissos</p>}</div>
     </section>;
   })}</div>;
 }
@@ -955,7 +956,7 @@ function MobileMonthCalendar({ cursor, days, events, todayKey, loading, onCreate
         const today = key === todayKey;
         const selected = key === selectedKey;
         const categories = [...new Set(dayEvents.map(eventCategoryIndex))].sort();
-        return <button key={key} type="button" onClick={() => setSelectedKey(key)} aria-label={`${longDayLabel(day)}: ${dayEvents.length ? countLabel(dayEvents.length) : 'agenda livre'}`} aria-pressed={selected} aria-current={today ? 'date' : undefined} aria-controls="calendar-day-events" className={`flex h-12 min-w-0 flex-col items-center justify-center gap-0.5 overflow-hidden p-1 transition focus-visible:relative focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary ${currentMonth ? 'bg-white' : 'bg-slate-50 dark:!bg-[var(--color-background)]'} ${selected ? 'relative z-[1] bg-sky-50 ring-2 ring-inset ring-primary/50 dark:!bg-sky-950/60' : ''}`}>
+        return <button key={key} type="button" onClick={() => setSelectedKey(key)} aria-label={`${longDayLabel(day)}: ${dayEvents.length ? countLabel(dayEvents.length) : 'agenda livre'}`} aria-pressed={selected} aria-current={today ? 'date' : undefined} aria-controls="calendar-day-events" className={`flex h-12 min-w-0 flex-col items-center justify-center gap-0.5 overflow-hidden p-1 transition focus-visible:relative focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary ${currentMonth ? 'bg-white' : 'bg-slate-50 dark:!bg-[var(--color-background)]'} ${selected ? 'relative z-[1] bg-primary/10 ring-2 ring-inset ring-primary/50' : ''}`}>
           <span className={`flex h-7 w-7 items-center justify-center rounded-full text-sm font-bold ${today ? 'bg-primary text-white' : currentMonth ? 'text-slate-700' : 'text-slate-400'}`}>{day.getDate()}</span>
           {/* Grade baixa: o dia mostra só os pontos dos tipos; o total fica no rótulo e na lista abaixo. */}
           <span aria-hidden="true" className="flex h-1.5 items-center justify-center gap-0.5">{categories.map(index => <span key={index} className={`h-1.5 w-1.5 rounded-full ${EVENT_LEGEND[index].color}`} />)}</span>
@@ -964,10 +965,10 @@ function MobileMonthCalendar({ cursor, days, events, todayKey, loading, onCreate
     </div>
     <section id="calendar-day-events" aria-label="Compromissos do dia selecionado" className="border-t border-slate-200 bg-white p-4">
       <header className="mb-3 flex items-center justify-between gap-3">
-        <div className="min-w-0">{selectedIsToday && <p className="text-xs font-semibold text-primary">Hoje</p>}<h4 className="text-base font-bold leading-snug text-slate-900">{longDayLabel(selectedDay)}</h4><p className="text-xs text-slate-400">{selectedEvents.length ? countLabel(selectedEvents.length) : 'Agenda livre'}</p></div>
-        <button type="button" onClick={() => onCreate(selectedDay)} className="flex min-h-11 shrink-0 items-center gap-1.5 rounded-xl bg-primary px-3 text-sm font-semibold text-white shadow-sm"><Plus className="h-4 w-4" />Agendar</button>
+        <div className="min-w-0">{selectedIsToday && <p className="text-xs font-semibold text-primary">Hoje</p>}<h4 className="text-base font-bold leading-snug text-slate-900">{longDayLabel(selectedDay)}</h4><p className="text-xs text-slate-500">{selectedEvents.length ? countLabel(selectedEvents.length) : 'Agenda livre'}</p></div>
+        <button type="button" onClick={() => onCreate(selectedDay)} className="flex min-h-11 shrink-0 items-center gap-1.5 rounded-xl bg-primary px-3 text-sm font-semibold text-white"><Plus className="h-4 w-4" />Agendar</button>
       </header>
-      <div className="space-y-2">{selectedEvents.length ? selectedEvents.map(event => <AgendaEntry key={event.id} event={event} onOpen={onOpen} />) : <button type="button" onClick={() => onCreate(selectedDay)} className="flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-slate-200 px-3 py-5 text-sm font-semibold text-slate-400"><CalendarDays className="h-4 w-4" />Adicionar compromisso neste dia</button>}</div>
+      <div className="space-y-2">{selectedEvents.length ? selectedEvents.map(event => <AgendaEntry key={event.id} event={event} onOpen={onOpen} />) : <button type="button" onClick={() => onCreate(selectedDay)} className="flex w-full items-center justify-center gap-2 rounded-lg bg-slate-50 px-3 py-5 text-sm font-semibold text-slate-600 hover:bg-slate-100"><CalendarDays className="h-4 w-4" />Adicionar compromisso neste dia</button>}</div>
     </section>
   </div>;
 }
@@ -1021,11 +1022,11 @@ function NextEventCard({ event, now, properties, onOpen }) {
   const broker = eventBroker(event);
   const property = properties.find(item => String(item.id) === String(event.propertyId || ''));
   const copy = () => copyForWhatsApp({ title: event.title, date: dateKey(start), allDay: false, startTime: timeValue(start), endTime: timeValue(end), location: event.location, description: event.description, sourceUrl: property?.sourceUrl });
-  const action = 'inline-flex h-8 items-center justify-center gap-1.5 rounded-lg bg-white px-2.5 text-xs font-bold text-slate-700 shadow-sm ring-1 ring-black/5 transition hover:bg-slate-50 dark:!bg-white/10 dark:!text-slate-100 dark:!ring-white/10 dark:hover:!bg-white/15';
-  return <article data-next-event="" aria-label="Próximo compromisso" className={`rounded-2xl border-l-4 p-3.5 ${tone.bar} ${tone.soft}`}>
+  const action = 'inline-flex h-8 items-center justify-center gap-1.5 rounded-md bg-white/75 px-2.5 text-[13px] font-semibold text-slate-800 transition hover:bg-white dark:!bg-white/10 dark:!text-slate-100 dark:hover:!bg-white/15';
+  return <article data-next-event="" aria-label="Próximo compromisso" className={`rounded-lg p-3.5 ${tone.soft}`}>
     <div className="flex items-center justify-between gap-2">
       <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 dark:!text-slate-300"><span aria-hidden="true" className={`h-1.5 w-1.5 rounded-full ${tone.dot}`} />{category < 3 ? `Próxima ${EVENT_LEGEND[category].label.toLocaleLowerCase('pt-BR')}` : 'Próximo compromisso'}</span>
-      <span data-next-when="" className="shrink-0 rounded-full bg-white px-2 py-0.5 text-[11px] font-bold text-slate-800 shadow-sm dark:!bg-black/30 dark:!text-white">{relativeStart(event, now)}</span>
+      <span data-next-when="" className="shrink-0 text-xs font-semibold text-slate-900 dark:!text-white">{relativeStart(event, now)}</span>
     </div>
     <button type="button" onClick={() => onOpen(event)} title={event.title} className={`mt-2 block w-full text-left ${tone.text}`}>
       <span className="line-clamp-2 text-[15px] font-bold leading-snug">{withoutBroker(shortEventTitle(event), broker)}</span>
@@ -1106,13 +1107,13 @@ function UpcomingPanel({ status, events, filtersActive, emptyText, properties, o
   const groups = upcomingGroupsFrom(events, now);
   const next = groups.flatMap(group => group.events).find(event => !isTimeExemptEvent(event));
   const rest = groups.map(group => ({ ...group, events: group.events.filter(event => event !== next) })).filter(group => group.events.length);
-  return <section aria-labelledby="upcoming-title" className="app-card p-4">
-    <div className="flex items-center gap-2"><span className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary/10 text-primary"><Clock3 className="h-4 w-4" /></span><div><h3 id="upcoming-title" className="font-bold text-slate-900">Próximos compromissos</h3><p className="text-xs text-slate-500">{filtersActive ? 'A partir de agora, com os filtros' : 'A partir de agora'}</p></div></div>
+  return <section aria-labelledby="upcoming-title" className="rounded-xl bg-white p-4">
+    <div><div><h3 id="upcoming-title" className="font-wide text-base font-semibold text-slate-900">Próximos compromissos</h3><p className="mt-0.5 text-[13px] text-slate-500">{filtersActive ? 'A partir de agora, com os filtros' : 'A partir de agora'}</p></div></div>
     <div className="mt-4 space-y-4">
       {status === 'loading'
-        ? <p className="flex items-center justify-center gap-2 p-5 text-sm text-slate-400"><Loader2 className="h-4 w-4 animate-spin" />Carregando…</p>
+        ? <p className="flex items-center gap-2 py-2 text-sm text-slate-500"><Loader2 className="h-4 w-4 animate-spin" />Carregando…</p>
         : status === 'error'
-          ? <p className="rounded-xl border border-dashed border-slate-200 p-5 text-center text-sm text-slate-400">Não foi possível carregar os próximos compromissos.</p>
+          ? <p className="py-2 text-sm text-slate-600">Não foi possível carregar os próximos compromissos.</p>
           : groups.length
             ? <>
               {next && <NextEventCard event={next} now={now} properties={properties} onOpen={onOpen} />}
@@ -1123,7 +1124,7 @@ function UpcomingPanel({ status, events, filtersActive, emptyText, properties, o
                   : <UpcomingRow key={event.id} event={event} onOpen={onOpen} />)}</div>
               </div>)}
             </>
-            : <p className="rounded-xl border border-dashed border-slate-200 p-5 text-center text-sm text-slate-400">{emptyText}</p>}
+            : <p className="py-2 text-sm text-slate-600">{emptyText}</p>}
     </div>
   </section>;
 }
@@ -1358,14 +1359,27 @@ export default function CalendarPage() {
   const periodTitle = viewMode === 'week'
     ? weekRangeTitle(week.start, addDays(week.end, -1))
     : `${MONTHS[cursor.getMonth()]} de ${cursor.getFullYear()}`;
-  const viewButton = (mode, label, extra = '') => <button type="button" onClick={() => changeViewMode(mode)} aria-pressed={viewMode === mode} className={`min-w-0 rounded-lg text-xs font-bold transition ${extra} ${viewMode === mode ? 'bg-white text-primary shadow-sm' : 'text-slate-500'}`}>{label}</button>;
-  const refreshButton = <Button variant="secondary" size="icon" aria-label="Atualizar agenda" title="Atualizar agenda" onClick={reload}><RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} /></Button>;
+  const views = mobile
+    ? [{ value: 'month', label: 'Lista' }, { value: 'calendar', label: 'Calendário' }, { value: 'week', label: 'Semana' }]
+    : [{ value: 'month', label: 'Mês' }, { value: 'week', label: 'Semana' }];
+  const viewToggle = <BandToggle label="Forma de ver a agenda" options={views} value={viewMode} onChange={changeViewMode} className={mobile ? 'min-w-0 flex-1' : ''} />;
+  const refreshButton = <Button variant="bandGhost" size={mobile ? 'touch' : 'icon'} aria-label="Atualizar agenda" title="Atualizar agenda" onClick={reload}><RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} /></Button>;
+  // As setas vêm antes do título: ele muda de largura a cada período e elas ficam no lugar.
+  const periodNav = <div className="flex min-w-0 flex-1 items-center gap-1">
+    <Button variant="bandSoft" className="mr-1" onClick={goToToday}>Hoje</Button>
+    <Button variant="bandGhost" size="icon" onClick={() => goToPeriod(-1)} aria-label={viewMode === 'week' ? 'Semana anterior' : 'Mês anterior'}><ChevronLeft className="h-5 w-5" /></Button>
+    <Button variant="bandGhost" size="icon" onClick={() => goToPeriod(1)} aria-label={viewMode === 'week' ? 'Próxima semana' : 'Próximo mês'}><ChevronRight className="h-5 w-5" /></Button>
+    <div className="ml-1 flex min-w-0 flex-1 flex-wrap items-baseline justify-end gap-x-3 lg:ml-2 lg:justify-start">
+      <h3 className="min-w-0 truncate text-base font-semibold text-white lg:text-xl lg:tracking-[-0.015em] lg:[font-stretch:125%]">{periodTitle}</h3>
+      {!mobile && <p data-period-count className="whitespace-nowrap text-sm text-mata-300">{countText}</p>}
+    </div>
+  </div>;
   const brokerChoices = brokerFilter && !brokerOptions.some(option => option.value === brokerFilter)
     ? [...brokerOptions, { value: brokerFilter, label: brokerFilter }]
     : brokerOptions;
 
   // A legenda é também o filtro por tipo; o corretor fica no mesmo lugar.
-  const filterBar = <div role="group" aria-label="Filtros da agenda" className="flex items-center gap-2 border-b border-slate-100 bg-white px-3 py-2 sm:px-4">
+  const filterBar = <div role="group" aria-label="Filtros da agenda" className="flex items-center gap-2">
     {brokerChoices.length > 0 && <BrokerFilter value={brokerFilter} people={brokerChoices} onChange={setBrokerFilter} />}
     <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto [scrollbar-width:none]">
       {EVENT_LEGEND.map((item, index) => {
@@ -1377,46 +1391,25 @@ export default function CalendarPage() {
     {filtersActive && <button type="button" onClick={clearFilters} className="shrink-0 rounded-md px-1 text-[13px] font-semibold text-primary hover:underline">Limpar filtros</button>}
   </div>;
 
-  return <div className="mx-auto flex min-h-full max-w-[1600px] flex-col p-3 sm:p-4 lg:p-6">
-    {!configured && <div role="alert" className="mb-4 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-amber-900"><p className="font-bold">Falta concluir a conexão com o Google Agenda</p><p className="mt-1 text-sm">Ative a Calendar API, compartilhe a agenda com a conta de serviço e configure <code className="font-bold">GOOGLE_CALENDAR_ID</code> no servidor.</p></div>}
-    {error && configured && <div role="alert" className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-700"><span>{error}</span><button type="button" className="font-bold underline" onClick={reload}>Tentar novamente</button></div>}
+  return <section data-agenda="" aria-label="Agenda" className="flex min-h-full min-w-0 flex-col">
+    <header>
+      <Band tabs={periodNav} actions={!mobile && <>{viewToggle}{refreshButton}<Button variant="band" onClick={() => createAt(null)}><Plus className="h-4 w-4" />Agendar</Button></>}>
+        {mobile && <div className="mt-1 flex min-w-0 items-center gap-1">
+          {viewToggle}
+          {refreshButton}
+          <Button variant="band" size="touch" aria-label="Agendar" title="Agendar" onClick={() => createAt(null)}><Plus className="h-5 w-5" /></Button>
+        </div>}
+      </Band>
+    </header>
+    <div className="mx-auto flex w-full max-w-[1600px] flex-1 flex-col gap-3 px-3 pb-4 pt-3 lg:px-7 lg:pb-7 lg:pt-4 compact:px-4 compact:pb-4 compact:pt-3">
+    {!configured && <div role="alert" className="rounded-lg bg-amber-50 p-4 text-amber-900"><p className="font-bold">Falta concluir a conexão com o Google Agenda</p><p className="mt-1 text-sm">Ative a Calendar API, compartilhe a agenda com a conta de serviço e configure <code className="font-bold">GOOGLE_CALENDAR_ID</code> no servidor.</p></div>}
+    {error && configured && <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-red-50 p-4 text-sm text-red-700"><span>{error}</span><button type="button" className="font-bold underline" onClick={reload}>Tentar novamente</button></div>}
 
-    <div className="grid min-h-0 min-w-0 flex-1 grid-cols-[minmax(0,1fr)] gap-4 xl:grid-cols-[minmax(0,1fr)_300px]">
-      {/* Altura mínima: com poucos compromissos, a lista de corretores aberta ainda cabe no quadro. */}
-      <section className="app-card min-h-[33rem] min-w-0 overflow-hidden">
-        {mobile ? <header className="border-b border-slate-100 p-3">
-          <div className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-2">
-            <div className="flex items-center gap-1"><Button variant="secondary" size="sm" onClick={goToToday}>Hoje</Button><button type="button" onClick={() => goToPeriod(-1)} aria-label={viewMode === 'week' ? 'Semana anterior' : 'Mês anterior'} className="flex h-9 w-8 items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100"><ChevronLeft className="h-5 w-5" /></button><button type="button" onClick={() => goToPeriod(1)} aria-label={viewMode === 'week' ? 'Próxima semana' : 'Próximo mês'} className="flex h-9 w-8 items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100"><ChevronRight className="h-5 w-5" /></button></div>
-            <h3 className="min-w-0 truncate text-right text-base font-bold text-slate-900">{periodTitle}</h3>
-          </div>
-          <div className="mt-3 flex min-w-0 items-center gap-2">
-            <div className="grid min-w-0 flex-1 grid-cols-3 rounded-xl bg-slate-100 p-1">
-              {viewButton('month', 'Lista', 'px-1 py-2')}
-              {viewButton('calendar', 'Calendário', 'px-1 py-2')}
-              {viewButton('week', 'Semana', 'px-1 py-2')}
-            </div>
-            {refreshButton}
-            <Button size="icon" aria-label="Agendar" title="Agendar" onClick={() => createAt(null)}><Plus className="h-5 w-5" /></Button>
-          </div>
-        </header> : <header className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 p-4">
-          <div className="flex min-w-0 items-center gap-2">
-            <Button variant="secondary" size="sm" onClick={goToToday}>Hoje</Button>
-            <button type="button" onClick={() => goToPeriod(-1)} aria-label={viewMode === 'week' ? 'Semana anterior' : 'Mês anterior'} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100"><ChevronLeft className="h-5 w-5" /></button>
-            <button type="button" onClick={() => goToPeriod(1)} aria-label={viewMode === 'week' ? 'Próxima semana' : 'Próximo mês'} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100"><ChevronRight className="h-5 w-5" /></button>
-            <div className="ml-1 min-w-0">
-              <h3 className="truncate text-lg font-bold leading-6 text-slate-900">{periodTitle}</h3>
-              <p data-period-count className="text-xs font-semibold text-slate-500">{countText}</p>
-            </div>
-          </div>
-          <div className="flex items-center gap-2">
-            <div className="inline-flex rounded-xl bg-slate-100 p-1">{viewButton('month', 'Mês', 'px-3 py-1.5')}{viewButton('week', 'Semana', 'px-3 py-1.5')}</div>
-            {refreshButton}
-            <Button onClick={() => createAt(null)}><Plus className="h-4 w-4" />Agendar</Button>
-          </div>
-        </header>}
+    {filterBar}
 
-        {filterBar}
-
+    <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] items-start gap-4 xl:grid-cols-[minmax(0,1fr)_300px]">
+      {/* `overflow-clip` (e não hidden): os títulos dos dias da lista do celular continuam presos no alto ao rolar. */}
+      <div className="min-w-0 overflow-clip rounded-xl bg-white">
         <div className="relative">
         {!mobile && periodLoading && <div role="status" className="pointer-events-none absolute inset-x-0 top-24 z-40 flex justify-center"><span className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-600 shadow-lg"><Loader2 className="h-4 w-4 animate-spin text-primary" />Carregando agenda…</span></div>}
         <div className={`transition-opacity duration-200 ${!mobile && periodLoading ? 'opacity-50' : ''}`}>
@@ -1427,7 +1420,7 @@ export default function CalendarPage() {
             : periodLoading ? <p className="p-10 text-center text-sm text-slate-500"><Loader2 className="mx-auto mb-2 h-5 w-5 animate-spin" />Atualizando agenda...</p>
               : <MobileListView key={dateKey(cursor)} cursor={cursor} events={visibleEvents} monthEvents={periodEvents} emptyText={filtersActive ? emptyFilteredText : ''} onOpen={openEvent} />
           : viewMode === 'week' ? <WeekView days={week.days} events={visibleEvents} todayKey={todayKey} keyOf={brokers.keyOf} onCreate={createAt} onOpen={openEvent} /> : <div>
-          <div className="grid grid-cols-7 border-b border-slate-100 bg-slate-50">{WEEKDAYS.map((day, index) => <div key={day} className={`px-2 py-2 text-center text-xs font-semibold text-slate-500 ${index === 0 || index === 6 ? 'bg-slate-100/70 dark:!bg-[var(--color-surface-muted)]' : ''}`}>{day}</div>)}</div>
+          <div className="grid grid-cols-7 border-b border-slate-100">{WEEKDAYS.map((day, index) => <div key={day} className={`px-3 py-2.5 text-left text-[13px] font-medium text-slate-600 ${index === 0 || index === 6 ? 'bg-slate-50/75 dark:!bg-[var(--color-surface-muted)]' : ''}`}>{day}</div>)}</div>
           <div className="grid grid-cols-7">{grid.days.map(day => {
             const dayEvents = shownEvents.filter(event => eventOccursOn(event, day));
             const allDayEvents = dayEvents.filter(isAllDay);
@@ -1438,10 +1431,10 @@ export default function CalendarPage() {
             const currentMonth = day.getMonth() === cursor.getMonth();
             const today = dateKey(day) === todayKey;
             const weekend = day.getDay() === 0 || day.getDay() === 6;
-            return <div key={dateKey(day)} data-day={dateKey(day)} className={`group relative min-h-[112px] border-b border-r border-slate-100 p-1.5 ${today ? 'bg-sky-100/70 shadow-[inset_0_4px_0_0_rgb(14_165_233_/_0.7)] dark:!bg-sky-950/60' : currentMonth ? weekend ? 'bg-slate-50/75 dark:!bg-[var(--color-surface-muted)]' : 'bg-white' : 'bg-slate-100/60 dark:!bg-[var(--color-background)]'}`}>
+            return <div key={dateKey(day)} data-day={dateKey(day)} className={`group relative min-h-[112px] border-b border-r border-slate-100 p-1.5 [&:nth-child(7n)]:border-r-0 ${today ? 'bg-primary/10 shadow-[inset_0_3px_0_0_var(--color-primary)]' : currentMonth ? weekend ? 'bg-slate-50/75 dark:!bg-[var(--color-surface-muted)]' : 'bg-white' : 'bg-slate-100/60 dark:!bg-[var(--color-background)]'}`}>
               <button type="button" onClick={() => createAt(day)} aria-label={`Agendar em ${longDayLabel(day)}`} className="absolute inset-0 z-0 transition hover:bg-primary/[0.04] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/40" />
               <div className="pointer-events-none relative z-[1] mb-1 flex items-center justify-between">
-                <span className={`flex h-7 w-7 items-center justify-center rounded-full text-xs font-bold ${today ? 'bg-primary text-white' : currentMonth ? 'text-slate-700' : 'text-slate-300'}`}>{day.getDate()}</span>
+                <span className={`flex h-7 w-7 items-center justify-center rounded-full text-xs font-bold ${today ? 'bg-primary text-white' : currentMonth ? 'text-slate-700' : 'text-slate-400'}`}>{day.getDate()}</span>
                 <Plus aria-hidden="true" className="mr-1 h-3.5 w-3.5 text-primary opacity-0 transition group-hover:opacity-100" />
               </div>
               <div className="pointer-events-none relative z-[1] space-y-1 [&>*]:pointer-events-auto">
@@ -1454,15 +1447,16 @@ export default function CalendarPage() {
         </div>}
         </div>
         </div>
-      </section>
+      </div>
 
       <aside className="hidden space-y-4 lg:block">
         <UpcomingPanel status={upcoming.status} events={upcoming.events.filter(matchesFilters)} filtersActive={filtersActive} emptyText={filtersActive ? emptyFilteredText : `Nenhum compromisso nos próximos ${UPCOMING_DAYS} dias.`} properties={properties} onOpen={openEvent} />
       </aside>
     </div>
+    </div>
 
     {viewing && <EventDetails event={viewing} properties={properties} onClose={() => setViewing(null)} onEdit={editEvent} onDeleted={removed} />}
     {editor && <EventModal event={editor.new ? null : editor} initialDate={initialDate} initialTime={initialTime} initialProperty={editor.property} properties={properties} events={knownEvents} brokers={brokers} onClose={closeEditor} onSaved={saved} />}
     {expandedDay && <DayEventsModal day={expandedDay.day} events={expandedDay.events} onClose={() => setExpandedDay(null)} onSelect={event => { setExpandedDay(null); openEvent(event); }} />}
-  </div>;
+  </section>;
 }

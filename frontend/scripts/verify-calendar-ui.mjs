@@ -135,9 +135,9 @@ try {
   };
   const byLabel = label => document.querySelector(`[aria-label="${label}"]`);
   const button = text => [...document.querySelectorAll('button')].find(item => item.textContent.trim() === text);
-  const section = () => document.querySelector('section.app-card');
+  const section = () => document.querySelector('[data-agenda]');
   const aside = () => document.querySelector('aside');
-  const chips = () => [...section().querySelectorAll('button[title]')].filter(item => !item.closest('header') && !item.closest('[aria-label="Filtros da agenda"]'));
+  const chips = () => [...section().querySelectorAll('button[title]')].filter(item => !item.closest('header, aside, [role="dialog"]') && !item.closest('[aria-label="Filtros da agenda"]'));
   const chip = text => chips().find(item => item.title.includes(text));
   const title = () => section().querySelector('header h3').textContent;
   const count = () => section().querySelector('[data-period-count]').textContent;
@@ -208,7 +208,7 @@ try {
   noPluralHack();
   // Mês leve: ponto colorido, hora e título, sem caixa.
   const past = chip('Passado');
-  assert.match(past.className, /\btext-slate-400\b/, 'Passado em cinza legível');
+  assert.match(past.className, /(^| )text-slate-500\b/, 'Passado em cinza legível');
   assert.match(past.querySelector('[data-broker-avatar]').className, /bg-evento-azul-50.*opacity-50/, 'Iniciais na cor do tipo, mais claras');
   assert.equal(chip('Alfa').querySelector('[data-broker-avatar]').textContent, 'CO', 'Mês mostra o corretor');
   assert.match(chip('Alfa').querySelector('[data-broker-avatar]').className, /bg-evento-azul-50.*ring-evento-azul-400/, 'Na cor do tipo');
