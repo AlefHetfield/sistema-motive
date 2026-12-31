@@ -1,0 +1,124 @@
+/* Contratos: à esquerda os campos; à direita, em uma folha contínua, o texto que cada um deles escreve. */
+:root {
+    --deed-edge: #d5dbe1;
+    --deed-ink: #1c2733;
+    --deed-missing: #c8501e;
+    --deed-missing-ink: #963812;
+    --deed-missing-soft: #fbeee7;
+    --deed-focus: #d2e6f8;
+    --deed-done: #15466a;
+    --pay-sinal: #abceec;
+    --pay-fgts: #6fa6d4;
+    --pay-recursos: #3a7cae;
+    --pay-financiamento: #15466a;
+}
+
+:root[data-theme="dark"] {
+    --deed-edge: #2c4155;
+    --deed-ink: #dfe7ee;
+    --deed-missing: #e98a5f;
+    --deed-missing-ink: #f2b294;
+    --deed-missing-soft: rgb(233 138 95 / .14);
+    --deed-focus: #234a6b;
+    --deed-done: #9ccaf4;
+    --pay-sinal: #35536d;
+    --pay-fgts: #4a7599;
+    --pay-recursos: #6ea3d0;
+    --pay-financiamento: #b4d8f8;
+}
+
+/* A régua das partes --------------------------------------------------------- */
+.rail { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0 6px; padding-bottom: 6px; }
+.rail-part { min-width: 0; padding: 8px 0 7px; border-radius: 4px; color: #d2e6f8; font-size: .8125rem; line-height: 1.25rem; text-align: left; transition: color 150ms ease; }
+.rail-part:hover, .rail-part[aria-current] { color: #fff; }
+.rail-part:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.rail-part[aria-current] { font-weight: 600; }
+.rail-name { display: flex; align-items: center; justify-content: space-between; gap: 4px; padding-right: 5px; white-space: nowrap; }
+.rail-missing { color: #f2b294; font-size: .75rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+/* A inclinação do logo, como nas etapas do sistema todo. */
+.rail-bar { display: block; height: 9px; margin-top: 5px; background: rgb(255 255 255 / .17); clip-path: polygon(4px 0, 100% 0, calc(100% - 4px) 100%, 0 100%); }
+.rail-bar i { display: block; height: 100%; background: #abceec; transition: width 220ms ease; }
+.rail-part[aria-current] .rail-bar i { background: #fff; }
+.rail-part[aria-current] .rail-bar { background: rgb(255 255 255 / .28); }
+
+/* Campos e folha --------------------------------------------------------------- */
+.deed { max-width: 1600px; margin-inline: auto; padding: 0 .75rem 1.5rem; scroll-margin-top: 10rem; }
+.deed-row { scroll-margin-top: 4.5rem; }
+.deed-fields { min-width: 0; padding: 1.5rem 0 1.25rem; }
+.deed-part { margin-bottom: .875rem; color: var(--color-text-primary); font-size: 1.125rem; font-weight: 600; line-height: 1.625rem; letter-spacing: -.01em; font-stretch: 118%; }
+.deed-paper { position: relative; min-width: 0; margin-inline: -.75rem; padding: 1.25rem 1.25rem 1.375rem; background: var(--color-surface); color: var(--deed-ink); font-family: Arial, Helvetica, sans-serif; font-size: .9375rem; line-height: 1.6; }
+.deed-text > * + * { margin-top: .75rem; }
+.deed-text { overflow-wrap: anywhere; }
+.deed-title { font-weight: 700; line-height: 1.45; text-align: center; }
+.deed-heading { font-size: .875rem; font-weight: 700; }
+
+/* O sinal na borda da folha: laranja enquanto falta algo, azul quando a parte está completa. */
+.deed-mark { position: absolute; top: 1.25rem; left: 0; width: 9px; height: 24px; background: var(--deed-done); clip-path: polygon(45% 0, 100% 0, 55% 100%, 0 100%); }
+.deed-mark[data-state="missing"] { background: var(--deed-missing); }
+
+/* Cada dado dentro do texto: clicar leva ao campo; o campo em que a pessoa está fica aceso aqui. */
+[data-slot] { border-radius: 2px; cursor: pointer; transition: background-color 120ms ease; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+[data-slot]:hover { background: var(--deed-focus); }
+[data-slot][data-state="missing"] { padding: 1px 6px; border-bottom: 1.5px dashed var(--deed-missing); background: var(--deed-missing-soft); color: var(--deed-missing-ink); }
+[data-slot][data-state="wrong"] { border-bottom: 1.5px solid var(--deed-missing); color: var(--deed-missing-ink); }
+[data-slot][data-active] { background: var(--deed-focus); box-shadow: 0 0 0 3px var(--deed-focus); color: var(--deed-ink); }
+
+/* Em negrito, o que o documento põe em negrito. */
+:is([data-slot$=".nome"], [data-slot="imovel.matricula"], [data-slot^="valores."]:not([data-slot$=".banco"], [data-slot$=".prazoDias"]))[data-state="filled"] { font-weight: 700; }
+
+/* A dobra: aqui ficam as cláusulas que não mudam. */
+.deed-fold { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 16px; margin-top: 1.5rem; padding-top: .875rem; border-top: 1.5px dashed var(--deed-edge); color: var(--color-text-secondary); font-size: .8125rem; }
+.deed-fold button { min-height: 2.25rem; border-radius: 4px; color: var(--color-link); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+.deed-fold button:focus-visible { outline: 2px solid rgb(var(--primary-rgb)); outline-offset: 2px; }
+.deed-signatures { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: 2.75rem 2rem; padding-top: 2.25rem; }
+.deed-signature { padding-top: 6px; border-top: 1px solid var(--deed-ink); font-size: .8125rem; line-height: 1.4; text-align: center; }
+
+@media (min-width: 1024px) {
+    .deed { padding: 0 1.75rem 2.5rem; }
+    .deed-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr); column-gap: 2.75rem; scroll-margin-top: 4.25rem; }
+    .deed-fields { padding: 2rem 0 1.75rem; }
+    .deed-row + .deed-row .deed-fields, .deed-row ~ .contents .deed-row .deed-fields { border-top: 1px solid var(--deed-edge); }
+    .deed-paper { margin-inline: 0; padding: 2rem 3.25rem 1.75rem; border-inline: 1px solid var(--deed-edge); }
+    .deed-row:first-child > .deed-paper { padding-top: 3rem; }
+    .contents > .deed-row:first-child > .deed-paper { padding-top: 2rem; }
+    .deed > .deed-row:first-child > .deed-paper { margin-top: 1.5rem; border-top: 1px solid var(--deed-edge); }
+    .contents > .deed-row:last-child > .deed-paper { padding-bottom: 3.5rem; border-bottom: 1px solid var(--deed-edge); }
+    /* O texto acompanha a rolagem enquanto os campos dele estão na tela. */
+    .deed-text { position: sticky; top: 5.5rem; }
+    .deed-mark { top: 2rem; left: -10px; width: 19px; height: 26px; }
+    .rail { gap: 0 14px; padding-bottom: 8px; }
+    .rail-part { padding: 10px 0 9px; font-size: .9375rem; }
+    .rail-missing { font-size: .8125rem; }
+    .rail-bar { height: 10px; margin-top: 6px; }
+}
+@media (min-width: 1024px) { html[data-density="compact"] .deed { padding-inline: 1rem; } }
+@media (min-width: 1440px) { .deed-row { column-gap: 4rem; } }
+
+/* Pagamento ---------------------------------------------------------------------- */
+.pay-bar { display: flex; gap: 2px; height: 22px; }
+.pay-bar i { min-width: 9px; flex-basis: 0; clip-path: polygon(7px 0, 100% 0, calc(100% - 7px) 100%, 0 100%); transition: flex-grow 220ms ease; }
+.pay-bar i + i { margin-left: -5px; }
+.pay-swatch { width: 15px; height: 15px; clip-path: polygon(5px 0, 100% 0, calc(100% - 5px) 100%, 0 100%); }
+[data-source="sinal"]:is(i) { background: var(--pay-sinal); }
+[data-source="fgts"]:is(i) { background: var(--pay-fgts); }
+[data-source="recursosProprios"]:is(i) { background: var(--pay-recursos); }
+[data-source="financiamento"]:is(i) { background: var(--pay-financiamento); }
+[data-source="falta"]:is(i) { background: repeating-linear-gradient(114deg, var(--deed-missing) 0 2px, transparent 2px 7px); }
+.pay-row { display: grid; grid-template-columns: 15px minmax(0, 1fr) 2.75rem minmax(8.5rem, 11.5rem); align-items: center; gap: 0 10px; }
+
+/* Gerados -------------------------------------------------------------------------- */
+.made-row { display: grid; gap: 10px; padding: 14px 16px; border-top: 1px solid var(--color-border); }
+.made-row:first-child { border-top: 0; }
+@media (min-width: 1024px) {
+    .made-row { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.2fr) 16rem 16.5rem; align-items: center; gap: 0 28px; padding: 13px 14px 13px 20px; }
+}
+
+/* Espera das páginas: a mesma barra inclinada, andando. */
+.deed-wait { max-width: 20rem; margin: 16vh auto 0; color: var(--color-text-primary); font-size: .875rem; line-height: 1.5rem; text-align: center; }
+.deed-wait i { display: block; height: 12px; margin-bottom: 16px; background: linear-gradient(90deg, var(--deed-done) 0 35%, var(--deed-edge) 35%) 0 0 / 100% 100%; clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%); }
+
+@media (prefers-reduced-motion: no-preference) {
+    .deed-wait i { background: linear-gradient(90deg, var(--deed-edge) 0 33%, var(--deed-done) 33% 67%, var(--deed-edge) 67%) 100% 0 / 300% 100%; animation: deed-wait 1.6s linear infinite; }
+}
+@keyframes deed-wait { from { background-position: 100% 0; } to { background-position: 0 0; } }
+@media (prefers-reduced-motion: reduce) { .rail-bar i, .pay-bar i { transition: none; } }

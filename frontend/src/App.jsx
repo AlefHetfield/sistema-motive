@@ -20,7 +20,7 @@ const ReceiptGenerator = lazy(() => import('./pages/ReceiptGenerator'));
 const MatriculaSearch = lazy(() => import('./pages/MatriculaSearch'));
 const Settings = lazy(() => import('./pages/Settings'));
 const HousingSimulator = lazy(() => import('./pages/HousingSimulator'));
-const ContractGenerator = lazy(() => import('./pages/ContractGenerator'));
+const Contracts = lazy(() => import('./pages/Contracts'));
 const PostCoverGenerator = lazy(() => import('./pages/PostCoverGenerator'));
 const PhotoEditor = lazy(() => import('./pages/PhotoEditor'));
 const PropertiesWorkspace = lazy(() => import('./pages/PropertiesWorkspace'));
@@ -55,7 +55,7 @@ const router = createBrowserRouter(createRoutesFromElements(
       <Route path="engineerings" element={<PrivateRoute requiredRole={['ADM', 'ASSISTENTE', 'CORRETOR']}><EngineeringRedirect /></PrivateRoute>} />
       <Route path="pdf-editor" element={<PdfEditor />} />
       <Route path="receipt-generator" element={<ReceiptGenerator />} />
-      <Route path="contract-generator" element={<ContractGenerator />} />
+      <Route path="contract-generator" element={<Contracts />} />
       <Route path="capa-post" element={<PostCoverGenerator />} />
       <Route path="editor-fotos" element={<PhotoEditor />} />
       <Route path="properties-map" element={<PropertiesWorkspace />} />

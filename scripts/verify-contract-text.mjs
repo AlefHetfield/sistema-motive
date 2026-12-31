@@ -1,0 +1,42 @@
+// O texto que a página de Contratos mostra ao lado dos campos é o que sai no Word.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import PizZip from 'pizzip';
+import { generateContractDocx } from '../api/contractGenerator.js';
+import { dateLine, paymentLines, reserveLine } from '../frontend/src/utils/contractForm.js';
+import { currency, moneyToWords, partsText, personParts, propertyParts } from '../frontend/src/utils/contractText.js';
+
+const person = (nome, genero) => ({ nome, cpf: '529.982.247-25', rg: '12.345.678-9', orgaoEmissor: 'SSP', ufRg: 'SP', estadoCivil: 'Casado', genero, endereco: 'Rua de Teste, 100 & 102' });
+const contract = {
+  vendedores: [person('Vendedora de Teste', 'F'), person('Vendedor de Teste', 'M')], compradores: [person('Comprador de Teste', 'M')],
+  imovel: { categoria: 'Casa', matricula: '12.345', cartorio: 'Cartório de Teste', endereco: 'Rua do Imóvel, 300', descricao: '' },
+  valores: { valorImovel: 380001.5, sinal: 0, fgts: 10000, recursosProprios: 60001.5, financiamento: 310000, reservaDocumentacao: 5000, banco: 'Banco de Teste', prazoDias: 121 },
+  contrato: { cidade: 'Sumaré', data: '2026-12-31' },
+};
+const paragraphs = data => new PizZip(generateContractDocx(data)).file('word/document.xml').asText().split('</w:p>')
+  .map(xml => xml.replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').trim());
+const has = (list, text) => list.some(paragraph => paragraph.includes(text));
+
+test('pessoas, imóvel, pagamento e data aparecem no documento com as mesmas palavras', () => {
+  const list = paragraphs(contract);
+  for (const people of [contract.vendedores, contract.compradores]) assert.ok(list.some(paragraph => paragraph.endsWith(people.map(item => partsText(personParts(item))).join(' e '))));
+  assert.ok(list.includes(partsText(propertyParts(contract.imovel))));
+  assert.ok(list.includes(currency(contract.valores.valorImovel)));
+  assert.ok(has(list, `(${moneyToWords(contract.valores.valorImovel)})`));
+  for (const line of paymentLines(contract.valores)) assert.ok(list.includes(partsText(line)), partsText(line));
+  assert.ok(has(list, partsText(reserveLine(contract.valores))));
+  assert.ok(has(list, dateLine(contract.contrato)));
+});
+
+test('a descrição da matrícula entra no lugar do texto montado', () => {
+  const imovel = { ...contract.imovel, descricao: 'Um terreno descrito na matrícula.' };
+  const list = paragraphs({ ...contract, imovel });
+  assert.equal(partsText(propertyParts(imovel)), imovel.descricao);
+  assert.ok(list.includes(imovel.descricao));
+  assert.equal(has(list, 'assim descrito e caracterizado'), false);
+});
+
+test('sem cidade ou data válida não há linha de data', () => {
+  assert.equal(dateLine({ cidade: '', data: '2026-12-31' }), '');
+  assert.equal(dateLine({ cidade: 'Sumaré', data: '2026-02-30' }), '');
+});

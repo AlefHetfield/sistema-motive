@@ -6,6 +6,7 @@
   "type": "module",
   "scripts": {
     "test:clients": "node --test scripts/verify-client-status-age.mjs",
+    "test:contracts": "node --test scripts/verify-contract-form.mjs scripts/verify-contract-text.mjs scripts/verify-contract-list.mjs scripts/verify-contract-preview.mjs scripts/verify-contract-emphasis.mjs",
     "test:client-names": "node --test scripts/verify-client-names.mjs",
     "test:client-trash": "node --test scripts/verify-client-trash.mjs",
     "test:user-access": "node --test scripts/verify-user-access.mjs",

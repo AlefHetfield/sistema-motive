@@ -25,6 +25,7 @@ import { createAuth, createSession, destroySession } from './auth.js';
 import { standardizeClientNames } from './clientNames.js';
 import { createClientTrashRouter, NOT_IN_TRASH, purgeExpiredClients, reportClients } from './clientTrash.js';
 import { withClientStatusSince } from './clientStatusAge.js';
+import { createContractListRouter } from './contractList.js';
 import { clientWriteData, presentClient, currentClientUser, createCommissionReportHandler, canAccessClients, requireClientAccess } from './clientCommission.js';
 import { withSignedStage } from './clientSignedStage.js';
 import { userLookupCache } from './userLookupCache.js';
@@ -602,23 +603,8 @@ app.post('/api/contracts/preview', requireAuth, async (req, res) => {
   }
 });
 
-// [READ] Listar contratos avulsos recentes do usuário
-app.get('/api/contracts/standalone', requireAuth, async (req, res) => {
-  try {
-    const contracts = await prisma.contract.findMany({
-      where: {
-        clientId: null,
-        ...(req.user.role === 'ADM' ? {} : { createdById: req.user.id }),
-      },
-      take: 30,
-      orderBy: { createdAt: 'desc' },
-    });
-    res.json(contracts);
-  } catch (error) {
-    console.error('Erro ao buscar contratos avulsos:', error);
-    res.status(500).json({ error: 'Erro ao buscar contratos avulsos.' });
-  }
-});
+// [READ] Contratos gerados: a lista e um contrato inteiro
+app.use('/api/contracts', requireAuth, createContractListRouter(prisma));
 
 // [CREATE] Validar e registrar um contrato sem cliente vinculado
 app.post('/api/contracts/standalone', requireAuth, async (req, res) => {

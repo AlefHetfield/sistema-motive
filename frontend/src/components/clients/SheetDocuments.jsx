@@ -3,7 +3,8 @@ import { Download, Trash2 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { useAuth } from '../../context/AuthContext';
-import { deleteClientSimulation, downloadContractDocx } from '../../services/api';
+import { deleteClientSimulation } from '../../services/api';
+import downloadContract from '../contracts/downloadContract';
 import { moment, moneyOrBlank as currency } from '../../utils/clientFormat';
 import { productName } from '../../utils/housingProduct';
 import DeleteSimulationModal from '../DeleteSimulationModal';
@@ -24,13 +25,7 @@ export default function SheetDocuments({ client, contracts, simulations, onClose
   const download = async contract => {
     setDownloading(contract.id);
     try {
-      const { blob, fileName } = await downloadContractDocx(contract.id);
-      const url = URL.createObjectURL(blob);
-      const link = Object.assign(document.createElement('a'), { href: url, download: fileName });
-      document.body.append(link);
-      link.click();
-      link.remove();
-      URL.revokeObjectURL(url);
+      await downloadContract(contract.id);
     } catch (failure) { toast.error(failure.message || 'Não foi possível baixar o contrato.'); } finally { setDownloading(null); }
   };
   const remove = async () => {

@@ -1,5 +1,4 @@
 import { useEffect, useRef } from 'react';
-import { Check } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
 const focusRing = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white';
@@ -68,26 +67,6 @@ export function BandTabs({ label, tabs, value, onChange }) {
         : <button key={tab.value} id={tab.id} type="button" role="tab" disabled={tab.disabled} title={tab.title} data-selected={selected || undefined} aria-selected={selected} onClick={() => { if (!selected) onChange(tab.value); }} className={className}>{content}</button>;
     })}
   </Row>;
-}
-
-/**
- * Etapas numeradas sobre a faixa. `current` é a aberta e `furthest` a mais avançada já liberada: as seguintes
- * ficam travadas e apontam para `helpId`, o texto que explica como liberá-las.
- */
-export function BandSteps({ label, steps, current, furthest, onChange, helpId }) {
-  const rowRef = useCenteredSelection(current);
-  return <nav ref={rowRef} aria-label={label} className="no-scrollbar flex min-w-0 flex-1 overflow-x-auto xl:gap-2">
-    {steps.map((step, index) => {
-      const active = index === current;
-      const locked = index > furthest;
-      const done = index < furthest;
-      return <button key={step} type="button" disabled={locked} data-selected={active || undefined} aria-current={active ? 'step' : undefined} aria-describedby={locked ? helpId : undefined} onClick={() => onChange(index)}
-        className={`inline-flex min-h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 text-sm font-semibold transition-colors first:pl-1 lg:min-h-10 lg:text-base lg:[font-stretch:116%] lg:first:-ml-1 xl:text-lg ${focusRing} ${active ? 'text-white' : locked ? 'cursor-not-allowed text-marca-300/60' : 'text-marca-200 hover:text-white'}`}>
-        <span className="inline-flex w-4 justify-center text-sm font-normal tabular-nums [font-stretch:100%]">{done && !active ? <Check size={16} strokeWidth={2.5} aria-hidden="true" /> : index + 1}</span>
-        <span className={`pb-0.5 ${active ? 'border-b-[3px] border-marca-200 pt-[3px]' : ''}`}>{step}</span>
-      </button>;
-    })}
-  </nav>;
 }
 
 /** Escolha entre formas de ver a mesma tela. `shortLabels`: só o ícone em janelas estreitas; o nome continua para o leitor de tela. */

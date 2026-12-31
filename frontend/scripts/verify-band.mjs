@@ -17,7 +17,7 @@ const frontend = fileURLToPath(new URL('../', import.meta.url));
 const bundlePath = fileURLToPath(new URL(`../.verify-band-${randomUUID()}.mjs`, import.meta.url));
 const result = await build({ absWorkingDir: frontend, entryPoints: ['src/components/ui/Band.jsx'], bundle: true, write: false, platform: 'node', format: 'esm', packages: 'external', jsx: 'automatic', loader: { '.css': 'empty' } });
 await writeFile(bundlePath, result.outputFiles[0].text);
-const { default: Band, BandSteps, BandTabs, BandTitle, BandToggle } = await import(pathToFileURL(bundlePath).href);
+const { default: Band, BandTabs, BandTitle, BandToggle } = await import(pathToFileURL(bundlePath).href);
 await unlink(bundlePath);
 const { createRoot } = await import('react-dom/client');
 let root;
@@ -80,16 +80,4 @@ test('aba indisponível explica o motivo e não troca', async () => {
   assert.equal(blocked.title, 'Disponível só na CAIXA');
   await act(async () => blocked.click());
   assert.deepEqual(chosen, []);
-});
-
-test('etapas: a atual fica marcada, as já alcançadas abrem e as futuras ficam bloqueadas', async () => {
-  const chosen = [];
-  await render(React.createElement(BandSteps, { label: 'Etapas do contrato', steps: ['Origem', 'Partes', 'Imóvel', 'Revisão'], current: 1, furthest: 2, helpId: 'ajuda', onChange: index => chosen.push(index) }));
-  const steps = [...document.querySelectorAll('nav[aria-label="Etapas do contrato"] button')];
-  assert.deepEqual(steps.map(step => step.getAttribute('aria-current')), [null, 'step', null, null]);
-  assert.deepEqual(steps.map(step => step.disabled), [false, false, false, true]);
-  assert.equal(steps[3].getAttribute('aria-describedby'), 'ajuda');
-  await act(async () => steps[3].click());
-  await act(async () => steps[0].click());
-  assert.deepEqual(chosen, [0]);
 });

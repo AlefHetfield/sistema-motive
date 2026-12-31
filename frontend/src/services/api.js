@@ -192,11 +192,17 @@ export async function createClientContract(clientId, contractData) {
     return response.json();
 }
 
-export async function fetchStandaloneContracts() {
-    const response = await fetch(`${API_BASE_URL}/api/contracts/standalone`, {
-        credentials: 'include',
-    });
-    if (!response.ok) throw await apiError(response, 'Falha ao buscar os contratos avulsos.');
+/** Os contratos gerados que a pessoa pode ver, sem os documentos das partes. */
+export async function fetchContracts() {
+    const response = await fetch(`${API_BASE_URL}/api/contracts`, { credentials: 'include' });
+    if (!response.ok) throw await apiError(response, 'Falha ao buscar os contratos.');
+    return response.json();
+}
+
+/** Um contrato gerado com todos os dados, para abrir de novo. */
+export async function fetchContract(contractId) {
+    const response = await fetch(`${API_BASE_URL}/api/contracts/${contractId}`, { credentials: 'include' });
+    if (!response.ok) throw await apiError(response, 'Falha ao abrir o contrato.');
     return response.json();
 }
 

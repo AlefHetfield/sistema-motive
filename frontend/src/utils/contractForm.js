@@ -1,13 +1,25 @@
-export const fieldKeys = {
-  'Nome completo': 'nome', CPF: 'cpf', RG: 'rg', 'Órgão emissor': 'orgaoEmissor', 'UF do RG': 'ufRg',
-  'Estado civil': 'estadoCivil', 'Endereço completo': 'endereco',
-  Categoria: 'imovel.categoria', 'Número da matrícula': 'imovel.matricula',
-  'Cartório responsável': 'imovel.cartorio', 'Endereço do imóvel': 'imovel.endereco',
-  'Valor do imóvel': 'valores.valorImovel', Sinal: 'valores.sinal', FGTS: 'valores.fgts',
-  'Recursos próprios': 'valores.recursosProprios', Financiamento: 'valores.financiamento',
-  'Reserva para documentação': 'valores.reservaDocumentacao', Banco: 'valores.banco',
-  'Prazo do financiamento (dias)': 'valores.prazoDias', 'Cidade do contrato': 'contrato.cidade', 'Data do contrato': 'contrato.data',
-};
+// As partes do contrato, o que falta em cada uma e o rascunho guardado no navegador.
+import { currency, integerToWords, longDate, moneyToWords } from './contractText.js';
+
+export const PARTS = [
+  { id: 'vendedores', label: 'Vendedores', short: 'Vend.' },
+  { id: 'compradores', label: 'Compradores', short: 'Compr.' },
+  { id: 'imovel', label: 'Imóvel', short: 'Imóvel' },
+  { id: 'valores', label: 'Pagamento', short: 'Pagto.' },
+  { id: 'contrato', label: 'Data e registro', short: 'Data' },
+];
+export const GROUPS = { vendedores: 'vendedor', compradores: 'comprador' };
+
+// Na ordem em que o contrato escreve; é a mesma do formulário.
+export const PERSON_LABELS = { nome: 'nome completo', estadoCivil: 'estado civil', rg: 'RG', orgaoEmissor: 'órgão emissor', ufRg: 'UF do RG', cpf: 'CPF', endereco: 'endereço' };
+export const PROPERTY_LABELS = { categoria: 'tipo do imóvel', endereco: 'endereço do imóvel', matricula: 'número da matrícula', cartorio: 'cartório' };
+export const SOURCES = [
+  { key: 'sinal', label: 'Sinal' },
+  { key: 'fgts', label: 'FGTS' },
+  { key: 'recursosProprios', label: 'Recursos próprios' },
+  { key: 'financiamento', label: 'Financiamento' },
+];
+const MAX_VALUE = 999999999.99;
 
 export function validCpf(value) {
   const digits = String(value || '').replace(/\D/g, '');
@@ -20,51 +32,96 @@ export function validCpf(value) {
   return digit(9) === Number(digits[9]) && digit(10) === Number(digits[10]);
 }
 
-export function validateContractStep(data, step, mode, clientId) {
-  const errors = {};
-  const required = (key, value, message = 'Preencha este campo.') => { if (!String(value || '').trim()) errors[key] = message; };
-  if (step === 0 && mode === 'client' && !clientId) errors.client = 'Selecione um cliente.';
-  if (step === 1 || step === 2) {
-    const group = step === 1 ? 'vendedores' : 'compradores';
-    data[group].forEach((person, index) => {
-      for (const key of ['nome', 'cpf', 'rg', 'orgaoEmissor', 'ufRg', 'estadoCivil', 'endereco']) required(`${group}.${index}.${key}`, person[key]);
-      if (person.cpf && !validCpf(person.cpf)) errors[`${group}.${index}.cpf`] = 'Informe um CPF válido.';
-      if (person.ufRg && !/^[A-Z]{2}$/.test(person.ufRg)) errors[`${group}.${index}.ufRg`] = 'Use duas letras, como SP.';
-    });
-  }
-  if (step === 3 && !data.imovel.descricao.trim()) {
-    for (const key of ['categoria', 'matricula', 'cartorio', 'endereco']) required(`imovel.${key}`, data.imovel[key], 'Preencha este campo ou informe a descrição jurídica completa.');
-  }
-  if (step === 4) {
-    for (const key of ['valorImovel', 'sinal', 'fgts', 'recursosProprios', 'financiamento', 'reservaDocumentacao']) {
-      const value = Number(data.valores[key]);
-      if (!Number.isFinite(value) || value < 0 || value > 999999999.99) errors[`valores.${key}`] = 'Informe um valor entre zero e R$ 999.999.999,99.';
-    }
-    if (!(data.valores.valorImovel > 0)) errors['valores.valorImovel'] = 'O valor deve ser maior que zero.';
-    const composition = ['sinal', 'fgts', 'recursosProprios', 'financiamento'].reduce((sum, key) => sum + Number(data.valores[key]), 0);
-    if (Math.abs(data.valores.valorImovel - composition) > 0.01) errors.composition = 'A soma do pagamento precisa ser igual ao valor do imóvel.';
-    required('valores.banco', data.valores.banco);
-    if (!Number.isInteger(data.valores.prazoDias) || data.valores.prazoDias < 1 || data.valores.prazoDias > 730) errors['valores.prazoDias'] = 'Informe de 1 a 730 dias.';
-  }
-  if (step === 5) {
-    required('contrato.cidade', data.contrato.cidade);
-    const date = data.contrato.data;
-    const parsed = new Date(`${date}T12:00:00Z`);
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isFinite(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== date) errors['contrato.data'] = 'Informe uma data válida.';
-  }
-  return errors;
-}
+const cents = value => Math.round((Number(value) || 0) * 100);
+/** Quanto falta (positivo) ou sobra (negativo) para a soma do pagamento dar o valor do imóvel. */
+export const paymentGap = valores => (cents(valores.valorImovel) - SOURCES.reduce((sum, { key }) => sum + cents(valores[key]), 0)) / 100;
 
-export const previewSectionPatterns = {
-  1: /VENDEDOR\s*\(?S?\)?/,
-  2: /COMPRADOR\s*\(?A?\)?/,
-  3: /(?:OBJETO|DESCRICAO DO IMOVEL|DA PROPRIEDADE)/,
-  4: /(?:PRECO|VALOR TOTAL|FORMA DE PAGAMENTO)/,
+const validDate = date => {
+  const parsed = new Date(`${date}T12:00:00Z`);
+  return /^\d{4}-\d{2}-\d{2}$/.test(date) && Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === date;
 };
+export const personTitle = (group, index, count) => (count > 1 ? `${index + 1}º ${GROUPS[group]}` : GROUPS[group]);
 
-export function normalizePdfText(items) {
-  return items.map(item => item.str).join(' ').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase();
+/**
+ * O que impede de gerar o contrato, na ordem do formulário. `missing`: ainda vazio; sem ele, está preenchido e errado.
+ * Lista vazia: o servidor aceita.
+ */
+export function contractProblems(data) {
+  const problems = [];
+  const empty = value => !String(value ?? '').trim();
+  const add = (part, field, label, message, more) => problems.push({ part, field, label, message, missing: true, ...more });
+  const wrong = { missing: false };
+
+  for (const group of Object.keys(GROUPS)) data[group].forEach((person, index) => {
+    const owner = personTitle(group, index, data[group].length);
+    for (const [key, label] of Object.entries(PERSON_LABELS)) {
+      const field = `${group}.${index}.${key}`;
+      if (empty(person[key])) add(group, field, label, `Falta ${key === 'ufRg' ? 'a' : 'o'} ${label}.`, { owner });
+      else if (key === 'cpf' && !validCpf(person.cpf)) add(group, field, label, 'CPF inválido. Confira os números.', { owner, ...wrong });
+      else if (key === 'ufRg' && !/^[A-Z]{2}$/.test(person.ufRg)) add(group, field, label, 'Use duas letras, como SP.', { owner, ...wrong });
+    }
+  });
+
+  if (empty(data.imovel.descricao)) for (const [key, label] of Object.entries(PROPERTY_LABELS)) {
+    if (empty(data.imovel[key])) add('imovel', `imovel.${key}`, label, `Falta o ${label}.`);
+  }
+
+  const { valores } = data;
+  for (const [key, label] of [['valorImovel', 'valor do imóvel'], ...SOURCES.map(item => [item.key, item.label]), ['reservaDocumentacao', 'Reserva para documentação']]) {
+    const value = Number(valores[key]);
+    if (!Number.isFinite(value) || value < 0 || value > MAX_VALUE) add('valores', `valores.${key}`, label, 'Informe um valor entre zero e R$ 999.999.999,99.', wrong);
+    else if (key === 'valorImovel' && !value) add('valores', 'valores.valorImovel', label, 'Falta o valor do imóvel.');
+  }
+  const gap = paymentGap(valores);
+  if (valores.valorImovel > 0 && Math.abs(gap) > 0.01) {
+    add('valores', 'valores.soma', gap > 0 ? `${currency(gap)} no pagamento` : 'a soma do pagamento', gap > 0 ? `Faltam ${currency(gap)} para dar o valor do imóvel.` : `A soma passa ${currency(-gap)} do valor do imóvel.`, { missing: gap > 0 });
+  }
+  if (empty(valores.banco)) add('valores', 'valores.banco', 'banco', 'Falta o banco.');
+  if (!Number.isInteger(valores.prazoDias) || valores.prazoDias < 1 || valores.prazoDias > 730) add('valores', 'valores.prazoDias', 'prazo do financiamento', 'Informe de 1 a 730 dias.', wrong);
+
+  if (empty(data.contrato.cidade)) add('contrato', 'contrato.cidade', 'cidade do contrato', 'Falta a cidade.');
+  if (!validDate(data.contrato.data)) add('contrato', 'contrato.data', 'data do contrato', 'Informe uma data válida.', { missing: empty(data.contrato.data) });
+  return problems;
 }
+
+/** Cada parte com o que falta e quanto já foi feito (0 a 1). O que já vem preenchido (SSP, SP, banco, prazo) não conta como feito. */
+export function partProgress(data, problems = contractProblems(data)) {
+  const totals = {
+    ...Object.fromEntries(Object.keys(GROUPS).map(group => [group, data[group].length * 5])),
+    imovel: String(data.imovel.descricao || '').trim() ? 1 : 4,
+    valores: 2,
+    contrato: 2,
+  };
+  return PARTS.map(part => {
+    const pending = problems.filter(problem => problem.part === part.id).length;
+    // Sem o valor do imóvel ainda não há soma para conferir.
+    const left = part.id === 'valores' && !(data.valores.valorImovel > 0) ? 2 : pending;
+    return { ...part, pending, done: Math.max(0, totals[part.id] - left) / totals[part.id] };
+  });
+}
+
+/** A lista do que falta, para mandar a quem tem os documentos. */
+export function requestText(problems, data) {
+  const groups = new Map();
+  for (const problem of problems) {
+    const [group, index] = problem.field.split('.');
+    const name = GROUPS[group] && data[group][index].nome.trim();
+    const title = problem.owner ? `${problem.owner[0].toLocaleUpperCase('pt-BR')}${problem.owner.slice(1)}${name ? ` (${name})` : ''}` : PARTS.find(part => part.id === problem.part).label;
+    groups.set(title, [...(groups.get(title) || []), problem.missing ? problem.label : `${problem.label} (conferir)`]);
+  }
+  return ['Para o contrato, falta:', ...[...groups].map(([title, labels]) => `${title}: ${labels.join(', ')}`)].join('\n');
+}
+
+// As linhas do pagamento, com as palavras do modelo do contrato (conferidas em scripts/verify-contract-text.mjs).
+const amount = (key, valores) => ({ field: key, text: `${currency(valores[key] || 0)} (${moneyToWords(valores[key] || 0)})` });
+export const paymentLines = valores => [
+  [amount('sinal', valores), ', pagos ao vendedor como sinal;'],
+  [amount('fgts', valores), ', pagos através do FGTS;'],
+  [amount('recursosProprios', valores), ', pagos através de recursos próprios;'],
+  [amount('financiamento', valores), ', pagos através de financiamento bancário a ser obtido junto a instituição financeira ', { field: 'banco', text: valores.banco }, ' ou outro agente financeiro livremente escolhido pelos COMPRADOR(ES), com vencimento máximo em até ', { field: 'prazoDias', text: valores.prazoDias ? `${valores.prazoDias} (${integerToWords(valores.prazoDias)})` : '' }, ' dias a contar da assinatura do presente instrumento;'],
+];
+export const reserveLine = valores => ['A caráter de informação, será reservado o valor de ', amount('reservaDocumentacao', valores), ' do comprador para as despesas necessárias para registro e documentação do imóvel'];
+export const dateLine = contrato => (validDate(contrato.data) && contrato.cidade.trim() ? longDate(contrato.data, contrato.cidade.trim()) : '');
 
 export function isContractDraft(draft) {
   const data = draft?.data;

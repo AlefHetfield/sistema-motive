@@ -63,8 +63,8 @@ test('texto legível na faixa do topo e na régua de preços, nos dois temas', a
 // Cada etapa do visual novo acrescenta aqui os arquivos que refez.
 const OLD_BLUES = /#(315B78|274D68|172F43|203F56|DDE4E8|BAC9D2|41779B|457B9F|EEF2F4|96C4E3|101923|192733)|rgba\((49, 91, 120|23, 47, 67)/i;
 // Todo o código da interface está no visual novo. Ficam de fora só os papéis e as artes que o sistema gera
-// (contrato, recibo, PDF da simulação, capas e marca-d'água): têm cores próprias e não mudam com o visual.
-const GENERATED = /\/(ContractLivePreview\.jsx|ReceiptPreview\.jsx|housingSimulationPdf\.js|postCover\w*\.js|watermark\w*\.js)$/i;
+// (recibo, PDF da simulação, capas e marca-d'água): têm cores próprias e não mudam com o visual.
+const GENERATED = /\/(ReceiptPreview\.jsx|housingSimulationPdf\.js|postCover\w*\.js|watermark\w*\.js)$/i;
 const walk = async folder => (await Promise.all((await readdir(new URL(`../${folder}`, import.meta.url), { withFileTypes: true })).map(entry =>
   entry.isDirectory() ? walk(`${folder}/${entry.name}`) : /\.(jsx|js|css)$/.test(entry.name) ? [`${folder}/${entry.name}`] : []))).flat();
 const screenFiles = async () => {

@@ -19,8 +19,9 @@ LibreOffice e fontes de substituição compatíveis. A publicação está descri
 
 ## Limites e validação
 
-- Pausa de 1,4 s na digitação; somente uma conversão simultânea por processo API.
-- Tempo máximo de 45 s. API responde 429 quando o conversor está ocupado.
+- Convertido só em "Ver páginas"; o texto ao lado dos campos é instantâneo e não passa pela API.
+- Somente uma conversão simultânea por processo API.
+- Tempo máximo de 45 s. API responde 429 quando o conversor está ocupado, e a tela tenta de novo sozinha.
 - Sem conversor: erro explicativo; o download Word não é afetado.
 - Fontes, formas e paginação dependem do LibreOffice. Não há garantia de
   igualdade pixel a pixel ao Word; verifique o modelo também em produção.

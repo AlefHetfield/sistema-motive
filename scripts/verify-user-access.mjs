@@ -12,7 +12,7 @@ const PROTECTED = [
   ['GET', '/api/auth/me'], ['PUT', '/api/auth/change-password', {}], ['PUT', '/api/auth/profile', {}],
   ['GET', '/api/properties?view=summary'], ['GET', '/api/properties/backup'],
   ['GET', '/api/matriculas/metadata'], ['GET', '/api/market'], ['POST', '/api/receipts/company', {}],
-  ['GET', '/api/contracts/standalone'], ['POST', '/api/contracts/standalone', {}], ['POST', '/api/contracts/preview', {}],
+  ['GET', '/api/contracts'], ['GET', '/api/contracts/1'], ['POST', '/api/contracts/standalone', {}], ['POST', '/api/contracts/preview', {}],
   ['GET', '/api/clients'], ['GET', '/api/tasks'], ['GET', '/api/notes'], ['GET', '/api/engineerings'], ['GET', '/api/property-prospects'],
   ['GET', '/api/calendar/status'], ['GET', '/api/releases'], ['GET', '/api/activities/recent'], ['GET', '/api/users'],
 ];
@@ -25,7 +25,7 @@ after(() => api?.stop());
 test('usuário desativado perde o acesso na hora em todas as áreas', async () => {
   const target = await api.login('ADM');
   assert.equal((await target.call('GET', '/api/properties/backup')).status, 200);
-  assert.equal((await target.call('GET', '/api/contracts/standalone')).status, 200);
+  assert.equal((await target.call('GET', '/api/contracts')).status, 200);
   assert.equal((await admin.call('PUT', `/api/users/${target.id}`, { isActive: false })).status, 200);
   const results = await Promise.all(PROTECTED.map(async ([method, path, body]) => [`${method} ${path}`, (await target.call(method, path, body)).status]));
   assert.deepEqual(results.filter(([, status]) => status !== 401), [], 'Toda rota deve responder 401 para um usuário desativado.');

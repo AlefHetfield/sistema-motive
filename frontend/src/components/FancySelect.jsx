@@ -23,7 +23,7 @@ function normalizeTypeahead(value) {
 /**
  * A lista de opções do sistema. `floating`: dentro de um painel que rola (Popover), a lista abre por cima dele em vez de
  * ser cortada, usa o espaço que houver na tela e pode ser mais larga que o campo.
- * Cada opção: { value, label, icon, disabled, group, muted (o "qualquer" de um filtro) }.
+ * Cada opção: { value, label, hint, icon, disabled, group, muted (o "qualquer" de um filtro) }.
  */
 export default function FancySelect({
   options = [],
@@ -179,7 +179,8 @@ export default function FancySelect({
       >
         {isSelected ? <Check className="h-4 w-4 shrink-0 text-primary" /> : <span className="w-4 shrink-0" />}
         {option.icon}
-        <span className="truncate">{option.label}</span>
+        <span className={option.hint ? 'shrink-0' : 'truncate'}>{option.label}</span>
+        {option.hint && <span className="ml-auto min-w-0 max-w-[16rem] truncate pl-3 text-[13px] font-normal text-slate-500">{option.hint}</span>}
       </button>
     );
   };
