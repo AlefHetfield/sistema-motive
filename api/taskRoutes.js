@@ -301,6 +301,16 @@ export function createTaskRouter(prisma, requireAuth) {
       if (status === 'all') delete where.status;
       else where.status = status === 'done' ? 'DONE' : { not: 'DONE' };
     }
+    // Recortes que valem para qualquer visualização, sem mudar a ordem dela (ex.: publicações concluídas).
+    if (req.query.category !== undefined) {
+      if (!['GENERAL', 'SOCIAL'].includes(req.query.category)) throw fail('Lista de tarefas inválida.');
+      where.category = req.query.category;
+    }
+    if (req.query.delegated === '1') {
+      if (!managesTasks(user)) throw fail('Acesso negado.', 403);
+      where.delegatedById = user.id;
+      where.AND = [...(where.AND || []), { assigneeId: { not: user.id } }];
+    }
     const q = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 100) : '';
     if (q) where.AND = [...(where.AND || []), { OR: [
       { title: { contains: q, mode: 'insensitive' } },

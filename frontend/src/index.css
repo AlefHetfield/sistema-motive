@@ -246,16 +246,7 @@ tbody tr:hover {
 .kanban-scroll::-webkit-scrollbar-thumb { border: 3px solid transparent; border-radius: 10px; background: rgb(var(--primary-rgb) / 0.55); background-clip: padding-box; }
 .kanban-scroll::-webkit-scrollbar-thumb:hover { background: rgb(var(--primary-rgb) / 0.8); background-clip: padding-box; }
 
-/* Tarefas: estrela e Meu dia aparecem ao passar o mouse no computador.
-   Continuam visíveis quando ativos (estrela marcada, no Meu dia) ou com foco do teclado. */
-@media (hover: hover) and (pointer: fine) {
-    .task-card .task-quiet-action { opacity: 0; transition: opacity .15s ease, background-color .15s ease, color .15s ease; }
-    .task-card:hover .task-quiet-action,
-    .task-card:focus-within .task-quiet-action,
-    .task-card .task-quiet-action[data-active="true"] { opacity: 1; }
-}
-
-/* Concluir: o círculo vira check com um "pulo" e o cartão sai suave. O tempo total (.14s + .26s) cabe nos 420 ms do Tasks.jsx. */
+/* Concluir: o círculo vira check com um "pulo" e o cartão sai suave. O tempo total (.14s + .26s) cabe nos 420 ms do useTaskBoard.js. */
 @keyframes task-check-pop {
     0% { transform: scale(.5); }
     60% { transform: scale(1.15); }

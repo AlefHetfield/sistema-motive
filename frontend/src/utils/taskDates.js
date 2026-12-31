@@ -26,10 +26,10 @@ export function taskDayDiff(date, today = taskToday()) {
   return Math.round((noon(value) - noon(today)) / DAY_MS);
 }
 
-// "17 set" no ano corrente, "17 set 2027" em outro ano.
+// "17 set"; o ano só entra quando a data está a mais de seis meses ("17 set 2027").
 export function taskShortDate(date, today = taskToday()) {
   const [year, month, day] = date.slice(0, 10).split('-').map(Number);
-  return `${day} ${MONTHS[month - 1]}${String(year) === today.slice(0, 4) ? '' : ` ${year}`}`;
+  return `${day} ${MONTHS[month - 1]}${Math.abs(taskDayDiff(date, today)) <= 183 ? '' : ` ${year}`}`;
 }
 
 const fullDate = value => new Date(noon(value)).toLocaleDateString('pt-BR', { timeZone: 'UTC', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });

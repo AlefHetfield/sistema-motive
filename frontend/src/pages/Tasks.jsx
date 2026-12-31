@@ -1,552 +1,371 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { ArrowLeft, ArrowRight, CalendarCheck, Check, CheckCircle2, Contact, Hourglass, LayoutGrid, List, ListTodo, Megaphone, MoreHorizontal, Plus, SearchX, Send, Star, Trash2, Users } from 'lucide-react';
+import { DndContext, DragOverlay, MouseSensor, pointerWithin, useSensor, useSensors } from '@dnd-kit/core';
+import { ArrowLeft, ListTodo, MoreHorizontal, Plus, Trash2, Users, X } from 'lucide-react';
 import { toast } from 'sonner';
 import ConfirmModal from '../components/ConfirmModal';
 import FancySelect from '../components/FancySelect';
 import SearchInput from '../components/SearchInput';
-import TaskEditor from '../components/TaskEditor';
 import TodayAgenda from '../components/dashboard/TodayAgenda';
-import TaskItem from '../components/tasks/TaskItem';
+import DayDropBar from '../components/tasks/DayDropBar';
+import DoneLog from '../components/tasks/DoneLog';
+import TaskCard, { DraggedTask } from '../components/tasks/TaskCard';
+import TaskColumn, { DayGroup } from '../components/tasks/TaskColumn';
+import TaskEditor from '../components/tasks/TaskEditor';
+import TaskFigures from '../components/tasks/TaskFigures';
 import TaskQuickAdd from '../components/tasks/TaskQuickAdd';
-import TeamStrip from '../components/tasks/TeamStrip';
+import WeekTowers from '../components/tasks/WeekTowers';
 import Band, { BandTabs, BandToggle } from '../components/ui/Band';
 import Button from '../components/ui/Button';
+import Popover from '../components/ui/Popover';
 import { useAuth } from '../context/AuthContext';
+import useDoneTasks from '../hooks/useDoneTasks';
 import useMobileLayout from '../hooks/useMobileLayout';
+import useTaskBoard from '../hooks/useTaskBoard';
 import { taskApi } from '../services/api';
+import {
+  dayTitle, doneDay, doneTitle, doneTowers, FOCUS, focusTest, groupDone, isLate, moveMessage, movePatch, orderTasks, peopleColumns, searchTasks, taskDay, timeColumns, undoPatch, weekDays, weekTowers,
+} from '../utils/taskBoard';
 import { taskDateLabel, taskToday } from '../utils/taskDates';
-import { balanceColumns, estimateTaskHeight, groupTasks } from '../utils/taskGroups';
-import { readTaskView, TASK_FILTERS, TASK_TABS } from '../utils/taskViews';
+import { readTaskView, TASK_TABS, taskViewParams } from '../utils/taskViews';
+import '../components/tasks/tasks.css';
 
-const today = taskToday;
-const NEW_LIST = '__nova';
-const inputClass = 'rounded-lg border border-gray-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-primary';
-const focusRefreshInterval = 30000;
-// Tempo da animação de saída da tarefa (concluir, excluir, tirar da visualização). Igual ao .task-leaving do CSS.
-const leaveAnimationMs = 420;
-const groupTitleClass = { overdue: 'text-amber-700', today: 'text-primary' };
+const lower = text => text.charAt(0).toLowerCase() + text.slice(1);
+const FIGURES = {
+  mine: ['late', 'waiting', 'none', 'important'],
+  team: ['late', 'waiting', 'none', 'important', 'delegated'],
+  social: ['late', 'none', 'important'],
+};
+const SHORT = { waiting: 'Aguardando', delegated: 'Delegadas' };
+const DONE_KINDS = [{ value: '', label: 'Todas' }, { value: 'social', label: 'Publicações' }, { value: 'delegated', label: 'Delegadas por mim', manager: true }];
+
+// Um dia fica dentro de "Próximos dias": vale o menor lugar embaixo do mouse.
+const smallestUnderPointer = args => {
+  const area = id => { const rect = args.droppableRects.get(id); return rect ? rect.width * rect.height : Infinity; };
+  return pointerWithin(args).sort((a, b) => area(a.id) - area(b.id)).slice(0, 1);
+};
+
+function useToday() {
+  const [today, setToday] = useState(taskToday);
+  useEffect(() => { const timer = setInterval(() => setToday(taskToday()), 60000); return () => clearInterval(timer); }, []);
+  return today;
+}
+
+function useDebounced(value, delay) {
+  const [settled, setSettled] = useState(value);
+  useEffect(() => { const timer = setTimeout(() => setSettled(value), delay); return () => clearTimeout(timer); }, [value, delay]);
+  return settled;
+}
+
+const Skeleton = () => <div role="status" className="task-board" style={{ '--columns': 3 }}>
+  {[3, 2, 4].map((cards, column) => <div key={column} aria-hidden="true" className="space-y-2">
+    <div className="mb-3 h-6 w-28 rounded bg-slate-200 motion-safe:animate-pulse" />
+    {Array.from({ length: cards }, (_, card) => <div key={card} className="h-20 rounded-xl bg-white motion-safe:animate-pulse" />)}
+  </div>)}
+  <span className="sr-only">Carregando tarefas…</span>
+</div>;
+
+// Menu da lista escolhida: por enquanto, só excluir (as tarefas ficam, sem lista).
+function ListMenu({ list, onDelete }) {
+  const [open, setOpen] = useState(false);
+  const buttonRef = useRef(null);
+  return <>
+    <button ref={buttonRef} type="button" aria-haspopup="dialog" aria-expanded={open} aria-label={`Opções da lista ${list.name}`} onClick={() => setOpen(value => !value)} className="flex h-11 w-10 shrink-0 items-center justify-center rounded-lg text-slate-600 transition-colors hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"><MoreHorizontal size={19} aria-hidden="true" /></button>
+    {open && <Popover anchorRef={buttonRef} align="right" label={`Opções da lista ${list.name}`} onClose={() => setOpen(false)} className="w-56 p-1.5">
+      <p className="flex items-center gap-2 px-2.5 py-1.5 text-[13px] text-slate-600">{list.shared ? <Users size={14} aria-hidden="true" /> : <ListTodo size={14} aria-hidden="true" />}{list.shared ? 'Lista da equipe' : 'Lista pessoal'}</p>
+      <button type="button" onClick={() => { setOpen(false); onDelete(); }} className="flex min-h-10 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-sm text-red-600 hover:bg-red-50"><Trash2 size={16} aria-hidden="true" />Excluir lista</button>
+    </Popover>}
+  </>;
+}
+
+const PersonHeading = ({ column, own, onOpen }) => <button type="button" onClick={onOpen} title={`Ver o quadro de ${column.title}`} className="-ml-1.5 flex min-w-0 items-center gap-2 rounded-lg py-1 pl-1.5 pr-2 text-left transition-colors hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+  <span aria-hidden="true" className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-marca-200 text-[13px] font-semibold text-marca-800">{column.title.charAt(0).toUpperCase()}</span>
+  <span className="min-w-0">
+    <span className="font-wide block truncate text-[15px] font-semibold leading-5 text-slate-900">{column.title}{own && <span className="font-normal text-slate-600"> (você)</span>}{!column.user.isActive && <span className="font-normal text-slate-600"> (inativo)</span>}</span>
+    <span className="block text-[13px] font-normal leading-4 text-slate-600">{column.tasks.length || 'Nada pendente'}{column.tasks.length > 0 && (column.tasks.length === 1 ? ' tarefa' : ' tarefas')}{column.late > 0 && <span className="font-semibold text-amber-700">, {column.late} {column.late === 1 ? 'atrasada' : 'atrasadas'}</span>}</span>
+  </span>
+</button>;
 
 export default function Tasks() {
   const [params, setParams] = useSearchParams();
   const { user } = useAuth();
   const mobile = useMobileLayout();
+  const today = useToday();
+  const board = useTaskBoard();
+  const { options, tasks } = board;
   const isManager = user?.role === 'ADM';
-  const [taskLayout, setTaskLayout] = useState(() => typeof window !== 'undefined' && window.localStorage.getItem('motive-task-layout') === 'list' ? 'list' : 'grid');
-  const [openActionTaskId, setOpenActionTaskId] = useState(null);
-  useEffect(() => {
-    if (openActionTaskId == null) return undefined;
-    const closeOutside = event => {
-      const actions = document.getElementById(`task-actions-trigger-${openActionTaskId}`)?.closest('[data-task-actions]');
-      if (!actions?.contains(event.target)) setOpenActionTaskId(null);
-    };
-    const closeOnEscape = event => {
-      if (event.key !== 'Escape') return;
-      setOpenActionTaskId(null);
-      document.getElementById(`task-actions-trigger-${openActionTaskId}`)?.focus();
-    };
-    document.addEventListener('pointerdown', closeOutside);
-    document.addEventListener('keydown', closeOnEscape);
-    return () => {
-      document.removeEventListener('pointerdown', closeOutside);
-      document.removeEventListener('keydown', closeOnEscape);
-    };
-  }, [openActionTaskId]);
-  const clientId = params.get('client') || '';
+  const userId = user?.id ?? options?.userId;
+
+  const place = readTaskView(params, isManager);
+  const { tab, focus, person } = place;
+  const goTo = next => { setParams(current => taskViewParams(current, next), { replace: true }); setAdding({ key: 0 }); };
+  const setFocus = next => goTo({ ...place, focus: next });
+  const clientId = Number(params.get('client')) || null;
   const linkedTaskId = params.get('task') || '';
-  const [options, setOptions] = useState(null);
-  const [{ tab, filter: quickFilter }, setPlace] = useState(() => readTaskView(params, isManager));
-  const [person, setPerson] = useState('');
-  // O que a API recebe: a visualização e o responsável saem da aba, do filtro rápido e da pessoa escolhida.
-  const ownId = user?.id ?? options?.userId;
-  const inLists = tab === 'mine' || tab === 'team';
-  const view = inLists ? quickFilter || 'all' : tab;
-  const assigneeId = tab === 'mine' ? String(ownId ?? '') : tab === 'day' ? '' : person;
-  const [socialOrder, setSocialOrder] = useState('date');
-  const [socialDone, setSocialDone] = useState(false);
-  const [initialProperty, setInitialProperty] = useState(null);
   const newPropertyId = params.get('newProperty') || '';
+
+  const [query, setQuery] = useState('');
+  const doneQuery = useDebounced(query.trim(), 250);
+  const [listId, setListId] = useState('');
+  const [deletingList, setDeletingList] = useState(false);
+  const [queueOrder, setQueueOrder] = useState('date');
+  const [doneKind, setDoneKind] = useState('');
+  // Com que dia e pessoa o campo de nova tarefa abre; muda pelo "+" das colunas.
+  const [adding, setAdding] = useState({ key: 0 });
+  // Painel de detalhes: { task } abre uma, { initial } cria.
+  const [editor, setEditor] = useState(null);
+  const [initialClient, setInitialClient] = useState(null);
+  const [reordering, setReordering] = useState(false);
+  const [reopening, setReopening] = useState(null);
+
+  const done = useDoneTasks({ active: tab === 'done', person, kind: doneKind, query: doneQuery, version: board.saves });
+
+  // Tarefa pedida pelo endereço (avisos, Dashboard, ficha do cliente).
+  const { markSeen } = board;
   useEffect(() => {
-    if (!newPropertyId) return;
+    if (!linkedTaskId) return undefined;
     const controller = new AbortController();
-    setPlace({ tab: 'social', filter: '' }); setInitialProperty(null); setEditor(null);
+    setEditor(null);
+    taskApi(`/${encodeURIComponent(linkedTaskId)}`, { signal: controller.signal })
+      .then(task => { setEditor({ task }); return markSeen(task.id); })
+      .catch(failure => { if (!controller.signal.aborted) toast.error(failure.message); });
+    return () => controller.abort();
+  }, [linkedTaskId, markSeen]);
+  // Publicação pedida pela página do imóvel.
+  useEffect(() => {
+    if (!newPropertyId) return undefined;
+    const controller = new AbortController();
+    setEditor(null);
     taskApi(`/properties?id=${encodeURIComponent(newPropertyId)}`, { signal: controller.signal }).then(items => {
       if (!items.length) throw new Error('Imóvel não encontrado.');
-      setInitialProperty(items[0]); setEditor({ new: true });
-    }).catch(err => { if (!controller.signal.aborted) toast.error(err.message); });
+      setEditor({ initial: { property: items[0], social: true } });
+    }).catch(failure => { if (!controller.signal.aborted) toast.error(failure.message); });
     return () => controller.abort();
   }, [newPropertyId]);
-  const [delegatedStatus, setDelegatedStatus] = useState('pending');
-  const [listId, setListId] = useState('');
-  const [query, setQuery] = useState('');
-  const [search, setSearch] = useState('');
-  const [page, setPage] = useState(1);
   useEffect(() => {
-    const term = query.trim();
-    if (term === search) return undefined;
-    const timer = setTimeout(() => { setSearch(term); setPage(1); }, 250);
-    return () => clearTimeout(timer);
-  }, [query, search]);
-  const [revision, setRevision] = useState(0);
-  const [optionsRevision, setOptionsRevision] = useState(0);
-  const pendingChanges = useRef(new Map());
-  const reloadAfterConflict = useRef(false);
-  const mutationRevision = useRef(0);
-  const lastRefreshAt = useRef(0);
-  const activeListRequest = useRef(null);
-  const loadedQueryKey = useRef(null);
-  const pauseFocusRefresh = useRef(false);
-  const mounted = useRef(true);
-  const [optimisticChanges, setOptimisticChanges] = useState(new Map());
-  // Cartões saindo da lista com animação: id → versão salva (já concluída/excluída).
-  const leavingRef = useRef(new Map());
-  const [leaving, setLeaving] = useState(new Map());
-  // Tarefas criadas pelo campo rápido ficam no topo ("Adicionadas agora") até trocar a visualização.
-  const [recentlyAdded, setRecentlyAdded] = useState({ key: '', ids: [] });
-  const [stepSaveFeedback, setStepSaveFeedback] = useState(new Map());
-  const stepFeedbackTimers = useRef(new Map());
-  useEffect(() => {
-    const feedbackTimers = stepFeedbackTimers.current;
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-      feedbackTimers.forEach(timer => window.clearTimeout(timer));
-      feedbackTimers.clear();
-    };
-  }, []);
-  useEffect(() => {
-    const refresh = () => {
-      if (document.hidden || pendingChanges.current.size || pauseFocusRefresh.current || activeListRequest.current || Date.now() - lastRefreshAt.current < focusRefreshInterval) return;
-      lastRefreshAt.current = Date.now();
-      setRevision(value => value + 1);
-      setOptionsRevision(value => value + 1);
-    };
-    window.addEventListener('focus', refresh);
-    document.addEventListener('visibilitychange', refresh);
-    return () => {
-      window.removeEventListener('focus', refresh);
-      document.removeEventListener('visibilitychange', refresh);
-    };
-  }, []);
-  const [currentDay, setCurrentDay] = useState(taskToday);
-  useEffect(() => { const timer = setInterval(() => setCurrentDay(taskToday()), 60000); return () => clearInterval(timer); }, []);
-  const [data, setData] = useState(null);
-  const [summary, setSummary] = useState(null);
-  const [summaryRevision, setSummaryRevision] = useState(0);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-  const [editor, setEditor] = useState(null);
-  const [creatingTask, setCreatingTask] = useState(false);
-  const [busy, setBusy] = useState(false);
-  pauseFocusRefresh.current = busy || creatingTask;
-  const [newList, setNewList] = useState('');
-  const [shared, setShared] = useState(false);
-  const [listForm, setListForm] = useState(false);
-  const [listMenuOpen, setListMenuOpen] = useState(false);
-  const [confirmDeleteList, setConfirmDeleteList] = useState(false);
-  useEffect(() => {
-    if (!listMenuOpen) return undefined;
-    const closeOutside = event => { if (!event.target.closest?.('[data-list-menu]')) setListMenuOpen(false); };
-    const closeOnEscape = event => { if (event.key === 'Escape') setListMenuOpen(false); };
-    document.addEventListener('pointerdown', closeOutside);
-    document.addEventListener('keydown', closeOnEscape);
-    return () => {
-      document.removeEventListener('pointerdown', closeOutside);
-      document.removeEventListener('keydown', closeOnEscape);
-    };
-  }, [listMenuOpen]);
-  const [initialClient, setInitialClient] = useState(null);
-  const taskViewRef = useRef(null);
-  const queryKeyRef = useRef('');
-  taskViewRef.current = { view, socialDone, delegatedStatus, assigneeId, clientId, listId, search, userId: options?.userId };
-  const queryKey = JSON.stringify([view, socialDone, socialOrder, delegatedStatus, assigneeId, clientId, listId, search, page]);
-  queryKeyRef.current = queryKey;
-  useEffect(() => {
-    if (!linkedTaskId) return;
+    if (!clientId || !options?.canReadClients) return undefined;
     const controller = new AbortController();
-    setEditor(null);
-    taskApi(`/${encodeURIComponent(linkedTaskId)}`, { signal: controller.signal }).then(async task => {
-      setEditor({ ...task, isNew: false });
-      await taskApi(`/notifications/task/${task.id}/read`, { method: 'PATCH' }).catch(() => {});
-      window.dispatchEvent(new Event('motive:task-notifications-changed'));
-    }).catch(err => {
-      if (!controller.signal.aborted) toast.error(err.message);
-    });
-    return () => controller.abort();
-  }, [linkedTaskId]);
-  const closeEditor = () => {
-    setEditor(null);
-    setInitialProperty(null);
-    if (linkedTaskId || newPropertyId) setParams(current => { const next = new URLSearchParams(current); next.delete('task'); next.delete('newProperty'); return next; }, { replace: true });
-  };
-  const reload = () => setRevision(value => value + 1);
-  useEffect(() => {
-    const controller = new AbortController();
-    taskApi('/options', { signal: controller.signal }).then(setOptions).catch(err => { if (!controller.signal.aborted) setError(err.message); });
-    return () => controller.abort();
-  }, [optionsRevision]);
-  useEffect(() => {
-    // A refresh must not replace a pending change with an older server snapshot.
-    // The last mutation triggers one refresh for the whole batch.
-    if (pendingChanges.current.size) return;
-    // Keep the current cards mounted when revalidating the same view.
-    setLoading(loadedQueryKey.current !== queryKey);
-    const controller = new AbortController();
-    activeListRequest.current = controller;
-    lastRefreshAt.current = Date.now();
-    const startedAtRevision = mutationRevision.current;
-    const filters = new URLSearchParams({ view, ...(view === 'social' ? { status: socialDone ? 'done' : 'pending', order: socialOrder } : {}), ...(view === 'delegated' ? { status: delegatedStatus } : {}), page: String(page), ...(listId ? { listId } : {}), ...(assigneeId ? { assigneeId } : {}), ...(clientId ? { clientId } : {}), ...(search ? { q:search } : {}) });
-    const isCurrent = () => !controller.signal.aborted && startedAtRevision === mutationRevision.current;
-    taskApi(`?${filters}`, { signal:controller.signal }).then(result => {
-      if (isCurrent()) { loadedQueryKey.current = queryKey; setData(result); setError(''); }
-    }).catch(err => { if (isCurrent()) setError(err.message); }).finally(() => {
-      if (activeListRequest.current === controller) activeListRequest.current = null;
-      if (isCurrent()) setLoading(false);
-    });
-    return () => {
-      controller.abort();
-      if (activeListRequest.current === controller) activeListRequest.current = null;
-    };
-  }, [view, listId, assigneeId, clientId, search, page, revision, currentDay, delegatedStatus, socialDone, socialOrder, queryKey]);
-  useEffect(() => {
-    const controller = new AbortController();
-    const selection = new URLSearchParams({ ...(assigneeId ? { assigneeId } : {}), ...(listId ? { listId } : {}), ...(clientId ? { clientId } : {}) }).toString();
-    taskApi(`/summary${selection ? `?${selection}` : ''}`, { signal: controller.signal }).then(setSummary).catch(() => {});
-    return () => controller.abort();
-  }, [revision, currentDay, optionsRevision, summaryRevision, assigneeId, listId, clientId]);
-  useEffect(() => {
-    if (!clientId || !options?.canReadClients) return;
-    const controller = new AbortController();
-    taskApi(`/clients?id=${clientId}`, { signal:controller.signal }).then(clients => setInitialClient(clients[0] || null)).catch(() => {});
+    taskApi(`/clients?id=${clientId}`, { signal: controller.signal }).then(clients => setInitialClient(clients[0] || null)).catch(() => {});
     return () => controller.abort();
   }, [clientId, options?.canReadClients]);
-  // Toda mudança do que a lista mostra volta para a primeira página.
-  const restart = () => { setListMenuOpen(false); setPage(1); setLoading(true); };
-  const openTab = next => {
-    if (next === tab) return;
-    setPlace({ tab: next, filter: '' }); setPerson(''); setListId(''); setListForm(false); restart();
-  };
-  const chooseFilter = next => { setPlace({ tab, filter: next === quickFilter ? '' : next }); restart(); };
-  const choosePerson = next => { setPerson(next); restart(); };
-  const chooseList = next => {
-    if (next === NEW_LIST) { setListForm(true); return; }
-    setListForm(false); setListId(next); restart();
-  };
-  const taskIsVisible = task => {
-    if (!task || task.deletedAt) return false;
-    const { view: currentView, socialDone: showSocialDone, delegatedStatus: currentDelegatedStatus, assigneeId: currentAssigneeId, clientId: currentClientId, listId: currentListId, search: currentSearch, userId } = taskViewRef.current;
-    const taskAssigneeId = String(task.assigneeId ?? task.assignee?.id ?? '');
-    if (currentAssigneeId && taskAssigneeId !== currentAssigneeId) return false;
-    if (currentClientId && String(task.clientId ?? task.client?.id ?? '') !== currentClientId) return false;
-    if (currentListId && String(task.listId ?? task.list?.id ?? '') !== currentListId) return false;
-    if (currentSearch && !`${task.title} ${task.notes || ''}`.toLocaleLowerCase('pt-BR').includes(currentSearch.toLocaleLowerCase('pt-BR'))) return false;
-    if (currentView === 'social') return task.category === 'SOCIAL' && (showSocialDone ? task.status === 'DONE' : task.status !== 'DONE');
-    if (currentView === 'done') return task.status === 'DONE';
-    if (currentView === 'delegated') {
-      if (String(task.delegatedById ?? '') !== String(userId ?? '') || taskAssigneeId === String(userId ?? '')) return false;
-      return currentDelegatedStatus === 'all' || (currentDelegatedStatus === 'done' ? task.status === 'DONE' : task.status !== 'DONE');
-    }
-    if (task.status === 'DONE') return false;
-    if (currentView === 'day') return (task.myDay?.slice(0, 10) === today() || Boolean(task.dueDate && task.dueDate.slice(0, 10) <= today())) && taskAssigneeId === String(userId ?? '');
-    if (currentView === 'important') return task.important;
-    if (currentView === 'overdue') return Boolean(task.dueDate && task.dueDate.slice(0, 10) < today());
-    if (currentView === 'waiting') return task.status === 'WAITING';
-    return true;
-  };
-  const reconcileTask = saved => {
-    setData(current => {
-      if (!current) return current;
-      const existed = current.tasks.some(item => item.id === saved.id);
-      const visible = taskIsVisible(saved);
-      const tasks = visible
-        ? existed ? current.tasks.map(item => item.id === saved.id ? saved : item) : [saved, ...current.tasks]
-        : current.tasks.filter(item => item.id !== saved.id);
-      const total = Math.max(0, current.total + (visible && !existed ? 1 : !visible && existed ? -1 : 0));
-      return { ...current, tasks, total, pages: Math.ceil(total / 50) };
-    });
-  };
-  const openTask = task => {
-    setEditor({ ...task, isNew: false });
-    if (!task.isNew) return;
-    setData(current => current ? { ...current, tasks: current.tasks.map(item => item.id === task.id ? { ...item, isNew: false } : item) } : current);
-    taskApi(`/notifications/task/${task.id}/read`, { method: 'PATCH' }).then(() => {
-      setSummaryRevision(value => value + 1);
-      window.dispatchEvent(new Event('motive:task-notifications-changed'));
-    }).catch(() => {});
-  };
-  const showStepFeedback = (taskId, feedback) => {
-    window.clearTimeout(stepFeedbackTimers.current.get(taskId));
-    stepFeedbackTimers.current.delete(taskId);
-    setStepSaveFeedback(current => {
-      const next = new Map(current);
-      if (feedback) next.set(taskId, feedback);
-      else next.delete(taskId);
+  const client = initialClient?.id === clientId ? initialClient : null;
+
+  const closeEditor = useCallback(() => {
+    setEditor(null);
+    setParams(current => {
+      if (!current.has('task') && !current.has('newProperty')) return current;
+      const next = new URLSearchParams(current);
+      if (next.has('newProperty')) next.set('view', 'social');
+      next.delete('task'); next.delete('newProperty');
       return next;
-    });
-    if (!feedback) return;
-    const timer = window.setTimeout(() => {
-      stepFeedbackTimers.current.delete(taskId);
-      if (mounted.current) setStepSaveFeedback(current => {
-        const next = new Map(current);
-        next.delete(taskId);
-        return next;
-      });
-    }, feedback === 'saved' ? 2500 : 5000);
-    stepFeedbackTimers.current.set(taskId, timer);
+    }, { replace: true });
+  }, [setParams]);
+
+  // Do conjunto maior ao que aparece: a aba, depois cliente, lista e pesquisa, e por fim o recorte do topo.
+  const view = useMemo(() => {
+    if (!tasks || !options) return null;
+    const mine = tasks.filter(task => task.assigneeId === userId);
+    const social = tasks.filter(task => task.category === 'SOCIAL');
+    const byTab = { mine, team: person ? tasks.filter(task => task.assigneeId === person) : tasks, social, done: [] }[tab];
+    const chosen = searchTasks(byTab.filter(task => (!clientId || task.clientId === clientId) && (!listId || String(task.listId ?? '') === listId)), tab === 'done' ? '' : query);
+    const context = { today, userId };
+    const shown = focus ? chosen.filter(task => focusTest(focus)(task, context)) : chosen;
+    return {
+      counts: { mine: mine.length, team: tasks.length, social: social.length },
+      chosen, shown, towers: weekTowers(chosen, today), days: weekDays(today, mine),
+      figures: (FIGURES[person ? 'mine' : tab] || []).map(key => ({ key, label: FOCUS[key].title, short: SHORT[key], count: chosen.filter(task => FOCUS[key].test(task, context)).length })),
+    };
+  }, [tasks, options, userId, tab, person, clientId, listId, query, focus, today]);
+
+  const open = task => { setEditor({ task }); if (task.isNew) markSeen(task.id); };
+  const move = (task, target) => {
+    const patch = movePatch(task, target, { today, lists: options.lists });
+    if (!patch) return;
+    const fields = patch.assigneeId ? { ...patch, assignee: options.users.find(item => item.id === patch.assigneeId) } : patch;
+    board.change(task, patch, { fields, message: moveMessage(task, patch, { today, users: options.users }), undo: undoPatch(task, patch) });
   };
-  const syncLeaving = () => setLeaving(new Map(leavingRef.current));
-  // O cartão some com uma animação curta; só depois sai dos dados (e do total).
-  const leaveTask = (saved, startedQueryKey) => {
-    leavingRef.current.set(saved.id, saved);
-    syncLeaving();
-    const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    window.setTimeout(() => {
-      if (!mounted.current || leavingRef.current.get(saved.id) !== saved) return;
-      leavingRef.current.delete(saved.id);
-      syncLeaving();
-      if (startedQueryKey === queryKeyRef.current) reconcileTask(saved);
-    }, reduceMotion ? 0 : leaveAnimationMs);
-  };
-  const changeTask = async (task, patch, undo = false) => {
-    if (busy || pendingChanges.current.has(task.id)) return;
-    if (leavingRef.current.delete(task.id)) syncLeaving();
-    const updatesSteps = Array.isArray(patch.steps);
-    if (updatesSteps) showStepFeedback(task.id, null);
-    const startedQueryKey = queryKeyRef.current;
-    mutationRevision.current += 1;
-    pendingChanges.current.set(task.id, patch);
-    setOptimisticChanges(new Map(pendingChanges.current));
-    try {
-      const saved = await taskApi(`/${task.id}`, { method:'PATCH', body:{...patch,version:task.version} });
-      window.dispatchEvent(new Event('motive:task-notifications-changed'));
-      if (!mounted.current) return;
-      if (updatesSteps) showStepFeedback(task.id, 'saved');
-      setSummaryRevision(value => value + 1);
-      if (startedQueryKey !== queryKeyRef.current) reload();
-      else if (taskIsVisible(saved)) reconcileTask(saved);
-      else leaveTask(saved, startedQueryKey);
-      if (undo) toast.success(patch.remove ? 'Tarefa removida.' : 'Tarefa concluída.', { action:{label:'Desfazer',onClick:async () => {
-        if (!mounted.current) return;
-        await changeTask(saved, patch.remove ? {restore:true} : {status:task.status});
-      } } });
-    } catch(err) {
-      if (mounted.current) {
-        if (updatesSteps) showStepFeedback(task.id, 'error');
-        toast.error(err.message);
-        if (err.status === 409) reloadAfterConflict.current = true;
-      }
-    } finally {
-      pendingChanges.current.delete(task.id);
-      if (mounted.current) {
-        setOptimisticChanges(new Map(pendingChanges.current));
-        if (reloadAfterConflict.current && !pendingChanges.current.size) {
-          reloadAfterConflict.current = false;
-          reload();
-        }
-      }
-    }
-  };
-  const quickCreate = async ({ title, dueDate, assigneeId: chosen }) => {
-    const startedQueryKey = queryKeyRef.current;
-    const responsible = Number(chosen) || options.userId;
-    setCreatingTask(true);
-    try {
-      const created = await taskApi('', { method: 'POST', body: {
-        title, assigneeId: responsible,
-        ...(dueDate ? { dueDate } : {}),
-        ...(view === 'social' ? { category: 'SOCIAL' } : {}),
-        ...(listId ? { listId: Number(listId) } : {}),
-        ...(clientId ? { clientId: Number(clientId) } : {}),
-        // No Meu dia, a tarefa nova é para hoje, a não ser que a pessoa escolha outra data.
-        ...(view === 'day' && !dueDate ? { myDay: today() } : {}),
-        ...(view === 'important' ? { important: true } : {}),
-        ...(view === 'waiting' ? { status: 'WAITING' } : {}),
-      } });
-      setSummaryRevision(value => value + 1);
-      const visible = startedQueryKey === queryKeyRef.current && taskIsVisible(created);
-      if (startedQueryKey === queryKeyRef.current) {
-        reconcileTask(created);
-        setRecentlyAdded(current => ({ key: startedQueryKey, ids: [created.id, ...(current.key === startedQueryKey ? current.ids : [])] }));
-      } else reload();
-      const noun = view === 'social' ? 'Publicação criada' : 'Tarefa criada';
-      // Se a tarefa não aparece nesta lista, o aviso diz para onde foi e abre a tarefa.
-      if (visible) toast.success(`${noun}.`);
-      else toast.success(`${noun} para ${responsible !== options.userId ? created.assignee?.nome : dueDate ? taskDateLabel(dueDate).toLocaleLowerCase('pt-BR') : 'você'}.`, { action: { label: 'Abrir', onClick: () => { if (mounted.current) openTask(created); } } });
-      return true;
-    } catch (err) { toast.error(err.message); return false; }
-    finally { setCreatingTask(false); }
-  };
-  const createList = async event => {
-    event.preventDefault(); if (busy) return; setBusy(true);
-    try { const list=await taskApi('/lists',{method:'POST',body:{name:newList,shared}}); setNewList('');setListForm(false);setOptionsRevision(value => value + 1);reload();if(!inLists)setPlace({tab:'mine',filter:''});chooseList(String(list.id)); }
-    catch(err){toast.error(err.message);}finally{setBusy(false);}
-  };
-  const activeList = options?.lists.find(list => String(list.id) === listId);
-  // Grupos por prazo, por dia ou por conclusão; a fila manual de publicações fica sem grupos.
-  const groupMode = view === 'done' || view === 'day' || view === 'waiting' ? view
-    : (view === 'social' && (socialOrder === 'manual' || socialDone)) || (view === 'delegated' && delegatedStatus !== 'pending') ? 'none' : 'due';
-  const taskGroups = groupTasks(data?.tasks || [], { mode: groupMode, today: currentDay, recentIds: recentlyAdded.key === queryKey ? recentlyAdded.ids : [], noDateLabel: view === 'social' ? 'Sem data prevista' : 'Sem prazo' });
-  // Um grupo só dispensa título, menos quando ele diz algo que a aba não diz ("Atrasadas", "Aguardando retorno").
-  const showGroupTitles = taskGroups.length > 1 || (view !== quickFilter && ['overdue', 'waiting'].includes(taskGroups[0]?.key));
-  const grid = taskLayout === 'grid' && !mobile;
-  // Na grade, cada grupo vira duas colunas equilibradas pela altura estimada. No celular não há grade: é sempre lista.
-  const groupColumns = items => balanceColumns(items, item => estimateTaskHeight(item.task, { userId: options?.userId }));
-  // O campo rápido só aparece onde a tarefa nova faz sentido.
-  const canQuickAdd = !['done', 'overdue', 'delegated'].includes(view) && !(view === 'social' && socialDone);
-  const quickAddPlaceholder = view === 'social' ? 'Adicionar publicação' : activeList ? `Adicionar tarefa em ${activeList.name}` : view === 'day' ? 'Adicionar tarefa para hoje' : view === 'important' ? 'Adicionar tarefa importante' : view === 'waiting' ? 'Adicionar tarefa aguardando retorno' : 'Adicionar tarefa';
-  const newTaskLabel = view === 'social' ? 'Nova publicação' : 'Nova tarefa';
-  const userOptions = (options?.users || []).map(item => ({ value: String(item.id), label: `${item.id === options.userId ? `${item.nome} (você)` : item.nome}${item.isActive ? '' : ' (inativo)'}`, disabled: !item.isActive }));
-  const changeTaskLayout = layout => {
-    setTaskLayout(layout);
-    window.localStorage.setItem('motive-task-layout', layout);
-  };
-  const canReorder = view === 'social' && socialOrder === 'manual' && !socialDone && options?.canManageAll && !assigneeId && !clientId && !search;
-  const movePublication = async (task, direction) => {
-    if (busy || pendingChanges.current.size) return;
-    setBusy(true);
+  const shift = async (task, direction) => {
+    if (reordering) return;
+    setReordering(true);
     try { await taskApi(`/${task.id}/social-order`, { method: 'PATCH', body: { version: task.version, direction } }); }
-    catch (err) { toast.error(err.message); }
-    finally { setBusy(false); reload(); }
+    catch (failure) { toast.error(failure.message); }
+    finally { setReordering(false); board.reload(); }
   };
-  const renderTask = ({ task: originalTask }, groupKey) => {
-    const patch = optimisticChanges.get(originalTask.id);
-    const leavingTask = leaving.get(originalTask.id);
-    const task = { ...originalTask, ...leavingTask, ...patch };
-    const reorderBlocked = busy || optimisticChanges.size > 0;
-    return <TaskItem key={task.id} task={task} today={currentDay} wide={!grid && !mobile} card={grid}
-      busy={busy || Boolean(patch) || Boolean(leavingTask)} saving={Boolean(patch)} leaving={Boolean(leavingTask)}
-      justCompleted={task.status === 'DONE' && (patch?.status === 'DONE' || Boolean(leavingTask))}
-      showAssignee={Boolean(task.assignee) && (task.assigneeId ?? task.assignee.id) !== options?.userId}
-      showWaiting={task.status === 'WAITING' && groupKey !== 'waiting' && view !== 'waiting'}
-      stepFeedback={Array.isArray(patch?.steps) ? 'saving' : stepSaveFeedback.get(task.id)}
-      reorder={canReorder ? { move: movePublication, up: !reorderBlocked && !(data.page === 1 && data.tasks[0]?.id === task.id), down: !reorderBlocked && !(data.page === data.pages && data.tasks.at(-1)?.id === task.id) } : null}
-      menuOpen={openActionTaskId === task.id} onMenu={setOpenActionTaskId} onOpen={openTask} onChange={changeTask} />;
+  const actions = { open, move, shift, change: board.change, complete: board.complete, remove: board.remove };
+  const reopen = async task => {
+    setReopening(task.id);
+    await board.change(task, { status: 'TODO' }, { fields: {}, message: 'Tarefa reaberta.', undo: { status: 'DONE' } });
+    setReopening(null);
   };
-  // Lista aberta: menu "…" ao lado do seletor com a opção de excluir (as tarefas ficam, sem lista).
-  const canDeleteList = Boolean(activeList && (options?.canManageAll || (!activeList.shared && activeList.ownerId === options?.userId)));
-  const deleteActiveList = async () => {
-    const list = activeList;
+
+  const describeCreated = created => {
+    const day = taskDay(created, today);
+    const when = day === 'none' ? 'sem prazo' : `para ${lower(day === 'later' ? taskDateLabel(created.dueDate, today) : dayTitle(day, today))}`;
+    const noun = created.category === 'SOCIAL' ? 'Publicação criada' : 'Tarefa criada';
+    return `${noun}${created.assigneeId === userId ? '' : ` com ${created.assignee?.nome}`}, ${when}.`;
+  };
+  const announceCreated = created => toast.success(describeCreated(created), { action: { label: 'Abrir', onClick: () => open(created) } });
+  const quickCreate = async ({ title, dueDate, assigneeId }) => {
     try {
-      await taskApi(`/lists/${list.id}`, { method: 'DELETE' });
-      setOptionsRevision(value => value + 1);
-      chooseList('');
-      reload();
-      toast.success(`Lista “${list.name}” excluída. As tarefas dela continuam aqui.`);
-    } catch (err) { toast.error(err.message); }
+      announceCreated(await board.create({
+        title, assigneeId: Number(assigneeId) || options.userId, ...(dueDate ? { dueDate } : {}),
+        ...(tab === 'social' ? { category: 'SOCIAL' } : {}), ...(listId ? { listId: Number(listId) } : {}), ...(clientId && options.canReadClients ? { clientId } : {}),
+        ...(focus === 'important' ? { important: true } : {}), ...(focus === 'waiting' && tab !== 'social' ? { status: 'WAITING' } : {}),
+      }));
+      return true;
+    } catch (failure) { toast.error(failure.message); return false; }
   };
-  const listMenu = canDeleteList && <span data-list-menu className="relative flex shrink-0">
-    <button type="button" aria-label={`Opções da lista ${activeList.name}`} aria-expanded={listMenuOpen} aria-controls="task-list-menu" onClick={() => setListMenuOpen(value => !value)} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-slate-500 transition hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"><MoreHorizontal size={19} /></button>
-    {listMenuOpen && <div id="task-list-menu" role="group" aria-label={`Opções da lista ${activeList.name}`} className="absolute right-0 top-full z-30 mt-1 w-60 rounded-xl border border-slate-200 bg-white p-1.5 shadow-lg">
-      <p className="flex items-center gap-2 px-3 py-2 text-xs text-slate-500">{activeList.shared ? <Users size={14} aria-hidden="true" /> : <ListTodo size={14} aria-hidden="true" />}{activeList.shared ? 'Lista da equipe' : 'Lista pessoal'}</p>
-      <button type="button" onClick={() => { setListMenuOpen(false); setConfirmDeleteList(true); }} className="flex min-h-11 w-full items-center gap-2 rounded-lg px-3 text-left text-sm text-red-600 hover:bg-red-50"><Trash2 size={17} aria-hidden="true" />Excluir lista</button>
-    </div>}
-  </span>;
-  // Lista vazia: uma mensagem própria para cada visualização (e para pesquisa sem resultado).
-  const filtered = Boolean(search || person);
-  const mineCount = summary?.tabs?.mine;
-  const empty = filtered
-    ? { icon: SearchX, title: 'Nada encontrado', text: search ? `Nenhuma tarefa com “${search}” aqui.` : 'Nenhuma tarefa desta pessoa aqui.' }
-    : clientId ? { icon: Contact, title: 'Nenhuma tarefa deste cliente aqui', text: `Crie uma tarefa para o cliente pelo botão ${newTaskLabel}.` }
-    : activeList ? { icon: ListTodo, title: 'Esta lista está vazia', text: canQuickAdd ? 'Adicione tarefas a ela pelo campo acima.' : 'Nenhuma tarefa desta lista com o filtro escolhido.' }
-    : {
-      all: { icon: ListTodo, title: 'Nenhuma tarefa pendente', text: 'Adicione uma tarefa pelo campo acima.' },
-      day: { icon: CalendarCheck, title: 'Nada para hoje', text: 'Aqui aparecem as tarefas atrasadas, as que vencem hoje e as que você marcar para o seu dia.' },
-      important: { icon: Star, title: 'Nenhuma tarefa importante', text: 'Marque a estrela de uma tarefa para ela aparecer aqui.' },
-      overdue: { icon: CheckCircle2, title: 'Nada atrasado', text: 'Todas as tarefas estão dentro do prazo.', success: true },
-      waiting: { icon: Hourglass, title: 'Nenhuma tarefa aguardando retorno', text: 'Abra uma tarefa e marque “Aguardando retorno” quando ela depender de outra pessoa.' },
-      social: socialDone ? { icon: Megaphone, title: 'Nenhuma publicação concluída', text: 'As publicações concluídas aparecem aqui.' } : { icon: Megaphone, title: 'Nenhuma publicação na fila', text: 'Adicione uma publicação pelo campo acima ou pela página do imóvel.' },
-      delegated: { icon: Send, ...{ pending: { title: 'Nenhuma tarefa delegada pendente', text: 'Tarefas que você atribuir a outras pessoas aparecem aqui até serem concluídas.' }, done: { title: 'Nenhuma tarefa delegada concluída', text: 'Quando alguém concluir uma tarefa que você delegou, ela aparece aqui.' }, all: { title: 'Nenhuma tarefa delegada', text: `Use ${newTaskLabel} e escolha outra pessoa como responsável.` } }[delegatedStatus] },
-      done: { icon: Check, title: 'Nenhuma tarefa concluída', text: 'As tarefas concluídas aparecem aqui.' },
-    }[view];
-  const EmptyIcon = empty.icon;
-  const clearFilters = () => { setQuery(''); setSearch(''); setPerson(''); restart(); };
-  const loadingSkeleton = <div role="status" className="divide-y divide-slate-100 rounded-xl bg-white">
-    {['42%', '30%', '55%', '26%'].map(width => <div key={width} aria-hidden="true" className="flex h-12 items-center gap-3 px-4">
-      <span className="h-[22px] w-[22px] rounded-full border-2 border-slate-200" />
-      <span className="block h-4 rounded-md bg-slate-200 motion-safe:animate-pulse" style={{ width }} />
-    </div>)}
-    <span className="sr-only">Carregando tarefas…</span>
-  </div>;
 
-  const tabs = TASK_TABS.filter(item => !item.manager || isManager);
-  const filters = TASK_FILTERS.filter(item => !item.tab || item.tab === tab);
-  const chipClass = (pressed, attention = false) => `flex h-11 shrink-0 items-center gap-2 whitespace-nowrap rounded-lg border px-3 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/40 ${!pressed ? 'border-gray-200 bg-white text-gray-700 hover:bg-gray-50' : attention ? 'border-amber-300 bg-amber-50 text-amber-800' : 'border-primary bg-primary/10 text-primary'}`;
-  // No celular o botão fica ao lado da busca, fora da faixa.
-  const newTaskButton = <Button variant={mobile ? 'primary' : 'band'} size={mobile ? 'touch' : 'md'} disabled={!options} onClick={() => setEditor({ new: true })} aria-label={mobile ? newTaskLabel : undefined} title={mobile ? newTaskLabel : undefined}><Plus size={mobile ? 20 : 18} aria-hidden="true" />{!mobile && newTaskLabel}</Button>;
-  const listOptions = [{ value: '', label: 'Todas as listas' }, ...(options?.lists || []).map(list => ({ value: String(list.id), label: `${list.name}${list.shared ? ' (equipe)' : ''}` })), { value: NEW_LIST, label: '+ Criar lista' }];
+  // Arrastar: só com mouse. No celular, o dia e a pessoa se trocam pelo próprio cartão.
+  const sensors = useSensors(useSensor(MouseSensor, { activationConstraint: { distance: 6 } }));
+  const [dragged, setDragged] = useState(null);
+  const bandRef = useRef(null);
+  const [bandHidden, setBandHidden] = useState(false);
+  const drop = ({ active, over }) => {
+    setDragged(null);
+    if (over?.data.current) move(active.data.current.task, over.data.current);
+  };
 
-  return <div className="task-page min-h-full">
-    <Band
-      tabs={<BandTabs label="Tarefas" value={tab} onChange={openTab} tabs={tabs.map(item => ({ value: item.key, label: item.label, count: summary?.tabs?.[item.key] || undefined }))} />}
-      actions={!mobile && <>
-        <BandToggle label="Modo de visualização" shortLabels value={taskLayout} onChange={changeTaskLayout} options={[{ value: 'list', label: 'Lista', icon: List }, { value: 'grid', label: 'Grade', icon: LayoutGrid }]} />
-        {newTaskButton}
-      </>}
-    >
-      {tab === 'team' && options && <div className="pt-2 lg:pt-4 compact:pt-3"><TeamStrip users={options.users} people={summary?.people} total={summary?.tabs?.team} value={person} onChange={choosePerson} /></div>}
-    </Band>
-    <div className="mx-auto max-w-[1600px] space-y-4 px-3 py-3 lg:px-7 lg:pb-7 lg:pt-4 compact:px-4 compact:pt-3">
+  const people = options?.canManageAll ? options.users : [];
+  const newTaskLabel = tab === 'social' ? 'Nova publicação' : 'Nova tarefa';
+  const focusDate = /^\d{4}/.test(focus) ? focus : focus === 'today' ? 'today' : '';
+  const start = { day: focusDate, person: String(person || userId || ''), ...adding };
+  const addWith = preset => () => setAdding(current => ({ ...preset, focus: true, key: current.key + 1 }));
+  const openNew = () => setEditor({ initial: { social: tab === 'social', assigneeId: person, client, listId, dueDate: focusDate === 'today' ? today : focusDate } });
 
-    {clientId && <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-primary/5 px-4 py-2 text-sm text-gray-700"><span>Só as tarefas de <strong className="font-semibold text-gray-900">{initialClient?.nome || `cliente #${clientId}`}</strong></span><button type="button" className="min-h-9 font-semibold text-primary hover:underline" onClick={() => { setParams({}); setInitialClient(null); restart(); }}>Mostrar todas</button></div>}
+  const card = (task, more) => <TaskCard key={task.id} task={task} today={today} days={view.days} people={people} actions={actions} draggable={!mobile} showAssignee={task.assigneeId !== userId && !person} {...more} />;
+  const cards = (items, more) => items.map(task => card(task, more));
 
-    <div className="flex flex-col gap-2 lg:flex-row lg:items-center">
-      <div className="flex min-w-0 flex-1 items-center gap-2">
-        <SearchInput className="flex-1" label="Pesquisar tarefas" placeholder={mobile ? 'Pesquisar tarefas' : 'Pesquisar por título ou anotação'} value={query} onChange={setQuery} onClear={() => { setQuery(''); setSearch(''); setPage(1); }} onSubmit={() => { setSearch(query.trim()); setPage(1); }} />
-        {mobile && newTaskButton}
-      </div>
-      {inLists && <>
-        <div role="group" aria-label="Filtros rápidos" className="no-scrollbar -mx-3 flex gap-2 overflow-x-auto px-3 sm:mx-0 sm:px-0">
-          {filters.map(item => {
-            const count = summary?.[item.key];
-            const pressed = quickFilter === item.key;
-            return <button key={item.key} type="button" aria-pressed={pressed} onClick={() => chooseFilter(item.key)} className={chipClass(pressed, item.key === 'overdue')}>{item.label}{count > 0 && <span className={`tabular-nums ${item.key === 'overdue' && !pressed ? 'font-semibold text-amber-700' : 'font-normal'}`}>{count}</span>}</button>;
-          })}
+  const renderTime = () => {
+    const columns = timeColumns(view.shown, today).filter(column => column.key !== 'waiting' || column.tasks.length);
+    const nothing = !view.chosen.length && !query && !clientId && !listId;
+    const empty = {
+      today: nothing ? 'Nada para hoje. Escreva a primeira tarefa no campo acima.' : 'Nada para hoje.',
+      next: 'Nenhuma tarefa com dia marcado.',
+      none: 'Nenhuma tarefa sem prazo.',
+    };
+    return <div className="task-board" style={{ '--columns': columns.length }}>
+      {columns.map(column => <TaskColumn key={column.key} id={column.key} target={{ column: column.key }} title={column.title} count={column.tasks.length} tone={column.key === 'today' && column.tasks.some(task => isLate(task, today)) ? 'late' : column.key}
+        addLabel={{ today: 'Nova tarefa para hoje', next: 'Nova tarefa para amanhã', none: 'Nova tarefa sem prazo' }[column.key]}
+        onAdd={column.key === 'waiting' ? null : addWith({ day: { today: 'today', next: view.days[1].key, none: '' }[column.key] })}
+        empty={column.tasks.length ? null : empty[column.key]}>
+        {column.key === 'today' && tab === 'mine' && user?.role !== 'CORRETOR' && !query && <TodayAgenda inline />}
+        {column.groups ? column.groups.map(group => <DayGroup key={group.key} group={group}>{cards(group.tasks)}</DayGroup>) : cards(column.tasks, { showWaiting: false })}
+      </TaskColumn>)}
+    </div>;
+  };
+  const renderPeople = () => {
+    const columns = peopleColumns(view.shown, options.users, today).filter(column => column.tasks.length || !(focus || query || clientId || listId));
+    return <div className="task-board task-board-wide kanban-scroll" style={{ '--columns': columns.length }}>
+      {columns.map(column => <TaskColumn key={column.key} id={`person-${column.key}`} target={column.user.isActive ? { person: column.user.id } : null} tone={column.late ? 'late' : column.tasks.length ? 'today' : 'none'}
+        heading={<PersonHeading column={column} own={column.user.id === userId} onOpen={() => goTo({ tab: 'team', person: column.user.id })} />}
+        addLabel={`Nova tarefa para ${column.title}`} onAdd={column.user.isActive ? addWith({ person: column.key, day: focusDate }) : null}>
+        {cards(column.tasks, { showAssignee: false })}
+      </TaskColumn>)}
+    </div>;
+  };
+  const renderQueue = () => {
+    const manual = queueOrder === 'manual';
+    const ordered = manual ? [...view.shown].sort((a, b) => a.socialOrder - b.socialOrder || a.id - b.id) : orderTasks(view.shown);
+    // A fila só muda de ordem inteira: com filtro, "subir" trocaria com uma publicação que não está à vista.
+    const whole = view.shown.length === view.counts.social && options.canManageAll;
+    return <div className="task-gallery">
+      {ordered.map((task, index) => card(task, { cover: true, draggable: !mobile && !manual, position: manual ? { number: index + 1, up: whole && !reordering && index > 0, down: whole && !reordering && index < ordered.length - 1 } : null }))}
+    </div>;
+  };
+
+  const focusTitle = focus && (tab === 'done' ? doneTitle(focus, today) : FOCUS[focus]?.title || dayTitle(focus, today));
+  const lastWeek = tab === 'done' ? doneTowers(done.tasks || [], today) : null;
+  const doneTasks = tab === 'done' && done.tasks ? (focus ? done.tasks.filter(task => doneDay(task) === focus) : done.tasks) : null;
+  const shownCount = tab === 'done' ? doneTasks?.length : view?.shown.length;
+  const scoped = Boolean(focus || query || clientId || listId);
+  const activeList = options?.lists.find(list => String(list.id) === listId);
+  const canDeleteList = Boolean(activeList && (options.canManageAll || (!activeList.shared && activeList.ownerId === options.userId)));
+  const deleteList = async () => {
+    try {
+      await taskApi(`/lists/${activeList.id}`, { method: 'DELETE' });
+      toast.success(`Lista “${activeList.name}” excluída. As tarefas dela continuam aqui.`);
+      setListId('');
+      board.reload();
+    } catch (failure) { toast.error(failure.message); }
+  };
+  const chosenPerson = person && options?.users.find(item => item.id === person);
+  const error = tab === 'done' ? done.error || board.error : board.error;
+  const tabs = TASK_TABS.filter(item => !item.manager || isManager).map(item => ({ value: item.key, label: item.label, count: view?.counts[item.key] || undefined }));
+
+  // No celular, com dois seletores, a busca fica em uma linha e eles na de baixo.
+  const twoRows = tab === 'done' ? options?.canManageAll : tab === 'social' && options?.lists.length > 0;
+  const search = <SearchInput className={`min-w-0 flex-1 lg:w-40 lg:flex-none xl:w-60 ${!twoRows ? '' : tab === 'done' ? 'max-lg:order-first max-lg:basis-full' : 'max-lg:basis-[calc(100%-4rem)]'}`} label="Pesquisar tarefas" placeholder="Pesquisar" value={query} onChange={setQuery} onClear={() => setQuery('')} />;
+
+  let content;
+  if (tab === 'done') {
+    content = !doneTasks ? !error && <Skeleton /> : doneTasks.length ? <>
+      <DoneLog groups={groupDone(doneTasks, today)} busy={reopening} showAssignee={isManager && !person} onOpen={open} onReopen={reopen} />
+      {done.hasMore && !focus && <div className="mt-5 text-center"><Button variant="secondary" loading={done.loadingMore} onClick={done.more}>Mostrar mais antigas</Button></div>}
+    </> : <Empty title={scoped || doneKind || person ? 'Nada concluído com esses filtros' : 'Nada concluído ainda'} text={scoped || doneKind || person ? '' : 'O que você concluir fica guardado aqui, por dia.'} />;
+  } else if (!view) content = !error && <Skeleton />;
+  else if (scoped && !view.shown.length && !dragged) content = <Empty title={query ? `Nenhuma tarefa com “${query.trim()}”` : focus === 'late' ? 'Nada atrasado' : 'Nenhuma tarefa aqui'} text={focusDate ? 'Use o campo acima para criar uma já neste dia.' : ''} />;
+  else if (tab === 'social') content = view.shown.length ? renderQueue() : <Empty title="Nenhuma publicação na fila" text="Crie uma pelo campo acima ou pelo botão Publicação, na página do imóvel." />;
+  else if (tab === 'team' && !person) content = renderPeople();
+  else if (focus) content = <div className="task-gallery">{cards(orderTasks(view.shown))}</div>;
+  else content = renderTime();
+
+  return <DndContext sensors={sensors} collisionDetection={smallestUnderPointer} accessibility={{ screenReaderInstructions: { draggable: '' } }}
+    onDragStart={({ active }) => { setDragged(active.data.current.task); setBandHidden((bandRef.current?.getBoundingClientRect().bottom ?? 999) < 200); }} onDragEnd={drop} onDragCancel={() => setDragged(null)}>
+    <div className="task-page min-h-full">
+      <div ref={bandRef}><Band
+        tabs={<BandTabs label="Tarefas" value={tab} onChange={next => goTo({ tab: next })} tabs={tabs} />}
+        actions={!mobile && <Button variant="band" disabled={!options} onClick={openNew}><Plus size={18} aria-hidden="true" />{newTaskLabel}</Button>}
+      >
+        {chosenPerson && <p className="flex items-center gap-1 pt-2 text-sm text-marca-200 lg:pt-3">
+          <button type="button" onClick={() => goTo({ tab })} className="-ml-2 inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2 font-semibold text-white transition-colors hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"><ArrowLeft size={16} aria-hidden="true" />Toda a equipe</button>
+          <span>{tab === 'done' ? 'Concluídas por' : 'Quadro de'} <strong className="font-semibold text-white">{chosenPerson.nome}</strong></span>
+        </p>}
+        <div className="mt-2 grid gap-x-10 gap-y-3 lg:mt-4 xl:grid-cols-[minmax(0,1fr)_20rem] compact:mt-3 xl:compact:grid-cols-[minmax(0,1fr)_23.5rem]">
+          {tab === 'done' ? <WeekTowers done towers={lastWeek} focus={focus} onFocus={setFocus} empty={done.tasks ? 'Nada concluído nesta semana.' : ''} />
+            : view ? <WeekTowers towers={view.towers} focus={focus} onFocus={setFocus} dragging={Boolean(dragged)} empty={mobile || !view.chosen.length ? 'Nenhum dia marcado nesta semana.' : 'Nenhum dia marcado. Arraste uma tarefa até aqui e solte no dia em que ela vai ser feita.'} /> : <div className={`h-40 rounded-lg lg:h-[11.25rem] ${error ? '' : 'bg-white/5'}`} />}
+          {view && tab !== 'done' && <TaskFigures figures={view.figures} focus={focus} onFocus={setFocus} className="grid gap-1 self-end max-xl:auto-cols-fr max-xl:grid-flow-col xl:grid-cols-2" />}
+          {tab === 'done' && done.tasks && <p className="self-end px-3 pb-1.5 max-lg:px-2"><span className="block text-[13px] leading-5 text-marca-200">Concluídas nos últimos sete dias</span><span className="font-display block text-[1.375rem] font-semibold leading-7 tabular-nums">{lastWeek.reduce((sum, day) => sum + day.count, 0)}</span></p>}
         </div>
-        <div className="flex items-center gap-1"><FancySelect className="min-w-0 flex-1 lg:w-44 lg:flex-none" ariaLabel="Lista" value={listId} onChange={chooseList} options={listOptions} />{listMenu}</div>
-      </>}
-      {view === 'delegated' && <FancySelect className="lg:w-40" ariaLabel="Situação das tarefas delegadas" value={delegatedStatus} onChange={value => { setDelegatedStatus(value); restart(); }} options={[{ value: 'pending', label: 'Pendentes' }, { value: 'done', label: 'Concluídas' }, { value: 'all', label: 'Todas' }]} />}
-      {view === 'social' && <div className="flex gap-2">
-        <FancySelect className="min-w-0 flex-1 lg:w-44 lg:flex-none" ariaLabel="Ordenar publicações" value={socialOrder} onChange={value => { setSocialOrder(value); restart(); }} options={[{ value: 'date', label: 'Por data prevista' }, { value: 'manual', label: 'Ordem da fila' }]} />
-        <button type="button" aria-pressed={socialDone} onClick={() => { setSocialDone(value => !value); restart(); }} className={chipClass(socialDone)}>Concluídas</button>
-      </div>}
-      {(tab === 'social' || tab === 'done') && options?.canManageAll && <FancySelect className="lg:w-52" ariaLabel="Filtrar responsável" value={person} onChange={choosePerson} options={[{ value: '', label: 'Toda a equipe' }, ...userOptions.map(option => ({ ...option, disabled: false }))]} />}
-    </div>
-    {listForm && <form onSubmit={createList} className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl bg-white p-3">
-      <input required autoFocus maxLength={80} aria-label="Nome da lista" value={newList} onChange={event => setNewList(event.target.value)} placeholder="Nome da lista" className={`${inputClass} min-w-48 flex-1`} />
-      {options?.canManageAll && <label className="flex min-h-11 items-center gap-2 text-sm text-slate-700"><input type="checkbox" checked={shared} onChange={event => setShared(event.target.checked)} />Compartilhar com a equipe</label>}
-      <div className="flex gap-2"><button type="button" onClick={() => setListForm(false)} className="min-h-11 rounded-lg px-3 text-sm font-semibold text-slate-600 hover:bg-slate-100">Cancelar</button><button disabled={busy} className="min-h-11 rounded-lg bg-primary px-4 text-sm font-semibold text-white disabled:opacity-40">Criar lista</button></div>
-    </form>}
-    {view === 'social' && socialOrder === 'manual' && options?.canManageAll && !socialDone && <p className="px-1 text-[13px] text-gray-600">{canReorder ? 'Para mudar a ordem, use “Subir na fila” e “Descer na fila” no menu “…” de cada publicação.' : 'Limpe a pesquisa e os filtros para mudar a ordem da fila.'}</p>}
+      </Band></div>
 
-    {error && <p role="alert" className="rounded-xl bg-red-50 p-4 text-sm text-red-700">{error} <button type="button" onClick={() => { if (!options) setOptionsRevision(value => value + 1); reload(); }} className="font-semibold underline">Tentar novamente</button></p>}
-    {canQuickAdd && <TaskQuickAdd key={tab} placeholder={quickAddPlaceholder} label={view === 'social' ? 'Título da nova publicação' : 'Título da nova tarefa'} dateLabel={view === 'social' ? 'Data prevista' : 'Prazo'} people={options?.canManageAll ? userOptions : []} defaultPerson={person || String(options?.userId ?? '')} disabled={!options} onCreate={quickCreate} />}
+      <div className="mx-auto max-w-[1600px] px-3 py-3 lg:px-7 lg:pb-8 lg:pt-4 compact:px-4 compact:pt-3">
+        <div className="flex flex-wrap items-start gap-2">
+          {tab === 'done' ? <div className="flex min-w-0 max-lg:flex-1 lg:mr-auto">
+            <FancySelect className="w-52 max-lg:min-w-0 max-lg:flex-1" ariaLabel="Mostrar" value={doneKind} onChange={setDoneKind} options={DONE_KINDS.filter(kind => !kind.manager || isManager)} />
+          </div> : <div className="min-w-0 flex-1 max-lg:basis-full">
+            <TaskQuickAdd key={`${tab}-${person}-${focus}-${adding.key}`} today={today} days={view?.days || []} people={people.filter(item => item.isActive).map(item => ({ value: String(item.id), label: item.id === userId ? `${item.nome} (você)` : item.nome }))}
+              start={start} disabled={!view} onCreate={quickCreate} label={tab === 'social' ? 'Título da nova publicação' : 'Título da nova tarefa'} placeholder={tab === 'social' ? 'Nova publicação' : mobile ? 'Ligar para o cartório amanhã' : 'Nova tarefa. Pode dizer o dia: “Ligar para o cartório amanhã”'} />
+          </div>}
+          {search}
+          {tab === 'done' && options?.canManageAll && <FancySelect className="w-52 max-lg:min-w-0 max-lg:flex-1" ariaLabel="Concluídas por" value={String(person || '')} onChange={value => goTo({ tab, focus, person: Number(value) || null })} options={[{ value: '', label: 'Toda a equipe' }, ...options.users.map(item => ({ value: String(item.id), label: item.nome }))]} />}
+          {tab === 'social' && <FancySelect className={`w-36 max-lg:min-w-0 max-lg:flex-1 xl:w-44 ${twoRows ? 'max-lg:order-1 max-lg:basis-[40%]' : ''}`} ariaLabel="Ordenar publicações" value={queueOrder} onChange={setQueueOrder} options={[{ value: 'date', label: 'Por data' }, { value: 'manual', label: 'Ordem da fila' }]} />}
+          {tab !== 'done' && options?.lists.length > 0 && <div className={`flex max-lg:min-w-0 max-lg:flex-1 ${twoRows ? 'max-lg:order-1 max-lg:basis-[40%]' : ''}`}><FancySelect className="w-40 max-lg:min-w-0 max-lg:flex-1 xl:w-44" ariaLabel="Lista" value={listId} onChange={setListId} options={[{ value: '', label: 'Todas as listas' }, ...options.lists.map(list => ({ value: String(list.id), label: `${list.name}${list.shared ? ' (equipe)' : ''}` }))]} />{canDeleteList && <ListMenu list={activeList} onDelete={() => setDeletingList(true)} />}</div>}
+          {mobile && tab !== 'done' && <Button size="touch" disabled={!options} onClick={openNew} aria-label={`${newTaskLabel} com detalhes`} title={newTaskLabel}><Plus size={20} aria-hidden="true" /></Button>}
+        </div>
 
-    <div className="space-y-5">
-      {tab === 'day' && user?.role !== 'CORRETOR' && !search && <TodayAgenda inline />}
-      {loading ? loadingSkeleton : <>
-        {taskGroups.map(group => <section key={group.key} aria-labelledby={showGroupTitles ? `task-group-${group.key}` : undefined}>
-          {/* Com mais de uma página, a contagem do grupo seria só a desta página: fica de fora. */}
-          {showGroupTitles && <h3 id={`task-group-${group.key}`} className={`font-wide mb-2 flex items-baseline gap-1.5 px-1 text-sm font-semibold ${groupTitleClass[group.tone] || 'text-slate-700'}`}>{group.label}{!(data?.pages > 1) && <span className="font-normal tabular-nums">{group.items.length}</span>}</h3>}
-          {grid
-            ? <div className="grid grid-cols-2 items-start gap-3">{groupColumns(group.items).map((column, index) => <div key={index} className="min-w-0 space-y-3">{column.map(item => renderTask(item, group.key))}</div>)}</div>
-            : <div className="divide-y divide-slate-100 rounded-xl bg-white">{group.items.map(item => renderTask(item, group.key))}</div>}
-        </section>)}
-        {data && !data.tasks.length && !error && <div className="px-6 py-12 text-center">
-          <EmptyIcon size={26} aria-hidden="true" className={`mx-auto mb-3 ${empty.success ? 'text-emerald-600' : 'text-primary'}`} />
-          <p className="font-semibold text-slate-900">{empty.title}</p>
-          <p className="mx-auto mt-1 max-w-sm text-sm leading-6 text-slate-600">{empty.text}</p>
-          {filtered && <button type="button" onClick={clearFilters} className="mt-2 min-h-11 rounded-lg px-3 text-sm font-semibold text-primary hover:bg-primary/5">Limpar pesquisa e filtros</button>}
-          {!filtered && view === 'day' && mineCount > 0 && <button type="button" onClick={() => openTab('mine')} className="mt-2 min-h-11 rounded-lg px-3 text-sm font-semibold text-primary hover:bg-primary/5">{mineCount === 1 ? 'Ver sua tarefa pendente' : `Ver suas ${mineCount} tarefas pendentes`}</button>}
+        {error && <p role="alert" className="mt-3 rounded-xl bg-red-50 p-4 text-sm text-red-700">{error} <button type="button" onClick={() => { board.reload(); done.retry(); }} className="font-semibold underline">Tentar novamente</button></p>}
+        {board.hidden > 0 && <p className="mt-3 text-sm text-slate-600">São muitas tarefas pendentes: {board.hidden} mais distantes não aparecem aqui.</p>}
+
+        {(focus || clientId) && <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1">
+          <h2 className="font-display text-lg font-semibold leading-7 text-slate-900">{focusTitle || 'Tarefas do cliente'}{shownCount > 0 && <span className="ml-2 text-base font-normal tabular-nums tracking-normal text-slate-600 [font-stretch:100%]">{shownCount}</span>}</h2>
+          {clientId && <span className="inline-flex min-h-9 items-center gap-1 rounded-lg bg-primary/10 pl-3 text-sm text-primary">{client?.nome || 'Cliente'}<button type="button" aria-label="Mostrar tarefas de todos os clientes" onClick={() => setParams(current => { const next = new URLSearchParams(current); next.delete('client'); if (tab !== 'mine') next.set('view', tab); return next; }, { replace: true })} className="flex h-9 w-9 items-center justify-center rounded-lg hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"><X size={15} aria-hidden="true" /></button></span>}
+          {focus && <button type="button" onClick={() => setFocus('')} className="min-h-9 rounded-lg px-2 text-sm font-semibold text-primary hover:bg-primary/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">Mostrar todas</button>}
         </div>}
-      </>}
+
+        <div className={focus || clientId ? 'mt-2' : 'mt-5 compact:mt-4'}>{content}</div>
+      </div>
     </div>
-    {data?.pages > 1 && <div className="flex items-center justify-center gap-2 text-sm text-slate-700">
-      <button type="button" disabled={loading || data.page <= 1} onClick={() => { setPage(data.page - 1); setLoading(true); }} aria-label="Página anterior" className="flex h-11 w-11 items-center justify-center rounded-lg hover:bg-slate-100 disabled:opacity-40"><ArrowLeft size={18} /></button>
-      <span className="tabular-nums">Página {data.page} de {data.pages}</span>
-      <button type="button" disabled={loading || data.page >= data.pages} onClick={() => { setPage(data.page + 1); setLoading(true); }} aria-label="Próxima página" className="flex h-11 w-11 items-center justify-center rounded-lg hover:bg-slate-100 disabled:opacity-40"><ArrowRight size={18} /></button>
-    </div>}
-    </div>
-    <ConfirmModal isOpen={confirmDeleteList && canDeleteList} onClose={() => setConfirmDeleteList(false)} onConfirm={deleteActiveList} title="Excluir lista?" message={`A lista “${activeList?.name || ''}” será excluída. As tarefas dela não são apagadas: continuam em Tarefas, sem lista.`} confirmText="Excluir lista" confirmColor="red" />
-    {editor && options && <TaskEditor key={editor.id || 'new'} task={editor.new ? null : editor} options={options} initialClient={initialClient} initialList={listId} initialDay={view === 'day'} initialSocial={view === 'social'} initialProperty={initialProperty} requireDelegation={Boolean(editor.new && view === 'delegated')} onClose={closeEditor} onSaved={reload} />}
-  </div>;
+
+    {dragged && bandHidden && <DayDropBar days={view.days} />}
+    <DragOverlay dropAnimation={null}>{dragged && <DraggedTask task={dragged} />}</DragOverlay>
+    <ConfirmModal isOpen={deletingList && canDeleteList} onClose={() => setDeletingList(false)} onConfirm={deleteList} title="Excluir lista?" message={`A lista “${activeList?.name || ''}” será excluída. As tarefas dela não são apagadas: continuam em Tarefas, sem lista.`} confirmText="Excluir lista" confirmColor="red" />
+    {editor && options && view && <TaskEditor key={editor.task?.id || 'new'} task={editor.task || null} initial={editor.initial} options={options} days={view.days} onClose={closeEditor} onConflict={board.reload} onListsChanged={board.reload} onRemove={board.remove}
+      onSaved={(saved, { created }) => { board.accept(saved); if (created && saved.status !== 'DONE') announceCreated(saved); }} />}
+  </DndContext>;
 }
+
+const Empty = ({ title, text }) => <div className="px-1 py-6">
+  <p className="font-semibold text-slate-900">{title}</p>
+  {text && <p className="mt-1 max-w-md text-sm leading-6 text-slate-600">{text}</p>}
+</div>;

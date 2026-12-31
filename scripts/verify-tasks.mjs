@@ -323,6 +323,13 @@ test('API com PostgreSQL: isolamento por perfil, clientes, listas, versões e de
     assert.equal((await request(admin, `/properties/${propertyId}/publication-check`)).data.tasks.length, 0);
     assert.equal((await request(vanessa, '?view=social')).data.total, 1);
     assert.equal((await request(vanessa, '?view=social&status=done')).data.tasks[0].id, postA.id);
+    // Recortes das concluídas: só publicações, só o que a pessoa delegou.
+    assert.deepEqual((await request(admin, `?view=done&category=SOCIAL&q=${prefix}`)).data.tasks.map(item => item.id), [postA.id]);
+    assert.equal((await request(admin, `?view=done&category=GENERAL&q=${prefix}`)).data.tasks.some(item => item.id === postA.id), false);
+    assert.deepEqual((await request(admin, `?view=done&delegated=1&category=SOCIAL&q=${prefix}`)).data.tasks.map(item => item.id), [postA.id]);
+    assert.equal((await request(secondAdmin, `?view=done&delegated=1&q=${prefix}`)).data.total, 0);
+    assert.equal((await request(vanessa, '?view=done&delegated=1')).status, 403);
+    assert.equal((await request(admin, '?category=outra')).status, 400);
     assert.equal((await request(admin, `/${postA.id}/social-order`, 'PATCH', { version: postA.version, direction: 'down' })).status, 404);
     // Removing an optional property must preserve the publication task.
     await prisma.property.delete({ where: { id: propertyId } }); propertyId = null;

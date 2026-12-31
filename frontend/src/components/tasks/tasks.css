@@ -1,0 +1,29 @@
+/* Tarefas: o quadro. As colunas dividem a largura; no celular viram seções, uma embaixo da outra. */
+.task-board { display: grid; gap: 24px 16px; align-items: start; }
+.task-board > * { min-width: 0; }
+.task-gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(17.5rem, 100%), 1fr)); gap: 12px; align-items: start; }
+
+.task-column-head { display: flex; align-items: center; gap: 8px; min-height: 40px; margin-bottom: 8px; padding: 0 4px; border-top: 3px solid var(--tone); }
+.task-column-head[data-tone="today"] { --tone: #15466a; }
+.task-column-head[data-tone="late"] { --tone: #c8501e; }
+.task-column-head[data-tone="next"] { --tone: #6aa4d6; }
+.task-column-head[data-tone="none"] { --tone: #bec5cc; }
+/* Aguardando: o hachurado dos prédios, no traço da coluna. */
+.task-column-head[data-tone="waiting"] { --tone: transparent; border-image: repeating-linear-gradient(114deg, #3c79ab 0 3px, transparent 3px 7px) 3; }
+:root[data-theme="dark"] .task-column-head[data-tone="today"] { --tone: #abceec; }
+:root[data-theme="dark"] .task-column-head[data-tone="late"] { --tone: #df7547; }
+:root[data-theme="dark"] .task-column-head[data-tone="none"] { --tone: #49565c; }
+
+/* Dentro da linha de nova tarefa, a pessoa é um campo entre outros: sem moldura própria. */
+.task-quick-add .ui-select-trigger { height: 36px; border-color: transparent; box-shadow: none; font-size: 13px; font-weight: 600; }
+
+/* A coluna que vai receber a tarefa: a área toda, sem mexer no tamanho dela. */
+.task-column { border-radius: 8px; }
+.task-column[data-over] { background: rgb(var(--primary-rgb) / .09); box-shadow: 0 0 0 8px rgb(var(--primary-rgb) / .09); }
+
+@media (min-width: 1024px) {
+    .task-board { grid-template-columns: repeat(var(--columns), minmax(0, 1fr)); }
+    .task-column { min-height: 16rem; }
+    /* Na equipe as colunas têm largura mínima e o quadro rola para o lado quando há muita gente. */
+    .task-board-wide { grid-template-columns: repeat(var(--columns), minmax(17rem, 1fr)); overflow-x: auto; margin: 0 -8px; padding: 0 8px 12px; }
+}

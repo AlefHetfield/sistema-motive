@@ -710,6 +710,14 @@
   color: #f29ca9;
 }
 
+/* Ações de excluir que trocam a cor do próprio botão. */
+:root[data-theme="dark"] :where(
+  [class~="!text-red-600"],
+  [class~="!text-red-700"]
+):not(:where([data-theme-surface="paper"], [data-theme-surface="paper"] *, .gm-style, .gm-style *)) {
+  color: #f29ca9 !important;
+}
+
 :root[data-theme="dark"] :where(
   [class~="border-red-100"],
   [class~="border-red-200"],
