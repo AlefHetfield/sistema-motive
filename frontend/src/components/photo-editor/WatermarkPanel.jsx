@@ -3,7 +3,7 @@ import { RotateCcw } from 'lucide-react';
 import { WATERMARK_DEFAULTS, WATERMARK_OPACITY, WATERMARK_POSITIONS, WATERMARK_SIZE, isDefaultWatermarkStyle } from '../../utils/watermark';
 
 const percent = value => `${Math.round(value * 100)}%`;
-const linkButton = 'inline-flex min-h-9 items-center gap-1.5 rounded-lg text-sm font-bold text-primary hover:underline focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/20 disabled:cursor-default disabled:text-gray-400 disabled:no-underline';
+const linkButton = 'inline-flex min-h-9 items-center gap-1.5 rounded-lg text-sm font-semibold text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 disabled:cursor-default disabled:text-gray-400 disabled:no-underline';
 
 function Slider({ id, label, value, limits, disabled, onChange }) {
   return <div className="grid grid-cols-[1fr_auto] items-center gap-x-3">
@@ -29,7 +29,7 @@ function PositionGrid({ value, disabled, onChange, labelledBy }) {
     buttons.current[WATERMARK_POSITIONS.indexOf(next)]?.focus();
   };
   return <div role="radiogroup" aria-labelledby={labelledBy} onKeyDown={disabled ? undefined : handleKey}
-    className="grid aspect-[4/3] w-[132px] shrink-0 grid-cols-3 grid-rows-3 rounded-lg border border-slate-200 bg-slate-50 p-0.5">
+    className="grid aspect-[4/3] w-[132px] shrink-0 grid-cols-3 grid-rows-3 rounded-lg bg-slate-50 p-0.5">
     {WATERMARK_POSITIONS.map((item, index) => {
       const checked = item.id === value;
       return <button key={item.id} ref={element => { buttons.current[index] = element; }} type="button" role="radio" aria-checked={checked} aria-label={item.label} title={item.label}
@@ -49,12 +49,12 @@ export default function WatermarkPanel({ settings, onChange, disabled = false })
   return <section className="space-y-3 border-t border-slate-100 pt-5" aria-labelledby={`${baseId}-title`}>
     <div className="flex items-start justify-between gap-3">
       <div className="min-w-0">
-        <h2 id={`${baseId}-title`} className="text-sm font-bold text-gray-900">Marca d'água</h2>
+        <h2 id={`${baseId}-title`} className="text-base font-semibold text-slate-900 font-wide">Marca d'água</h2>
         <p id={`${baseId}-status`} className="mt-0.5 text-xs leading-5 text-gray-500">{on ? 'As fotos baixadas saem com o logo da Motive.' : 'Coloca o logo da Motive nas fotos que você baixar.'}</p>
       </div>
       <button type="button" role="switch" aria-checked={on} aria-labelledby={`${baseId}-title`} aria-describedby={`${baseId}-status`} disabled={disabled}
         onClick={() => onChange({ enabled: !on })}
-        className={`relative mt-0.5 inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/25 disabled:cursor-not-allowed disabled:opacity-60 ${on ? 'bg-primary' : 'bg-slate-300'}`}>
+        className={`relative mt-0.5 inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 disabled:cursor-not-allowed disabled:opacity-60 ${on ? 'bg-primary' : 'bg-slate-300'}`}>
         <span aria-hidden="true" className={`inline-block h-5 w-5 rounded-full bg-[#fff] shadow transition-transform ${on ? 'translate-x-[22px]' : 'translate-x-0.5'}`} />
       </button>
     </div>

@@ -12,7 +12,7 @@ import CropOverlay from '../components/photo-editor/CropOverlay';
 import BlurOverlay from '../components/photo-editor/BlurOverlay';
 import SharePhotosDialog from '../components/photo-editor/SharePhotosDialog';
 import ConfirmModal from '../components/ConfirmModal';
-import { surfaceClass } from '../components/ui/styles';
+import { optionClass } from '../components/ui/styles';
 import useMobileLayout from '../hooks/useMobileLayout';
 import useStageZoom from '../hooks/useStageZoom';
 import { useDelayedFlag } from '../hooks/useDelayedFlag';
@@ -115,7 +115,7 @@ function SaveStatus({ photo, saveState, saved, onRetry }) {
   if (photo.source === 'local') return <p className={`${line} text-gray-500`}>Foto do computador: os ajustes não ficam salvos. Baixe ao terminar.</p>;
   if (saveState === 'error') {
     return <p role="alert" className={`${line} text-amber-800`}><CloudAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-      <span>Não foi possível salvar os ajustes no imóvel. <button type="button" onClick={onRetry} className="font-bold underline">Tentar de novo</button></span></p>;
+      <span>Não foi possível salvar os ajustes no imóvel. <button type="button" onClick={onRetry} className="font-semibold underline">Tentar de novo</button></span></p>;
   }
   if (saveState === 'saving') return <p className={`${line} text-gray-500`}><LoaderCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 motion-safe:animate-spin" aria-hidden="true" />Salvando no imóvel…</p>;
   const entry = saved.get(photo.driveId);
@@ -127,7 +127,7 @@ function SaveStatus({ photo, saveState, saved, onRetry }) {
 
 function Section({ title, action, children }) {
   return <section className="space-y-3 border-t border-slate-100 pt-5 first:border-t-0 first:pt-0">
-    <div className="flex items-center justify-between gap-3"><h2 className="text-sm font-bold text-gray-900">{title}</h2>{action}</div>
+    <div className="flex items-center justify-between gap-3"><h2 className="text-base font-semibold text-slate-900 font-wide">{title}</h2>{action}</div>
     {children}
   </section>;
 }
@@ -854,7 +854,7 @@ export default function PhotoEditor() {
   };
 
   if (!supported) {
-    return <div className={`${surfaceClass} mx-auto max-w-xl p-6 text-sm text-gray-600`} role="alert">
+    return <div className="mx-auto mt-4 max-w-xl rounded-xl bg-white p-6 text-sm text-slate-600" role="alert">
       Este navegador não consegue tratar fotos aqui. Abra o sistema no Chrome, Edge, Firefox ou Safari atualizados.
     </div>;
   }
@@ -862,8 +862,8 @@ export default function PhotoEditor() {
   const allLabel = exportState?.kind === 'all' ? `Gerando ${exportState.done + 1} de ${exportState.total}…` : `Baixar todas (.zip)${exportable.length ? ` · ${exportable.length}` : ''}`;
   const presetPicker = <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Tamanho das fotos">
     {EXPORT_PRESETS.map(option => <button key={option.id} type="button" role="radio" aria-checked={presetId === option.id} disabled={busy} onClick={() => setPresetId(option.id)}
-      className={`min-h-14 rounded-xl border-2 px-3 py-2 text-left transition focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/20 disabled:opacity-60 ${presetId === option.id ? 'border-[#C08C35] bg-amber-50' : 'border-slate-200 bg-white hover:border-slate-300'}`}>
-      <span className="block text-sm font-bold text-gray-900">{option.label}</span>
+      className={`min-h-14 px-3 py-2 ${optionClass(presetId === option.id)}`}>
+      <span className="block text-sm font-semibold text-gray-900">{option.label}</span>
       <span className="block text-xs text-gray-500">{option.detail}</span>
     </button>)}
   </div>;
@@ -881,27 +881,26 @@ export default function PhotoEditor() {
   const emptyStage = propertyLoading
     ? <p className="flex items-center gap-2 text-sm text-slate-300"><LoaderCircle className="h-5 w-5 motion-safe:animate-spin" aria-hidden="true" />Buscando as fotos do imóvel…</p>
     : <div className="max-w-md px-6 text-center">
-      <span className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-white/10 text-[#E2B867]"><WandSparkles className="h-7 w-7" aria-hidden="true" /></span>
-      <p className="text-xl font-bold text-white [text-wrap:balance]">Fotos do anúncio prontas em segundos</p>
+      <p className="text-2xl font-semibold leading-8 text-[#fff] [text-wrap:balance] font-wide">Fotos do anúncio prontas em segundos</p>
       <p className="mt-2 text-sm leading-6 text-slate-300">Escolha um imóvel para abrir as fotos dele (da pasta do Drive ou do álbum do Google Fotos), ou envie fotos do celular ou do computador. O editor clareia, recupera as janelas, corrige a cor e endireita. As fotos originais não mudam.</p>
       <Button ref={startButtonRef} className="mt-5" onClick={() => fileInputRef.current?.click()}><ImagePlus className="h-4 w-4" aria-hidden="true" />Enviar fotos</Button>
-      {!mobile && <p className="mt-3 text-xs text-slate-400">ou arraste as fotos para cá</p>}
+      {!mobile && <p className="mt-3 text-xs text-slate-500">ou arraste as fotos para cá</p>}
     </div>;
 
-  return <div className={`mx-auto grid w-full max-w-7xl gap-5 lg:grid-cols-[minmax(0,1fr)_360px] lg:items-start ${mobile ? 'pb-24' : ''}`}>
-    <section className={`${surfaceClass} relative overflow-hidden lg:sticky lg:top-4`} aria-label="Foto em edição"
+  return <div className={`mx-auto grid w-full max-w-[1600px] gap-4 px-3 pt-3 lg:grid-cols-[minmax(0,1fr)_360px] lg:items-start lg:px-7 lg:pb-7 lg:pt-4 compact:px-4 compact:pt-3 ${mobile ? 'pb-24' : ''}`}>
+    <section className={`rounded-xl bg-white relative overflow-hidden lg:sticky lg:top-4`} aria-label="Foto em edição"
       onDragOver={event => { event.preventDefault(); setDropOver(true); }} onDragLeave={event => { if (!event.currentTarget.contains(event.relatedTarget)) setDropOver(false); }} onDrop={handleDrop}>
       {current && <header className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-3 py-2 sm:px-4">
         <div className="min-w-0">
-          <p className="truncate text-sm font-bold text-gray-900" title={current.name}>{current.name}</p>
+          <p className="truncate text-sm font-semibold text-gray-900" title={current.name}>{current.name}</p>
           <p className="text-xs text-gray-500">{current.hidden ? 'Fora do anúncio' : `Foto ${listedIndex + 1} de ${listed.length}`}{current.previewOnly ? ' · HEIC: editada pela prévia do Drive (2048 px)' : ''}</p>
         </div>
         <div className="flex items-center gap-2">
-          {photos.length > 1 && <div role="group" aria-label="Trocar de foto" className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-0.5">
+          {photos.length > 1 && <div role="group" aria-label="Trocar de foto" className="inline-flex rounded-lg bg-slate-100 p-0.5">
             {[{ step: -1, key: 'ArrowLeft', label: 'Foto anterior', arrow: '←', icon: <ChevronLeft className="h-4 w-4" aria-hidden="true" />, off: currentIndex <= 0 },
               { step: 1, key: 'ArrowRight', label: 'Próxima foto', arrow: '→', icon: <ChevronRight className="h-4 w-4" aria-hidden="true" />, off: currentIndex >= photos.length - 1 }].map(({ step, key, label, arrow, icon, off }) =>
               <button key={key} type="button" disabled={off} onClick={() => goTo(step)} aria-label={label} aria-keyshortcuts={key} title={`${label} (${arrow})`}
-                className="grid min-h-9 w-9 place-items-center rounded-[10px] text-gray-500 transition hover:bg-white hover:text-gray-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 disabled:cursor-default disabled:opacity-40 disabled:hover:bg-transparent">
+                className="grid min-h-9 w-9 place-items-center rounded-md text-slate-600 transition hover:bg-white hover:text-gray-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 disabled:cursor-default disabled:opacity-40 disabled:hover:bg-transparent">
                 {icon}
               </button>)}
           </div>}
@@ -922,7 +921,7 @@ export default function PhotoEditor() {
             <Button variant="secondary" size="sm" className="mt-3" onClick={() => retryPhoto(current)}>Tentar de novo</Button>
           </div>}
         </> : emptyStage}
-        {dropOver && <div className="pointer-events-none absolute inset-3 grid place-items-center rounded-xl border-[3px] border-dashed border-[#C08C35] bg-slate-950/60 text-lg font-bold text-white">Solte as fotos aqui</div>}
+        {dropOver && <div className="pointer-events-none absolute inset-3 grid place-items-center rounded-lg border-[3px] border-dashed border-menta bg-slate-950/60 text-lg font-semibold text-[#fff]">Solte as fotos aqui</div>}
       </div>
       {current && <StageToolbar tool={tool} onTool={openTool} disabled={!stageReady || !settings || busy} original={original} zoom={zoom} history={{ undo, redo }}
         cropped={Boolean(settings?.crop)} blurCount={settings?.blurs.length || 0}
@@ -935,26 +934,26 @@ export default function PhotoEditor() {
       <input ref={fileInputRef} type="file" accept="image/*" multiple className="hidden" onChange={event => { addFiles(event.target.files); event.target.value = ''; }} />
     </section>
 
-    <div className={`${surfaceClass} space-y-5 p-4 sm:p-5`}>
-      <Section title="Imóvel" action={property && <Link to={`/properties-map?property=${property.id}`} className="text-xs font-bold text-primary hover:underline">Ver no mapa</Link>}>
+    <div className="space-y-5 rounded-xl bg-white px-4 py-5 sm:px-5">
+      <Section title="Imóvel" action={property && <Link to={`/properties-map?property=${property.id}`} className="text-xs font-semibold text-primary hover:underline">Ver no mapa</Link>}>
         <TaskPropertyPicker property={property} onSelect={selectProperty} showSelectedProperty={false} />
-        {propertyId && <div className="flex items-start gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3">
+        {propertyId && <div className="flex items-start gap-3 rounded-lg bg-slate-50 p-3">
           <Home className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
           <div className="min-w-0 flex-1 text-sm" aria-live="polite">
             {propertyLoading ? <p className="flex items-center gap-2 text-gray-500"><LoaderCircle className="h-4 w-4 motion-safe:animate-spin" aria-hidden="true" />Carregando imóvel e fotos…</p>
               : property ? <>
-                <p className="break-words font-bold text-gray-900">{property.title}</p>
+                <p className="break-words font-semibold text-gray-900">{property.title}</p>
                 <p className="text-xs text-gray-500">{[property.code, property.neighborhood, property.city].filter(Boolean).join(' · ')}</p>
                 {drive.status === 'ok' && <p className="mt-1 text-xs text-gray-500">{drive.files.length} {drive.files.length === 1 ? 'foto' : 'fotos'} {photoSourceNames(property.driveFolderUrl).inPlace}</p>}
               </> : <p className="text-red-600">{propertyError || 'Imóvel não encontrado.'}</p>}
           </div>
-          <button type="button" onClick={() => selectProperty(null)} aria-label="Desvincular imóvel" title="Desvincular imóvel" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-gray-400 hover:bg-slate-200 hover:text-gray-700"><X className="h-4 w-4" /></button>
+          <button type="button" onClick={() => selectProperty(null)} aria-label="Desvincular imóvel" title="Desvincular imóvel" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-200 hover:text-gray-700"><X className="h-4 w-4" /></button>
         </div>}
-        {property && photoSourceNotice(drive.status, property.driveFolderUrl) && <div role="status" className="flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs leading-5 text-amber-900">
+        {property && photoSourceNotice(drive.status, property.driveFolderUrl) && <div role="status" className="flex items-start gap-2.5 rounded-lg bg-amber-50 p-3 text-xs leading-5 text-amber-900">
           <FolderOpen className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
           <p>
             {photoSourceNotice(drive.status, property.driveFolderUrl, 'envie as fotos do computador')}{drive.status === 'error' && drive.message ? ` ${drive.message}` : ''}
-            {(drive.status === 'missing' || drive.status === 'unreachable') && <> <Link to={`/properties-map?property=${property.id}`} className="font-bold underline">Abrir o imóvel</Link></>}
+            {(drive.status === 'missing' || drive.status === 'unreachable') && <> <Link to={`/properties-map?property=${property.id}`} className="font-semibold underline">Abrir o imóvel</Link></>}
           </p>
         </div>}
         {!photos.length && <Button variant="secondary" size="sm" className="w-full" onClick={() => fileInputRef.current?.click()}><ImagePlus className="h-4 w-4" aria-hidden="true" />Enviar fotos do computador ou celular</Button>}
@@ -963,8 +962,8 @@ export default function PhotoEditor() {
       <Section title="Como as fotos saem">
         <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Como as fotos saem">
           {OUTPUTS.map(({ id, label, detail, icon }) => { const Icon = icon; return <button key={id} type="button" role="radio" aria-checked={output === id} disabled={busy} onClick={() => setOutput(id)}
-            className={`min-h-14 rounded-xl border-2 px-3 py-2 text-left transition focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/20 disabled:opacity-60 ${output === id ? 'border-[#C08C35] bg-amber-50' : 'border-slate-200 bg-white hover:border-slate-300'}`}>
-            <span className="flex items-center gap-1.5 text-sm font-bold text-gray-900"><Icon className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />{label}</span>
+            className={`min-h-14 px-3 py-2 ${optionClass(output === id)}`}>
+            <span className="flex items-center gap-1.5 text-sm font-semibold text-gray-900"><Icon className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />{label}</span>
             <span className="block text-xs text-gray-500">{detail}</span>
           </button>; })}
         </div>
@@ -999,6 +998,6 @@ export default function PhotoEditor() {
       message={`${localCount === 1 ? 'A foto enviada do computador vai sair da edição, e os ajustes dela se perdem' : `As ${localCount} fotos enviadas do computador vão sair da edição, e os ajustes delas se perdem`}. Baixe antes o que quiser guardar.${property ? ' As fotos do imóvel continuam com os ajustes salvos nele.' : ''}`} />
     {share && <SharePhotosDialog state={share} count={exportable.length} onClose={closeShare} onAll={prepareShare} onShare={shareBatch} onZip={zipShared}
       onOne={() => { closeShare(); exportCurrent(true); }} />}
-    {mobile && <div className="mobile-safe-bottom fixed inset-x-0 bottom-0 z-[60] border-t border-slate-200 bg-white/95 px-4 pt-3 shadow-[0_-8px_24px_rgba(15,23,42,.08)] backdrop-blur">{exportButtons}</div>}
+    {mobile && <div className="mobile-safe-bottom fixed inset-x-0 bottom-0 z-[60] border-t border-slate-200 bg-white px-4 pt-3">{exportButtons}</div>}
   </div>;
 }

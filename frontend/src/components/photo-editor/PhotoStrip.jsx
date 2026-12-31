@@ -5,7 +5,7 @@ import { CSS } from '@dnd-kit/utilities';
 import { AlertTriangle, Camera, Check, CloudAlert, CloudCheck, Eye, EyeOff, ListRestart, LoaderCircle, Plus, RotateCcw, SlidersHorizontal, Star, X } from 'lucide-react';
 import { PHOTO_ISSUES, REDO_REASONS, isDefaultSettings, photoHealth, photoIssues } from '../../utils/photoEnhance';
 
-const footerButton = 'inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-lg px-2 text-xs font-bold text-gray-500 transition hover:bg-slate-100 hover:text-gray-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 disabled:cursor-not-allowed disabled:opacity-50';
+const footerButton = 'inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-lg px-2 text-xs font-semibold text-gray-500 transition hover:bg-slate-100 hover:text-gray-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 disabled:cursor-not-allowed disabled:opacity-50';
 
 export function IssueDots({ issues, className = '' }) {
   if (!issues.length) return null;
@@ -29,19 +29,19 @@ function Thumb({ photo, position, cover, selected, exporting, exported, locked, 
   return <li ref={setNodeRef} style={{ transform: CSS.Translate.toString(transform), transition }} className={`relative shrink-0 ${isDragging ? 'z-10 opacity-80' : ''}`}>
     <button type="button" {...listeners} onClick={() => (failed ? onRetry(photo) : onSelect(photo.key))} aria-current={selected ? 'true' : undefined}
       aria-label={`${listed ? `Foto ${position + 1}${cover ? ' (capa)' : ''}` : 'Fora do anúncio'}: ${photo.name}, ${description}${redo.length ? `, melhor refazer (${redo.map(id => REDO_REASONS[id].label).join(', ')})` : ''}${photo.fresh ? ', nova na pasta' : ''}${edited ? ', com ajustes seus' : ''}${failed ? '. Tentar de novo' : ''}`} title={`${photo.name}${failed ? ` · ${photo.error}` : ''}`}
-      className={`relative block h-16 w-24 overflow-hidden rounded-lg bg-slate-200 transition focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/30 sm:h-[4.5rem] sm:w-28 ${listed && !locked ? 'cursor-grab active:cursor-grabbing' : ''} ${selected ? 'ring-[3px] ring-[#C08C35]' : 'ring-1 ring-slate-200 hover:ring-2 hover:ring-slate-300'}`}>
+      className={`relative block h-16 w-24 overflow-hidden rounded-lg bg-slate-200 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 sm:h-[4.5rem] sm:w-28 ${listed && !locked ? 'cursor-grab active:cursor-grabbing' : ''} ${selected ? 'ring-[3px] ring-primary' : 'ring-1 ring-slate-200 hover:ring-2 hover:ring-slate-300'}`}>
       {photo.thumbUrl && <img src={photo.thumbUrl} alt="" draggable="false" className={`h-full w-full object-cover ${failed ? 'opacity-40' : listed ? '' : 'opacity-40 grayscale'}`} />}
       {loading && <span className="absolute inset-0 grid place-items-center bg-slate-100/70"><LoaderCircle className="h-5 w-5 text-primary motion-safe:animate-spin" aria-hidden="true" /></span>}
-      {failed && <span className="absolute inset-0 flex flex-col items-center justify-center gap-0.5 bg-slate-100/80 text-[10px] font-bold text-amber-800"><AlertTriangle className="h-4 w-4" aria-hidden="true" /><span className="inline-flex items-center gap-1"><RotateCcw className="h-3 w-3" aria-hidden="true" />Tentar de novo</span></span>}
+      {failed && <span className="absolute inset-0 flex flex-col items-center justify-center gap-0.5 bg-slate-100/80 text-[10px] font-semibold text-amber-800"><AlertTriangle className="h-4 w-4" aria-hidden="true" /><span className="inline-flex items-center gap-1"><RotateCcw className="h-3 w-3" aria-hidden="true" />Tentar de novo</span></span>}
       {exporting && <span className="absolute inset-0 grid place-items-center bg-slate-950/45"><LoaderCircle className="h-5 w-5 text-white motion-safe:animate-spin" aria-hidden="true" /></span>}
       {exported && !exporting && <span className="absolute right-1 top-1 grid h-5 w-5 place-items-center rounded-full bg-emerald-600 text-white shadow"><Check className="h-3 w-3" aria-hidden="true" /></span>}
       <IssueDots issues={issues} className="absolute bottom-1.5 left-1.5" />
       <span aria-hidden="true" className="absolute left-1 top-1 flex items-center gap-1">
-        {redo.length > 0 && !loading && !failed && <span title={`Melhor refazer: ${redo.map(id => REDO_REASONS[id].label).join(', ')}`} className="grid h-5 w-5 place-items-center rounded-full bg-red-600 text-[#fff] shadow"><Camera className="h-3 w-3" /></span>}
-        {cover && <span className="rounded bg-[#C08C35] px-1.5 py-0.5 text-[10px] font-bold text-[#fff] shadow">Capa</span>}
-        {photo.fresh && listed && <span className="rounded bg-emerald-600 px-1.5 py-0.5 text-[10px] font-bold text-[#fff] shadow">Nova</span>}
+        {redo.length > 0 && !loading && !failed && <span title={`Melhor refazer: ${redo.map(id => REDO_REASONS[id].label).join(', ')}`} className="grid h-5 w-5 place-items-center rounded-full bg-amber-600 text-[#fff]"><Camera className="h-3 w-3" /></span>}
+        {cover && <span className="rounded bg-mata-700 px-1.5 py-0.5 text-[10px] font-semibold text-[#fff]">Capa</span>}
+        {photo.fresh && listed && <span className="rounded bg-menta px-1.5 py-0.5 text-[10px] font-semibold text-mata-800">Nova</span>}
       </span>
-      {edited && <span title="Com ajustes seus" className="absolute bottom-1 right-1 grid h-5 w-5 place-items-center rounded-full bg-white/95 text-primary shadow"><SlidersHorizontal className="h-3 w-3" aria-hidden="true" /></span>}
+      {edited && <span title="Com ajustes seus" className="absolute bottom-1 right-1 grid h-5 w-5 place-items-center rounded-full bg-white text-primary shadow"><SlidersHorizontal className="h-3 w-3" aria-hidden="true" /></span>}
     </button>
     {listed
       ? <button type="button" disabled={locked} onClick={() => onRemove(photo)} aria-label={drive ? `Deixar ${photo.name} fora do anúncio` : `Tirar ${photo.name} da edição`}
@@ -56,14 +56,14 @@ function Thumb({ photo, position, cover, selected, exporting, exported, locked, 
 
 // Onde está a ordem das fotos do imóvel.
 function OrderStatus({ state, onRetry }) {
-  if (state === 'error') return <span role="alert" className="inline-flex items-center gap-1 text-amber-800"><CloudAlert className="h-3.5 w-3.5" aria-hidden="true" />A ordem não foi salva. <button type="button" onClick={onRetry} className="font-bold underline">Tentar de novo</button></span>;
+  if (state === 'error') return <span role="alert" className="inline-flex items-center gap-1 text-amber-800"><CloudAlert className="h-3.5 w-3.5" aria-hidden="true" />A ordem não foi salva. <button type="button" onClick={onRetry} className="font-semibold underline">Tentar de novo</button></span>;
   if (state === 'saving') return <span className="inline-flex items-center gap-1"><LoaderCircle className="h-3.5 w-3.5 motion-safe:animate-spin" aria-hidden="true" />Salvando a ordem…</span>;
   if (state === 'saved') return <span className="inline-flex items-center gap-1"><CloudCheck className="h-3.5 w-3.5 text-emerald-600" aria-hidden="true" />Ordem salva no imóvel</span>;
   return null;
 }
 
 // Tira de miniaturas embaixo da foto, na ordem do anúncio: arrastar muda a ordem (no toque, segurar e arrastar), a
-// primeira é a capa e as que ficam fora do anúncio vão apagadas para o fim. A aberta tem a borda dourada; os
+// primeira é a capa e as que ficam fora do anúncio vão apagadas para o fim. A aberta tem a borda verde; os
 // pontinhos mostram o que a análise achou.
 // Durante o .zip, cada foto pronta ganha um visto e a que está sendo gerada, um indicador de progresso.
 // O ícone de controles no canto marca as fotos com ajustes feitos à mão; a câmera, as que é melhor refazer.
@@ -108,11 +108,11 @@ export default function PhotoStrip({ photos, currentKey, onSelect, onRemove, onS
         <ul ref={listRef} className="thin-scrollbar flex gap-2 overflow-x-auto px-3 pb-2 pt-3 sm:px-4" aria-label="Fotos para editar">
           {listed.map(thumb)}
           <li className="shrink-0">
-            <button type="button" onClick={onAdd} className="flex h-16 w-24 flex-col items-center justify-center gap-1 rounded-lg border-2 border-dashed border-slate-300 text-xs font-bold text-gray-500 transition hover:border-primary hover:text-primary focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/30 sm:h-[4.5rem] sm:w-28">
+            <button type="button" onClick={onAdd} className="flex h-16 w-24 flex-col items-center justify-center gap-1 rounded-lg border-2 border-dashed border-slate-300 text-xs font-semibold text-gray-500 transition hover:border-primary hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 sm:h-[4.5rem] sm:w-28">
               <Plus className="h-4 w-4" aria-hidden="true" />Adicionar
             </button>
           </li>
-          {hidden.length > 0 && <li aria-hidden="true" className="flex shrink-0 items-center border-l border-slate-300 pl-3 pr-1 text-[11px] font-bold leading-4 text-gray-500">Fora do<br />anúncio</li>}
+          {hidden.length > 0 && <li aria-hidden="true" className="flex shrink-0 items-center border-l border-slate-300 pl-3 pr-1 text-[11px] font-semibold leading-4 text-gray-500">Fora do<br />anúncio</li>}
           {hidden.map(photo => thumb(photo))}
         </ul>
       </SortableContext>

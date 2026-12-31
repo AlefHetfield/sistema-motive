@@ -6,7 +6,7 @@ import { IssueDots } from './PhotoStrip';
 const capitalized = text => text.charAt(0).toUpperCase() + text.slice(1);
 const autoItems = ADJUSTMENTS.filter(item => item.auto);
 const AUTO_STEPS = ['bright', 'win', 'wb']; // os passos que a intensidade do realce gradua
-const linkButton = 'inline-flex min-h-9 items-center gap-1.5 rounded-lg text-sm font-bold text-primary hover:underline focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/20 disabled:cursor-default disabled:text-gray-400 disabled:no-underline';
+const linkButton = 'inline-flex min-h-9 items-center gap-1.5 rounded-lg text-sm font-semibold text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 disabled:cursor-default disabled:text-gray-400 disabled:no-underline';
 
 function Slider({ item, id, settings, ready, onChange, hint = '' }) {
   const value = settings?.adjust[item.id] ?? 0;
@@ -42,14 +42,14 @@ export default function AdjustPanel({ photo, onChange, status = null, othersCoun
 
   return <div className={`space-y-5 ${ready ? '' : 'pointer-events-none opacity-50'}`} aria-disabled={!ready}>
     <section className="space-y-3">
-      <h2 className="text-sm font-bold text-gray-900">Correção automática</h2>
+      <h3 className="text-sm font-semibold text-slate-900">Correção automática</h3>
       <div className="flex flex-wrap gap-2" role="group" aria-label="Passos da correção automática">
         {ENHANCE_STEPS.map(step => {
           const pressed = Boolean(settings?.steps[step.id]);
           const unavailable = unavailableStep(step);
           return <button key={step.id} type="button" aria-pressed={pressed} disabled={!ready || unavailable} title={stepHint(step)}
             onClick={() => onChange(toggleStep(settings, analysis, step.id))}
-            className={`inline-flex min-h-10 items-center gap-2 rounded-full border px-3.5 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/20 disabled:cursor-not-allowed disabled:opacity-50 ${pressed ? 'border-primary bg-primary/10 text-primary' : 'border-slate-200 bg-white text-gray-600 hover:border-slate-300'}`}>
+            className={`inline-flex min-h-10 items-center gap-2 rounded-lg border px-3 text-sm font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 disabled:cursor-not-allowed disabled:opacity-50 ${pressed ? 'border-primary bg-primary/10 text-primary' : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'}`}>
             {pressed ? <Check className="h-4 w-4" strokeWidth={3} aria-hidden="true" /> : <span aria-hidden="true" className="mx-[3px] h-2.5 w-2.5 rounded-full border-[1.5px] border-slate-400" />}
             {step.label}
           </button>;
@@ -61,7 +61,7 @@ export default function AdjustPanel({ photo, onChange, status = null, othersCoun
       {autoItems.map(item => <Slider key={item.id} item={item} id={`${baseId}-${item.id}`} settings={settings} ready={ready && autoOn} onChange={onChange}
         hint={ready && !autoOn ? 'Ligue Clarear, Luz das janelas ou Balanço de branco para usar.' : ''} />)}
       {ready && redo.length > 0 && <details className="group rounded-lg bg-amber-50 text-xs leading-5 text-amber-900 [&_summary::-webkit-details-marker]:hidden">
-        <summary className="flex min-h-9 cursor-pointer list-none items-center gap-1.5 rounded-lg px-2.5 font-semibold outline-none focus-visible:ring-4 focus-visible:ring-amber-300/50">
+        <summary className="flex min-h-9 cursor-pointer list-none items-center gap-1.5 rounded-lg px-2.5 font-semibold outline-none focus-visible:ring-2 focus-visible:ring-amber-300/50">
           <Camera className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
           <span className="min-w-0 flex-1">Melhor refazer: {redo.map(id => REDO_REASONS[id].label).join(', ')}</span>
           <span className="shrink-0 font-normal underline underline-offset-2 group-open:hidden">Por quê?</span>
@@ -76,11 +76,11 @@ export default function AdjustPanel({ photo, onChange, status = null, othersCoun
       {ready && settings.steps.sky && <p className="text-xs leading-5 text-gray-500">Céu azul é para fachadas e áreas externas: em foto interna, o teto claro fica azul.</p>}
     </section>
 
-    <details className="group rounded-xl border border-slate-200 bg-slate-50 [&_summary::-webkit-details-marker]:hidden">
-      <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded-xl px-3.5 text-sm font-bold text-gray-900 outline-none focus-visible:ring-4 focus-visible:ring-primary/20">
+    <details className="group border-y border-slate-100 [&_summary::-webkit-details-marker]:hidden">
+      <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded-lg text-sm font-semibold text-gray-900 outline-none focus-visible:ring-2 focus-visible:ring-primary/30">
         Ajuste fino<ChevronDown className="h-4 w-4 text-gray-500 transition group-open:rotate-180" aria-hidden="true" />
       </summary>
-      <div className="space-y-3 border-t border-slate-200 px-3.5 pb-3.5 pt-3">
+      <div className="space-y-3 pb-3.5 pt-1">
         {ADJUSTMENTS.filter(item => !item.auto && (!item.requires || settings?.steps[item.requires])).map(item =>
           <Slider key={item.id} item={item} id={`${baseId}-${item.id}`} settings={settings} ready={ready} onChange={onChange} />)}
       </div>

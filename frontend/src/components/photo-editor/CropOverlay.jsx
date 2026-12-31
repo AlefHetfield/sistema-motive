@@ -59,7 +59,7 @@ export default function CropOverlay({ crop, aspect, onChange, onApply, onCancel 
     <div ref={boxRef} tabIndex={0} role="group" onKeyDown={handleKey} {...pointer('move')}
       aria-label={`Corte: ${percent(crop.w)} da largura e ${percent(crop.h)} da altura da foto. Setas movem, Shift e setas mudam o tamanho, Enter aplica.`}
       style={{ left: percentStyle(crop.x), top: percentStyle(crop.y), width: percentStyle(crop.w), height: percentStyle(crop.h) }}
-      className="absolute cursor-move touch-none shadow-[0_0_0_9999px_rgba(0,0,0,.6)] outline outline-1 outline-white/90 focus-visible:outline-2 focus-visible:outline-[#E2B867]">
+      className="absolute cursor-move touch-none shadow-[0_0_0_9999px_rgba(0,0,0,.6)] outline outline-1 outline-white/90 focus-visible:outline-2 focus-visible:outline-menta">
       {[1, 2].map(line => <span key={line} aria-hidden="true" className="pointer-events-none absolute inset-y-0 w-px bg-white/40" style={{ left: `${(line * 100) / 3}%` }} />)}
       {[1, 2].map(line => <span key={line} aria-hidden="true" className="pointer-events-none absolute inset-x-0 h-px bg-white/40" style={{ top: `${(line * 100) / 3}%` }} />)}
       {free && EDGES.map(edge => <span key={edge.id} aria-hidden="true" data-crop-handle={edge.id} {...pointer(edge.id)} className={`absolute touch-none ${edge.className}`}>

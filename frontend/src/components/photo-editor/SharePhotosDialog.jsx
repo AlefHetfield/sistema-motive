@@ -3,7 +3,7 @@ import { Check, FolderDown, Image, Images, LoaderCircle, Share2, X } from 'lucid
 import Button from '../ui/Button';
 import useDialog from '../ui/useDialog';
 
-const choice = 'flex w-full items-center gap-3 rounded-xl border border-slate-200 bg-white p-3 text-left transition hover:border-slate-300 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/20';
+const choice = 'flex w-full items-center gap-3 rounded-lg border border-slate-300 bg-white p-3 text-left transition hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30';
 
 /**
  * Compartilhar pelo celular. Preparar as fotos leva mais tempo do que o navegador espera depois de um toque, por isso
@@ -17,25 +17,25 @@ export default function SharePhotosDialog({ state, count, onOne, onAll, onShare,
   const ready = batches.reduce((sum, batch) => sum + batch.length, 0);
   let first = 1;
 
-  return <div className="mobile-safe-overlay fixed inset-0 z-[10000] flex items-end justify-center bg-gray-950/45 p-3 backdrop-blur-sm sm:items-center">
+  return <div className="mobile-safe-overlay fixed inset-0 z-[10000] flex items-end justify-center bg-gray-950/50 p-3 sm:items-center">
     <button type="button" className="absolute inset-0" onClick={onClose} aria-label="Fechar" tabIndex={-1} />
-    <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="share-photos-title" className="relative w-full max-w-md overflow-hidden rounded-2xl bg-white shadow-2xl">
-      <header className="flex items-center justify-between gap-3 border-b border-gray-100 px-5 py-4">
-        <h2 id="share-photos-title" className="text-lg font-bold text-gray-900">{step === 'ready' ? `${ready} ${ready === 1 ? 'foto pronta' : 'fotos prontas'}` : 'Compartilhar fotos'}</h2>
-        <button type="button" onClick={onClose} aria-label="Fechar" className="rounded-lg p-2 text-gray-400 transition hover:bg-gray-100 hover:text-gray-700"><X className="h-5 w-5" /></button>
+    <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="share-photos-title" className="relative w-full max-w-md overflow-hidden rounded-2xl bg-white shadow-xl">
+      <header className="flex items-center justify-between gap-3 px-5 pt-5">
+        <h2 id="share-photos-title" className="text-lg font-semibold text-slate-900 font-wide">{step === 'ready' ? `${ready} ${ready === 1 ? 'foto pronta' : 'fotos prontas'}` : 'Compartilhar fotos'}</h2>
+        <button type="button" onClick={onClose} aria-label="Fechar" className="rounded-lg p-2 text-slate-500 transition hover:bg-gray-100 hover:text-gray-700"><X className="h-5 w-5" /></button>
       </header>
       <div className="space-y-3 p-5">
         {step === 'choose' && <>
-          <button type="button" onClick={onOne} className={choice}><Image className="h-5 w-5 shrink-0 text-primary" aria-hidden="true" /><span className="text-sm font-bold text-gray-900">Só esta foto</span></button>
+          <button type="button" onClick={onOne} className={choice}><Image className="h-5 w-5 shrink-0 text-primary" aria-hidden="true" /><span className="text-sm font-semibold text-gray-900">Só esta foto</span></button>
           <button type="button" onClick={onAll} className={choice}><Images className="h-5 w-5 shrink-0 text-primary" aria-hidden="true" />
-            <span><span className="block text-sm font-bold text-gray-900">As {count} fotos</span><span className="block text-xs text-gray-500">Para o WhatsApp ou a galeria, sem .zip</span></span></button>
+            <span><span className="block text-sm font-semibold text-gray-900">As {count} fotos</span><span className="block text-xs text-gray-500">Para o WhatsApp ou a galeria, sem .zip</span></span></button>
         </>}
         {step === 'preparing' && <div role="status" className="space-y-3">
           <p className="flex items-center gap-2 text-sm text-gray-700"><LoaderCircle className="h-4 w-4 text-primary motion-safe:animate-spin" aria-hidden="true" />Preparando {Math.min(done + 1, total)} de {total}…</p>
           <div className="h-2 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-primary transition-[width]" style={{ width: `${total ? (done / total) * 100 : 0}%` }} /></div>
         </div>}
         {step === 'ready' && <>
-          {failed > 0 && <p role="alert" className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs leading-5 text-amber-900">{failed === 1 ? '1 foto não pôde ser preparada.' : `${failed} fotos não puderam ser preparadas.`}</p>}
+          {failed > 0 && <p role="alert" className="rounded-lg bg-amber-50 px-3 py-2 text-xs leading-5 text-amber-900">{failed === 1 ? '1 foto não pôde ser preparada.' : `${failed} fotos não puderam ser preparadas.`}</p>}
           {batches.length > 1 && <p className="text-xs leading-5 text-gray-500">O celular compartilha poucas fotos por vez: envie um grupo e depois o outro.</p>}
           {batches.map((batch, index) => {
             const from = first;

@@ -3,7 +3,7 @@ import { Check, Crop, Droplet, Plus, Redo2, Undo2, ZoomIn, ZoomOut } from 'lucid
 import { CROP_RATIOS, MAX_BLURS } from '../../utils/photoGeometry';
 import { MAX_ZOOM } from '../../utils/stageZoom';
 
-const toolButton = 'inline-flex min-h-10 items-center gap-1.5 rounded-lg px-2 text-sm sm:px-3 font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 disabled:cursor-default disabled:opacity-40';
+const toolButton = 'inline-flex min-h-10 items-center gap-1.5 rounded-lg px-2 text-sm sm:px-3 font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 disabled:cursor-default disabled:opacity-40';
 const plain = `${toolButton} text-gray-600 hover:bg-slate-100 hover:text-gray-900 disabled:hover:bg-transparent`;
 const solid = `${toolButton} bg-primary text-white hover:bg-primary-hover`;
 const icon = 'h-10 w-9 place-items-center sm:w-10 rounded-lg text-gray-600 transition hover:bg-slate-100 hover:text-gray-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 disabled:cursor-default disabled:opacity-40 disabled:hover:bg-transparent';
@@ -25,7 +25,7 @@ export default function StageToolbar({ tool, onTool, disabled, original, crop, b
     return <div className={bar} role="toolbar" aria-label="Cortar a foto">
       <div role="radiogroup" aria-label="Formato do corte" className="flex flex-wrap gap-1">
         {CROP_RATIOS.map(ratio => <button key={ratio.id} type="button" role="radio" aria-checked={crop.value.ratio === ratio.id} title={ratio.hint} onClick={() => crop.onRatio(ratio.id)}
-          className={`min-h-10 rounded-lg border px-3 text-sm font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 ${crop.value.ratio === ratio.id ? 'border-primary bg-primary/10 text-primary' : 'border-slate-200 bg-white text-gray-600 hover:border-slate-300'}`}>
+          className={`min-h-10 rounded-lg border px-3 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 ${crop.value.ratio === ratio.id ? 'border-primary bg-primary/10 text-primary' : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'}`}>
           {ratio.label}<span className="sr-only">: {ratio.hint}</span>
         </button>)}
       </div>
@@ -67,7 +67,7 @@ function ZoomButtons({ zoom, disabled }) {
   return <div role="group" aria-label="Zoom" className="flex items-center">
     <button type="button" disabled={disabled || scale <= 1} onClick={() => zoom.zoomBy(1 / 1.5)} className={`hidden sm:grid ${icon}`} aria-label="Afastar" title="Afastar (Ctrl + roda do mouse)"><ZoomOut className="h-4 w-4" aria-hidden="true" /></button>
     <button type="button" disabled={disabled || scale <= 1} onClick={zoom.reset} title="Voltar a ver a foto inteira" aria-label={`Zoom de ${Math.round(scale * 100)}%. Ver a foto inteira`}
-      className={`min-h-10 min-w-12 rounded-lg px-1 text-xs font-bold tabular-nums text-gray-600 transition hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 disabled:cursor-default disabled:hover:bg-transparent ${scale <= 1 ? 'hidden sm:block' : ''}`}>{Math.round(scale * 100)}%</button>
+      className={`min-h-10 min-w-12 rounded-lg px-1 text-xs font-semibold tabular-nums text-gray-600 transition hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 disabled:cursor-default disabled:hover:bg-transparent ${scale <= 1 ? 'hidden sm:block' : ''}`}>{Math.round(scale * 100)}%</button>
     <button type="button" disabled={disabled || scale >= MAX_ZOOM} onClick={() => zoom.zoomBy(1.5)} className={`grid ${icon}`} aria-label="Aproximar" title="Aproximar (Ctrl + roda do mouse, ou duplo clique na foto)"><ZoomIn className="h-4 w-4" aria-hidden="true" /></button>
   </div>;
 }

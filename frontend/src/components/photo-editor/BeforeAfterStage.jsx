@@ -6,12 +6,12 @@ const MODES = [
   { id: 'compare', label: 'Comparar' },
   { id: 'result', label: 'Resultado' },
 ];
-const tagClass = 'pointer-events-none absolute rounded-md bg-slate-950/65 px-2.5 py-1 text-xs font-bold text-white backdrop-blur-sm';
+const tagClass = 'pointer-events-none absolute rounded-md bg-slate-950/65 px-2.5 py-1 text-xs font-semibold text-white backdrop-blur-sm';
 
 export function StageModeSwitch({ mode, onModeChange }) {
-  return <div role="group" aria-label="Como ver a foto" className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-0.5">
+  return <div role="group" aria-label="Como ver a foto" className="inline-flex rounded-lg bg-slate-100 p-0.5">
     {MODES.map(option => <button key={option.id} type="button" aria-pressed={mode === option.id} onClick={() => onModeChange(option.id)}
-      className={`min-h-9 rounded-[10px] px-3 text-xs font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 ${mode === option.id ? 'bg-white text-primary shadow-sm' : 'text-gray-500 hover:text-gray-800'}`}>
+      className={`min-h-9 rounded-md px-3 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 ${mode === option.id ? 'bg-white text-primary' : 'text-gray-500 hover:text-gray-800'}`}>
       {option.label}
     </button>)}
   </div>;
@@ -110,14 +110,14 @@ export default function BeforeAfterStage({ size, ready, busy, mode, beforeRef, a
             onPointerDown={event => { if (ready && !event.button && !pinchRef.current) { event.stopPropagation(); start(event, 'split'); } }}
             style={{ left: `${split * 100}%` }} className="group absolute inset-y-0 w-11 -translate-x-1/2 cursor-ew-resize outline-none">
             <span aria-hidden="true" className="absolute inset-y-0 left-1/2 w-0.5 -translate-x-1/2 bg-white" />
-            <span className="absolute left-0 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-white text-slate-700 shadow-lg ring-primary/40 group-focus-visible:ring-4">
+            <span className="absolute left-0 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-white text-slate-700 shadow-lg ring-primary/40 group-focus-visible:ring-2">
               <ArrowLeftRight className="h-5 w-5" aria-hidden="true" />
             </span>
           </div>
         </> : <>
           <span className={`${tagClass} left-3 top-3`}>{showOriginal ? 'Original' : 'Depois'}</span>
           <button type="button" tabIndex={ready ? 0 : -1} onKeyDown={handleHoldKey(true)} onKeyUp={handleHoldKey(false)} onBlur={() => setAction('')}
-            className="absolute bottom-3 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-md bg-slate-950/65 px-2.5 py-1 text-xs font-bold text-white backdrop-blur-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80">
+            className="absolute bottom-3 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-md bg-slate-950/65 px-2.5 py-1 text-xs font-semibold text-white backdrop-blur-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80">
             Segure na foto para ver o original
           </button>
         </>}

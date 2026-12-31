@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Copy, Crosshair, Download, FolderOpen, Home, ImagePlus, Images, LoaderCircle, RotateCcw, Share2, SlidersHorizontal, TrendingDown, WandSparkles, X } from 'lucide-react';
+import Band, { BandTitle, BandToggle } from '../components/ui/Band';
 import Button from '../components/ui/Button';
 import TaskPropertyPicker from '../components/TaskPropertyPicker';
 import DrivePhotoPicker from '../components/post-cover/DrivePhotoPicker';
 import { photoSourceNames, photoSourceNotice } from '../utils/photoSource';
 import { arrangePhotos } from '../utils/photoSelection';
-import { formLabelClass, surfaceClass, textAreaClass } from '../components/ui/styles';
+import { formLabelClass, textAreaClass } from '../components/ui/styles';
 import useMobileLayout from '../hooks/useMobileLayout';
 import { toast } from 'sonner';
 import { useToast } from '../hooks/useToast';
@@ -189,8 +190,8 @@ const canShareFiles = count => typeof navigator !== 'undefined' && typeof naviga
 function Field({ label, prefix, id, inputRef, ...props }) {
   return <div>
     <label htmlFor={id} className={formLabelClass}>{label}</label>
-    <div className="app-control flex h-11 items-center overflow-hidden rounded-xl border border-gray-200 bg-white/95 transition focus-within:border-primary focus-within:ring-4 focus-within:ring-primary/10 hover:border-gray-300">
-      {prefix && <span className="pl-3.5 text-sm font-bold text-gray-400" aria-hidden="true">{prefix}</span>}
+    <div className="app-control flex h-11 items-center overflow-hidden rounded-lg border border-slate-300 bg-white transition focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/20 hover:border-slate-400">
+      {prefix && <span className="pl-3.5 text-sm text-slate-500" aria-hidden="true">{prefix}</span>}
       <input ref={inputRef} id={id} type="text" autoComplete="off" {...props} className="h-full min-w-0 flex-1 bg-transparent px-3 text-sm text-gray-800 outline-none placeholder:text-gray-400" />
     </div>
   </div>;
@@ -216,7 +217,7 @@ function MoneyField({ value, onValueChange, ...props }) {
 }
 
 function Check({ label, checked, onChange }) {
-  return <label className="flex min-h-9 cursor-pointer items-center gap-2.5 text-sm font-semibold text-gray-700">
+  return <label className="flex min-h-9 cursor-pointer items-center gap-2.5 text-sm text-slate-800">
     <input type="checkbox" checked={checked} onChange={event => onChange(event.target.checked)} className="h-4 w-4 rounded border-gray-300 accent-primary" />
     {label}
   </label>;
@@ -224,7 +225,7 @@ function Check({ label, checked, onChange }) {
 
 function Section({ title, children, action }) {
   return <section className="space-y-3 border-t border-slate-100 pt-5 first:border-t-0 first:pt-0">
-    <div className="flex items-center justify-between gap-3"><h2 className="text-sm font-bold text-gray-900">{title}</h2>{action}</div>
+    <div className="flex items-center justify-between gap-3"><h2 className="text-base font-semibold text-slate-900 font-wide">{title}</h2>{action}</div>
     {children}
   </section>;
 }
@@ -800,13 +801,13 @@ export default function PostCoverGenerator() {
         {canCopy && <Button variant="secondary" size="icon" className="h-12 w-12" onClick={copyCover} disabled={busy} aria-label="Copiar imagem" title="Copiar imagem"><Copy className="h-4 w-4" aria-hidden="true" /></Button>}
         {canShare && <Button variant="secondary" size="icon" className="h-12 w-12" onClick={shareCover} disabled={busy} aria-label="Compartilhar" title="Compartilhar"><Share2 className="h-4 w-4" aria-hidden="true" /></Button>}
       </div>
-      <div className="flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 p-2 pr-3">
+      <div className="flex items-center gap-3 pt-1">
         <button type="button" onClick={() => setLayoutId(otherLayout.id)} title={`Ver e ajustar a capa ${otherLayout.name}`} aria-label={`Ver e ajustar a capa ${otherLayout.name}`}
-          className="shrink-0 overflow-hidden rounded-md ring-1 ring-slate-300 transition hover:ring-2 hover:ring-[#C08C35] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/30">
+          className="shrink-0 overflow-hidden rounded-md ring-1 ring-slate-300 transition hover:ring-2 hover:ring-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30">
           <canvas ref={thumbRef} aria-hidden="true" className="block h-14 w-auto" />
         </button>
         <div className="min-w-0 flex-1">
-          <p className="text-xs font-bold text-gray-900">Feed e stories juntos</p>
+          <p className="text-sm font-medium text-slate-900">Feed e stories juntos</p>
           <p className={`text-xs ${otherMissing.length ? 'text-amber-700' : 'text-gray-500'}`}>
             {otherMissing.length ? `${missingPhotosMessage(otherLayout.id, otherMissing)} Toque na miniatura para completar.` : `Toque na miniatura para ajustar a ${otherLayout.name}.`}
           </p>
@@ -817,56 +818,51 @@ export default function PostCoverGenerator() {
       </div>
     </div>;
 
-  return <div className={`mx-auto grid w-full max-w-7xl gap-5 lg:grid-cols-[minmax(0,1.2fr)_minmax(360px,1fr)] lg:items-start ${mobile ? 'pb-24' : ''}`}>
-    <section className={`${surfaceClass} relative p-3 sm:p-4 lg:sticky lg:top-4`} aria-label="Pré-visualização da capa"
+  return <>
+    <Band
+      tabs={<BandTitle title="Capa de Post" description="Monte a capa das publicações com a foto e os dados do imóvel." />}
+      actions={<BandToggle label="Layout da capa" className="max-lg:my-0.5 max-lg:flex-1" value={layoutId} onChange={setLayoutId} options={Object.values(COVER_LAYOUTS).map(option => ({ value: option.id, label: option.label }))} />}
+    />
+    <div className={`mx-auto grid w-full max-w-[1600px] gap-4 px-3 pt-3 lg:grid-cols-[minmax(0,1.2fr)_minmax(360px,1fr)] lg:items-start lg:px-7 lg:pb-7 lg:pt-4 compact:px-4 compact:pt-3 ${mobile ? 'pb-24' : ''}`}>
+    <section className={`rounded-xl bg-white relative p-3 sm:p-4 lg:sticky lg:top-4`} aria-label="Pré-visualização da capa"
       onDragOver={event => { event.preventDefault(); setDropOver(true); }} onDragLeave={() => setDropOver(false)} onDrop={handleDrop}>
       <canvas ref={canvasRef} width={layout.outW} height={layout.outH} tabIndex={0} role="img"
         aria-label={`Capa ${layout.name}. Foto ${slot + 1} selecionada: arraste para enquadrar, setas movem a foto e + ou - mudam o zoom.`}
         onPointerDown={handlePointerDown} onPointerMove={handlePointerMove} onPointerUp={endDrag} onPointerCancel={endDrag} onKeyDown={handleCanvasKey}
-        className={`mx-auto block h-auto max-h-[calc(100dvh-210px)] w-auto max-w-full touch-none lg:max-h-[calc(100dvh-330px)] rounded-lg bg-[#061831] outline-none focus-visible:ring-4 focus-visible:ring-primary/30 ${dragging ? 'cursor-grabbing' : 'cursor-grab'}`} />
-      {dropOver && <div className="pointer-events-none absolute inset-3 grid place-items-center rounded-lg border-[3px] border-dashed border-[#C08C35] bg-[#061831]/60 text-lg font-bold text-white sm:inset-4">Solte a foto aqui</div>}
+        className={`mx-auto block h-auto max-h-[calc(100dvh-210px)] w-auto max-w-full touch-none lg:max-h-[calc(100dvh-330px)] rounded-lg bg-[#061831] outline-none focus-visible:ring-2 focus-visible:ring-primary/30 ${dragging ? 'cursor-grabbing' : 'cursor-grab'}`} />
+      {dropOver && <div className="pointer-events-none absolute inset-3 grid place-items-center rounded-lg border-[3px] border-dashed border-menta bg-[#061831]/60 text-lg font-semibold text-[#fff] sm:inset-4">Solte a foto aqui</div>}
       <p className="mt-3 flex flex-wrap justify-between gap-x-4 gap-y-1 px-1 text-xs text-gray-500">
         <span>{slotCount === 1 ? 'Arraste a foto na capa para enquadrar.' : 'Toque numa foto da capa para selecioná-la e arraste para enquadrar.'} O zoom fica em “Zoom da foto” (ou na roda do mouse).</span>
-        <span>Saída: PNG {layout.outW} × {layout.outH}</span>
+        <span>Saída: PNG {layout.hint}</span>
       </p>
       {fontStatus === 'failed' && <p role="status" className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800">A fonte Montserrat não carregou (sem internet?). A prévia está com a fonte padrão; recarregue a página para tentar de novo.</p>}
       {!mobile && <div className="mt-3 border-t border-slate-100 pt-3">{exportBar}</div>}
     </section>
 
-    <div className={`${surfaceClass} space-y-5 p-4 sm:p-5`}>
-      <Section title="Imóvel" action={property && <Link to={`/properties-map?property=${property.id}`} className="text-xs font-bold text-primary hover:underline">Ver no mapa</Link>}>
+    <div className="space-y-5 rounded-xl bg-white px-4 py-5 sm:px-6">
+      <Section title="Imóvel" action={property && <Link to={`/properties-map?property=${property.id}`} className="text-xs font-semibold text-primary hover:underline">Ver no mapa</Link>}>
         <TaskPropertyPicker property={property} onSelect={selectProperty} showSelectedProperty={false} />
-        {propertyId && <div className="flex items-start gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3">
+        {propertyId && <div className="flex items-start gap-3 rounded-lg bg-slate-50 p-3">
           <Home className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
           <div className="min-w-0 flex-1 text-sm" aria-live="polite">
             {propertyLoading ? <p className="flex items-center gap-2 text-gray-500"><LoaderCircle className="h-4 w-4 motion-safe:animate-spin" aria-hidden="true" />Carregando imóvel e fotos…</p>
               : property ? <>
-                <p className="break-words font-bold text-gray-900">{property.title}</p>
+                <p className="break-words font-semibold text-gray-900">{property.title}</p>
                 <p className="text-xs text-gray-500">{[property.code, property.neighborhood, property.city].filter(Boolean).join(' · ')}</p>
                 <p className="mt-1 text-xs text-gray-500">{savedCoverText(savedCover)}</p>
               </> : <p className="text-red-600">{propertyError || 'Imóvel não encontrado.'}</p>}
           </div>
-          <button type="button" onClick={() => selectProperty(null)} aria-label="Desvincular imóvel" title="Desvincular imóvel" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-gray-400 hover:bg-slate-200 hover:text-gray-700"><X className="h-4 w-4" /></button>
+          <button type="button" onClick={() => selectProperty(null)} aria-label="Desvincular imóvel" title="Desvincular imóvel" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-200 hover:text-gray-700"><X className="h-4 w-4" /></button>
         </div>}
-        {notice && <div role="status" className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+        {notice && <div role="status" className="flex items-start gap-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
           <TrendingDown className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
           <div className="min-w-0 flex-1">
             <p>O valor do imóvel mudou desde a última capa: de <strong>R$ {notice.from}</strong> para <strong>R$ {notice.to}</strong>. {notice.captionOutdated ? 'A capa já está com o valor novo; confira o valor na legenda.' : 'A capa e a legenda já estão com o valor novo.'}</p>
-            {notice.dropped && !tags.preco && <button type="button" onClick={() => setTags(currentTags => ({ ...currentTags, preco: true }))} className="mt-2 rounded-lg bg-amber-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-amber-700">Ligar o selo “Baixou o preço”</button>}
+            {notice.dropped && !tags.preco && <Button size="sm" variant="warning" className="mt-2" onClick={() => setTags(currentTags => ({ ...currentTags, preco: true }))}>Ligar o selo “Baixou o preço”</Button>}
           </div>
           <button type="button" onClick={() => setPriceNotice(null)} aria-label="Fechar aviso" className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-amber-700 hover:bg-amber-100"><X className="h-4 w-4" /></button>
         </div>}
         {!propertyId && <p className="text-xs text-gray-500">Escolha um imóvel para preencher cidade, bairro e valor, usar as fotos dele (pasta do Drive ou álbum do Google Fotos) e guardar a capa nele. Também dá para montar a capa sem imóvel, com fotos do computador.</p>}
-      </Section>
-
-      <Section title="Layout">
-        <div className="grid grid-cols-2 gap-2" role="group" aria-label="Layout da capa">
-          {Object.values(COVER_LAYOUTS).map(option => <button key={option.id} type="button" aria-pressed={layoutId === option.id} onClick={() => setLayoutId(option.id)}
-            className={`flex min-h-14 items-center gap-3 rounded-xl border-2 px-3 py-2 text-left transition focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/20 ${layoutId === option.id ? 'border-[#C08C35] bg-amber-50' : 'border-slate-200 bg-white hover:border-slate-300'}`}>
-            <span aria-hidden="true" className={`block shrink-0 rounded-[3px] border-2 border-current text-gray-600 ${option.id === 'sq' ? 'h-[22px] w-[22px]' : 'h-[26px] w-[15px]'}`} />
-            <span className="min-w-0"><span className="block text-sm font-bold text-gray-900">{option.label}</span><span className="block text-xs text-gray-500">{option.hint}</span></span>
-          </button>)}
-        </div>
       </Section>
 
       <Section title="Fotos da capa">
@@ -879,7 +875,7 @@ export default function PostCoverGenerator() {
             return <button key={index} type="button" aria-pressed={selected} onClick={() => (selected || !photo ? pickFile(index) : setActiveSlot(index))}
               title={photo ? `Foto ${index + 1}: ${photo.name}. Clique de novo para trocar.` : `Escolher a foto ${index + 1}`}
               style={photo ? { backgroundImage: `url("${realce?.url || photo.url}")` } : undefined}
-              className={`relative flex items-end overflow-hidden rounded-xl border-2 bg-slate-100 bg-cover bg-center p-2 text-left text-xs font-bold transition focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/20 ${slotCount === 1 ? 'min-h-16 items-center' : 'aspect-[4/3]'} ${selected ? 'border-[#C08C35] ring-2 ring-[#C08C35]' : 'border-slate-200 hover:border-slate-300'} ${photo ? 'text-white [text-shadow:0_1px_3px_rgba(0,0,0,.8)]' : 'text-gray-500'}`}>
+              className={`relative flex items-end overflow-hidden rounded-lg border-2 bg-slate-100 bg-cover bg-center p-2 text-left text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 ${slotCount === 1 ? 'min-h-16 items-center' : 'aspect-[4/3]'} ${selected ? 'border-primary ring-1 ring-primary' : 'border-slate-200 hover:border-slate-300'} ${photo ? 'text-white [text-shadow:0_1px_3px_rgba(0,0,0,.8)]' : 'text-gray-500'}`}>
               {loadingSlots.has(index) && <span className="absolute inset-0 grid place-items-center bg-white/60"><LoaderCircle className="h-5 w-5 text-primary motion-safe:animate-spin" aria-hidden="true" /></span>}
               {!loadingSlots.has(index) && (busy || realce?.edited) && <span className="absolute right-1.5 top-1.5 grid h-6 w-6 place-items-center rounded-full bg-black/55 text-[#fff]" title={busy ? 'Realçando a foto…' : 'Com ajustes feitos no editor de fotos'}>
                 {busy ? <LoaderCircle className="h-3.5 w-3.5 motion-safe:animate-spin" aria-hidden="true" /> : <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />}
@@ -898,32 +894,31 @@ export default function PostCoverGenerator() {
         <div>
           <label htmlFor={fieldId('zoom')} className={formLabelClass}>Zoom da foto {slotCount === 1 ? '' : slot + 1}</label>
           <input id={fieldId('zoom')} type="range" min="1" max={MAX_COVER_ZOOM} step="0.01" value={activeFrame.z} disabled={!photos[slot]}
-            onChange={event => updateFrame(slot, frame => ({ ...frame, z: Number(event.target.value) }))} className="w-full accent-[#C08C35] disabled:opacity-40" />
+            onChange={event => updateFrame(slot, frame => ({ ...frame, z: Number(event.target.value) }))} className="w-full accent-primary disabled:opacity-40" />
         </div>
-        {enhanceAvailable && <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+        {enhanceAvailable && <div className="border-t border-slate-100 pt-3">
           <div className="flex items-start gap-3">
-            <WandSparkles className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
             <div className="min-w-0 flex-1">
-              <p id={fieldId('realce')} className="text-sm font-bold text-gray-900">Realçar as fotos</p>
+              <p id={fieldId('realce')} className="text-sm font-semibold text-gray-900">Realçar as fotos</p>
               <p id={fieldId('realce-status')} className="mt-0.5 text-xs leading-5 text-gray-500" aria-live="polite">{enhanceStatusText({ enhance, photos, enhancing, enhanced, failed: enhanceFailed })}</p>
             </div>
             <button type="button" role="switch" aria-checked={enhance} aria-labelledby={fieldId('realce')} aria-describedby={fieldId('realce-status')} onClick={() => setEnhance(on => !on)}
-              className={`relative mt-0.5 inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/25 ${enhance ? 'bg-primary' : 'bg-slate-300'}`}>
+              className={`relative mt-0.5 inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 ${enhance ? 'bg-primary' : 'bg-slate-300'}`}>
               <span aria-hidden="true" className={`inline-block h-5 w-5 rounded-full bg-[#fff] shadow transition-transform ${enhance ? 'translate-x-[22px]' : 'translate-x-0.5'}`} />
             </button>
           </div>
           {enhance && propertyId && photos[slot]?.driveId && <Link to={`/editor-fotos?imovel=${encodeURIComponent(propertyId)}&foto=${encodeURIComponent(photos[slot].driveId)}`} target="_blank" rel="noopener"
-            className="mt-2 ml-7 inline-flex min-h-8 items-center gap-1.5 text-xs font-bold text-primary hover:underline">
+            className="mt-1 inline-flex min-h-8 items-center gap-1.5 text-xs font-semibold text-primary hover:underline">
             <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />Ajustar {slotCount === 1 ? 'a foto' : `a foto ${slot + 1}`} no editor de fotos<span className="sr-only"> (abre em outra aba; a capa se atualiza sozinha)</span>
           </Link>}
         </div>}
         <input ref={fileInputRef} type="file" accept="image/*" className="hidden" onChange={event => applyLocalFile(event.target.files?.[0], pendingSlotRef.current)} />
         {localPhotoInUse && <p className="text-xs text-gray-500">Fotos do computador não ficam guardadas no imóvel: {property.driveFolderUrl ? `ao reabrir a capa, entram as fotos ${photoSourceNames(property.driveFolderUrl).from}.` : 'ao reabrir a capa, escolha-as de novo.'}</p>}
-        {property && photoSourceNotice(drive.status, property.driveFolderUrl) && <div role="status" className="flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs leading-5 text-amber-900">
+        {property && photoSourceNotice(drive.status, property.driveFolderUrl) && <div role="status" className="flex items-start gap-2.5 rounded-lg bg-amber-50 p-3 text-xs leading-5 text-amber-900">
           <FolderOpen className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
           <p>
             {photoSourceNotice(drive.status, property.driveFolderUrl, 'use fotos do computador')}{drive.status === 'error' && drive.message ? ` ${drive.message}` : ''}
-            {(drive.status === 'missing' || drive.status === 'unreachable') && <> <Link to={`/properties-map?property=${property.id}`} className="font-bold underline">Abrir o imóvel</Link></>}
+            {(drive.status === 'missing' || drive.status === 'unreachable') && <> <Link to={`/properties-map?property=${property.id}`} className="font-semibold underline">Abrir o imóvel</Link></>}
           </p>
         </div>}
       </Section>
@@ -955,7 +950,7 @@ export default function PostCoverGenerator() {
         </div>
       </Section>
 
-      <Section title="Legenda do post" action={captionDraft !== null && <button type="button" onClick={() => setCaptionDraft(null)} className="inline-flex items-center gap-1 text-xs font-bold text-primary hover:underline"><RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />Refazer pela capa</button>}>
+      <Section title="Legenda do post" action={captionDraft !== null && <button type="button" onClick={() => setCaptionDraft(null)} className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline"><RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />Refazer pela capa</button>}>
         <label htmlFor={fieldId('legenda')} className="sr-only">Legenda do post</label>
         <textarea id={fieldId('legenda')} value={caption} maxLength={MAX_CAPTION} rows={11} onChange={event => setCaptionDraft(event.target.value)} className={`${textAreaClass} text-[13px] leading-5`} />
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -964,8 +959,9 @@ export default function PostCoverGenerator() {
         </div>
       </Section>
     </div>
-    {mobile && <div className="mobile-safe-bottom fixed inset-x-0 bottom-0 z-[60] border-t border-slate-200 bg-white/95 px-4 pt-3 shadow-[0_-8px_24px_rgba(15,23,42,.08)] backdrop-blur">{exportBar}</div>}
+    {mobile && <div className="mobile-safe-bottom fixed inset-x-0 bottom-0 z-[60] border-t border-slate-200 bg-white px-4 pt-3">{exportBar}</div>}
     {pickerOpen && <DrivePhotoPicker files={driveFiles} photos={photos} slotCount={slotCount} folderUrl={property?.driveFolderUrl} propertyTitle={property?.title}
       onClose={() => setPickerOpen(false)} onApply={applyPickerSelection} />}
-  </div>;
+    </div>
+  </>;
 }
