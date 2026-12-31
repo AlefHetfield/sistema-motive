@@ -1051,11 +1051,6 @@
 }
 
 /* Legacy status buttons and table rows share the same semantic palette. */
-:root[data-theme="dark"] .status-aprovado:not(:where([data-theme-surface="paper"], [data-theme-surface="paper"] *, .gm-style, .gm-style *)) { background-color: #2b463e; color: #d1e2de; }
-:root[data-theme="dark"] .status-engenharia:not(:where([data-theme-surface="paper"], [data-theme-surface="paper"] *, .gm-style, .gm-style *)) { background-color: #3e252d; color: #f7b5be; }
-:root[data-theme="dark"] .status-finalização:not(:where([data-theme-surface="paper"], [data-theme-surface="paper"] *, .gm-style, .gm-style *)) { background-color: #3b2820; color: #f2b69c; }
-:root[data-theme="dark"] .status-conformidade:not(:where([data-theme-surface="paper"], [data-theme-surface="paper"] *, .gm-style, .gm-style *)) { background-color: #193930; color: #a0e1cf; }
-:root[data-theme="dark"] .status-assinado:not(:where([data-theme-surface="paper"], [data-theme-surface="paper"] *, .gm-style, .gm-style *)) { background-color: #1e453a; color: #bee5da; }
 :root[data-theme="dark"] tbody tr:nth-child(even):not(:where([data-theme-surface="paper"], [data-theme-surface="paper"] *, .gm-style, .gm-style *)) { background-color: #182f29; }
 :root[data-theme="dark"] tbody tr:hover:not(:where([data-theme-surface="paper"], [data-theme-surface="paper"] *, .gm-style, .gm-style *)) { background-color: #25453d; }
 :root[data-theme="dark"] .form-section:not(:where([data-theme-surface="paper"], [data-theme-surface="paper"] *, .gm-style, .gm-style *)) { background-color: var(--color-surface); border-color: var(--color-border); }

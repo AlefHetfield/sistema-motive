@@ -24,7 +24,7 @@ import KanbanColumn from './KanbanColumn';
 import { useToast } from '../hooks/useToast';
 import useMobileLayout from '../hooks/useMobileLayout';
 import { ACTIVE_CLIENT_STATUSES, CLIENT_STATUS_PHASES } from '../utils/clientStatus';
-import { stalledAlert } from '../utils/clientStatusAge';
+import { stalledAlert, stalledCount } from '../utils/clientStatusAge';
 import ProcessTrack from './ProcessTrack';
 
 // Fases e etapas compartilhadas com o seletor de status da lista.
@@ -316,7 +316,7 @@ export default function KanbanBoard({ clients, brokerSuggestions = [], onUpdate,
           label="Fases do processo"
           steps={KANBAN_PHASES.map(phase => {
             const phaseClients = phase.statuses.flatMap(status => clientsByStatus[status] || []);
-            return { ...phase, count: phaseClients.length, alert: stalledAlert(phaseClients) };
+            return { ...phase, count: phaseClients.length, alert: stalledAlert(phaseClients), alertCount: stalledCount(phaseClients) };
           })}
           activeIndex={activePhase}
           onSelect={scrollToPhase}

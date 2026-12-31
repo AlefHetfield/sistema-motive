@@ -1,14 +1,17 @@
 import { Link } from 'react-router-dom';
+import { trackSegments } from '../utils/processTrack';
 import './processTrack.css';
 
 /**
- * Trilho do processo: uma barra inclinada por fase (o desenho vem do logo), com quantos clientes
- * há em cada uma. `steps`: [{ label, short, count, alert }]; `alert` é o aviso em âmbar.
+ * Faixa das etapas: uma barra inclinada por fase, como as do logo. Cada uma cresce com o número de clientes,
+ * e o traço laranja embaixo mostra que parte deles está parada.
+ * `steps`: [{ label, short, count, alert, alertCount }]; `alert` é o aviso escrito e `alertCount`, quantos são.
  * Na lista a fase escolhida filtra; no Kanban leva até a coluna. Com `to` na fase, ela vira um link.
  */
 export default function ProcessTrack({ steps, activeIndex = null, onSelect, label, actionLabel }) {
+    const segments = trackSegments(steps);
     return (
-        <div role="group" aria-label={label} className="process-track">
+        <div role="group" aria-label={label} className="process-track" data-choosing={activeIndex !== null || undefined}>
             {steps.map((step, index) => {
                 const Step = step.to ? Link : 'button';
                 const action = step.to ? { to: step.to } : { type: 'button', 'aria-pressed': activeIndex === index, onClick: () => onSelect(index) };
@@ -19,6 +22,7 @@ export default function ProcessTrack({ steps, activeIndex = null, onSelect, labe
                     aria-label={`${step.label}: ${step.count} ${step.count === 1 ? 'cliente' : 'clientes'}${step.alert ? `, ${step.alert}` : ''}`}
                     title={actionLabel?.(step, activeIndex === index)}
                     data-empty={step.count === 0 || undefined}
+                    style={{ flexGrow: segments[index].grow, '--alert-share': `${segments[index].alertShare * 100}%` }}
                     className="process-track-step"
                 >
                     <span className="process-track-count">{step.count}</span>
@@ -34,7 +38,7 @@ export default function ProcessTrack({ steps, activeIndex = null, onSelect, labe
     );
 }
 
-// O mesmo trilho em miniatura, para a linha de cada cliente.
+// A mesma faixa em miniatura, para a linha de cada cliente.
 export function ProcessSteps({ steps, current, attention = false, paused = false }) {
     if (current < 0) return null;
     return (

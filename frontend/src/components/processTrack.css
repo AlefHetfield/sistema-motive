@@ -1,113 +1,134 @@
-/* Trilho do processo dos clientes: barras inclinadas como as do logo da Motive. */
+/* Topo verde das telas do processo e a faixa das etapas, com as barras inclinadas do logo. */
 :root {
-    --track-fill: #dfe8ee;
-    --track-fill-hover: #d0dde6;
-    --track-empty: #edf1f4;
-    --track-text: #172f43;
-    --track-text-muted: #5b6c7a;
-    --track-active: #172f43;
+    --band: #0e4d45;
+    --track-fill: #cfebdd;
+    --track-fill-hover: #e3f5ec;
+    --track-text: #0a3b35;
+    --track-alert: #963812;
+    --track-alert-bar: #c8501e;
+    --track-empty: #dde5e2;
+    --track-empty-hover: #d0dad6;
+    --track-empty-text: #49565c;
+    --track-rest: #dff0e7;
+    --track-active: #0e4d45;
     --track-active-text: #ffffff;
-    --track-active-alert: #f3c983;
-    --track-alert: #92520b;
-    --step-done: #9db6c7;
-    --step-current: #315b78;
-    --step-next: #dde4e8;
-    --step-attention: #d98a1f;
+    --track-active-alert: #f5c6b0;
+    --step-done: #a5d6c0;
+    --step-current: #0e4d45;
+    --step-next: #d9e0de;
+    --step-attention: #c8501e;
 }
 
 :root[data-theme="dark"] {
-    --track-fill: #223747;
-    --track-fill-hover: #2b4558;
-    --track-empty: #18262f;
-    --track-text: #e7eef5;
-    --track-text-muted: #a0b2c1;
-    --track-active: #96c4e3;
-    --track-active-text: #101923;
-    --track-active-alert: #6b3a05;
-    --track-alert: #f0bd6c;
-    --step-done: #4f7690;
-    --step-current: #96c4e3;
-    --step-next: #314454;
-    --step-attention: #e9a53f;
+    --track-fill: #b4dcc9;
+    --track-fill-hover: #cfebdd;
+    --track-empty: #1d3631;
+    --track-empty-hover: #25433d;
+    --track-empty-text: #adc2ba;
+    --track-rest: #7fae9b;
+    --track-active: #ffffff;
+    --track-active-text: #0a3b35;
+    --track-active-alert: #963812;
+    --step-done: #3f7d6c;
+    --step-current: #8fd6bc;
+    --step-next: #2b453e;
+    --step-attention: #e98a5f;
+}
+
+/* O topo verde ocupa a largura toda, colado ao menu; quem limita a largura é o conteúdo. */
+.process-band { background: var(--band); color: #fff; }
+.process-band .process-track {
+    --track-empty: rgb(255 255 255 / .1);
+    --track-empty-hover: rgb(255 255 255 / .18);
+    --track-empty-text: #cfebdd;
+    --track-rest: #8fbfac;
+    --track-active: #ffffff;
+    --track-active-text: #0a3b35;
+    --track-active-alert: #963812;
 }
 
 .process-track {
-    --slant: -16deg;
+    --track-height: 78px;
+    --track-lean: 17px;
     display: flex;
     gap: 6px;
-    padding-inline: 8px;
+    /* As pontas inclinadas saem da caixa: a folga as mantém alinhadas ao resto da página. */
+    padding-inline: var(--track-lean);
 }
 
 .process-track-step {
     position: relative;
     isolation: isolate;
     display: flex;
-    flex: 1 1 0;
-    min-width: 0;
-    height: 56px;
+    flex: 0 1 0;
+    min-width: 152px;
+    height: var(--track-height);
     align-items: center;
-    gap: 12px;
-    padding-inline: 22px 14px;
+    gap: 14px;
+    padding: 0 16px 4px 20px;
     text-align: left;
     color: var(--track-text);
 }
 
-/* A forma fica atrás do texto: só ela é inclinada, o texto continua reto. */
+/* A forma fica atrás do texto: só ela é inclinada, o texto continua reto. O traço laranja é a parte parada. */
 .process-track-step::before {
     content: '';
     position: absolute;
     inset: 0;
     z-index: -1;
-    border-radius: 4px;
-    background: var(--track-fill);
+    border-radius: 3px;
+    background: linear-gradient(var(--track-alert-bar) 0 0) left bottom / var(--alert-share, 0%) 7px no-repeat, var(--shape, var(--track-fill));
     transform: skewX(var(--slant));
-    transition: background-color 160ms ease;
 }
 
-.process-track-step:hover::before { background: var(--track-fill-hover); }
-.process-track-step[data-empty]::before { background: var(--track-empty); }
-.process-track-step[data-empty] { color: var(--track-text-muted); }
-.process-track-step[aria-pressed="true"]::before { background: var(--track-active); }
-.process-track-step[aria-pressed="true"] { color: var(--track-active-text); }
+.process-track-step:hover { --shape: var(--track-fill-hover); }
+.process-track-step[data-empty] { --shape: var(--track-empty); color: var(--track-empty-text); }
+.process-track-step[data-empty]:hover { --shape: var(--track-empty-hover); }
+.process-track[data-choosing] .process-track-step:not([data-empty], [aria-pressed="true"], :hover) { --shape: var(--track-rest); }
+.process-track-step[aria-pressed="true"] { --shape: var(--track-active); color: var(--track-active-text); }
 .process-track .process-track-step:focus-visible { outline: none !important; box-shadow: none; }
-.process-track-step:focus-visible::before { outline: 2px solid var(--step-current); outline-offset: -2px; }
-.process-track-step[aria-pressed="true"]:focus-visible::before { outline-color: var(--track-active-alert); }
+.process-track-step:focus-visible::before { outline: 2px solid currentColor; outline-offset: -5px; }
 
 .process-track-count {
-    font-size: 24px;
+    font-size: 34px;
     font-weight: 600;
+    font-stretch: 125%;
     line-height: 1;
     letter-spacing: -.02em;
     font-variant-numeric: tabular-nums;
 }
+.process-track-step[data-empty] .process-track-count { font-weight: 450; }
 
 .process-track-text { display: flex; min-width: 0; flex-direction: column; gap: 3px; }
-.process-track-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 600; line-height: 16px; }
+.process-track-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: 600; line-height: 17px; }
 .process-track-label-short { display: none; }
-.process-track-alert { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; font-weight: 500; line-height: 14px; color: var(--track-alert); }
+.process-track-alert { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 550; line-height: 15px; color: var(--track-alert); }
 .process-track-step[aria-pressed="true"] .process-track-alert { color: var(--track-active-alert); }
 
 @media (max-width: 1023px) {
-    .process-track { --slant: -10deg; gap: 4px; padding-inline: 5px; }
-    .process-track-step { flex-direction: column; justify-content: center; gap: 4px; padding-inline: 2px; text-align: center; }
-    .process-track-count { font-size: 19px; }
+    .process-track { --track-height: 64px; --track-lean: 7px; --slant: -12deg; gap: 3px; }
+    .process-track-step { min-width: 62px; flex-direction: column; justify-content: center; gap: 3px; padding: 0 2px 5px; text-align: center; }
+    .process-track-step::before { background-size: var(--alert-share, 0%) 5px, auto; }
+    .process-track-count { font-size: 22px; }
     .process-track-text { max-width: 100%; }
     .process-track-label { font-size: 11px; line-height: 13px; }
     .process-track-label-full, .process-track-alert { display: none; }
     .process-track-label-short { display: block; }
 }
 
-/* Interface compacta: trilho mais baixo, para a lista de clientes começar mais cedo. */
+/* Interface compacta: faixa mais baixa, para a lista de clientes começar mais cedo. */
 @media (min-width: 1024px) {
-    html[data-density="compact"] .process-track-step { height: 40px; gap: 9px; padding-inline: 18px 10px; }
-    html[data-density="compact"] .process-track-count { font-size: 19px; }
+    html[data-density="compact"] .process-track { --track-height: 56px; --track-lean: 12px; }
+    html[data-density="compact"] .process-track-step { min-width: 132px; gap: 10px; padding: 0 12px 3px 14px; }
+    html[data-density="compact"] .process-track-step::before { background-size: var(--alert-share, 0%) 5px, auto; }
+    html[data-density="compact"] .process-track-count { font-size: 25px; }
     html[data-density="compact"] .process-track-text { gap: 1px; }
-    html[data-density="compact"] .process-track-label { font-size: 12px; line-height: 14px; }
-    html[data-density="compact"] .process-track-alert { font-size: 11px; line-height: 12px; }
+    html[data-density="compact"] .process-track-label { font-size: 12.5px; line-height: 15px; }
+    html[data-density="compact"] .process-track-alert { font-size: 12px; line-height: 13px; }
 }
 
-.process-steps { display: inline-flex; flex-shrink: 0; gap: 3px; padding-inline: 2px; }
-.process-steps > [data-state] { width: 5px; height: 15px; border-radius: 1px; transform: skewX(-16deg); background: var(--step-next); }
+.process-steps { display: inline-flex; flex-shrink: 0; gap: 3px; padding-inline: 3px; }
+.process-steps > [data-state] { width: 6px; height: 16px; border-radius: 1px; transform: skewX(var(--slant)); background: var(--step-next); }
 .process-steps > [data-state="done"] { background: var(--step-done); }
 .process-steps > [data-state="current"] { background: var(--step-current); }
 .process-steps[data-attention] > [data-state="current"] { background: var(--step-attention); }
@@ -125,13 +146,8 @@
     clip-path: inset(0 -100vmax);
 }
 
-@media (prefers-reduced-motion: reduce) {
-    .process-track-step::before { transition: none; }
-}
-
 /* Celulares estreitos: "Engenharia" precisa caber inteira. */
 @media (max-width: 379px) {
-    .process-track { gap: 3px; padding-inline: 4px; }
-    .process-track-step { padding-inline: 0; }
+    .process-track-step { min-width: 56px; padding-inline: 0; }
     .process-track-label { font-size: 10.5px; letter-spacing: -.01em; }
 }

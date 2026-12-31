@@ -41,10 +41,30 @@ test('texto legível nas superfícies dos dois temas', () => {
   }
 });
 
+test('texto legível no topo verde e na faixa das etapas, nos dois temas', async () => {
+  const css = await read('src/components/processTrack.css');
+  const block = pattern => Object.fromEntries([...css.match(pattern)[1].matchAll(/--([a-z-]+): (#[0-9a-f]{6})/g)].map(([, name, value]) => [name, value]));
+  const light = block(/:root \{([^}]+)\}/);
+  const dark = { ...light, ...block(/:root\[data-theme="dark"\] \{([^}]+)\}/) };
+  const band = block(/\.process-band \.process-track \{([^}]+)\}/);
+  for (const [theme, colors] of [['claro', light], ['escuro', dark], ['claro no topo', { ...light, ...band }], ['escuro no topo', { ...dark, ...band }]]) {
+    for (const fill of ['track-fill', 'track-fill-hover', 'track-rest']) readable(colors['track-text'], colors[fill], `${theme}: nome em ${fill}`);
+    readable(colors['track-alert'], colors['track-fill'], `${theme}: aviso`);
+    readable(colors['track-active-text'], colors['track-active'], `${theme}: escolhida`);
+    readable(colors['track-active-alert'], colors['track-active'], `${theme}: aviso da escolhida`);
+    if (!theme.includes('topo')) readable(colors['track-empty-text'], colors['track-empty'], `${theme}: vazia`);
+  }
+  readable('#FFFFFF', light.band, 'branco no topo');
+  readable(brand.menta, light.band, 'menta no topo');
+  // Vazia no topo: branco a 10% sobre a mata.
+  readable(brand.menta, '#265F58', 'etapa vazia no topo');
+  readable(scales.tijolo[300], light.band, 'aviso no topo');
+});
+
 // Cada etapa do visual novo acrescenta aqui os arquivos que refez.
 const REDONE = [
   'index.html', 'tailwind.config.js', 'src/index.css', 'src/theme.css', 'src/toasts.css', 'src/utils/theme.js',
-  'src/components/ui/Button.jsx', 'src/components/ui/styles.js',
+  'src/components/processTrack.css', 'src/components/ui/Button.jsx', 'src/components/ui/styles.js',
 ];
 const OLD_BLUES = /#(315B78|274D68|172F43|203F56|DDE4E8|BAC9D2|41779B|457B9F|EEF2F4|96C4E3|101923|192733)|rgba\((49, 91, 120|23, 47, 67)/i;
 

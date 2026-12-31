@@ -36,13 +36,6 @@ body { overflow-x: hidden; }
     .task-page article button:not([data-task-meta]) { min-width: 44px; }
     /* O card inteiro abre o painel; o nome é só um atalho de texto e não precisa da altura de toque. */
     #active-clients-content article button:not([data-inline-link]) { min-height: 44px; }
-    #sidebar a,
-    #sidebar-logout { min-height: 44px; }
-    #sidebar { padding-bottom: env(safe-area-inset-bottom); }
-    #app-structure > main > header {
-        height: calc(4rem + env(safe-area-inset-top));
-        padding-top: env(safe-area-inset-top);
-    }
     .mobile-safe-bottom { padding-bottom: max(1rem, env(safe-area-inset-bottom)); }
     .mobile-safe-overlay {
         padding-top: max(.75rem, env(safe-area-inset-top));
@@ -65,7 +58,6 @@ body { overflow-x: hidden; }
 :root {
     /* Inclinação das barras do logo. */
     --slant: -24deg;
-    --bottom-nav: 0px;
     --shadow-floating: 0 1px 2px rgb(7 44 40 / 0.08), 0 16px 40px rgb(7 44 40 / 0.16);
 }
 
@@ -186,14 +178,6 @@ body {
 .scrollbar-hide::-webkit-scrollbar {
     display: none; /* Chrome, Safari */
 }
-/* Cores para o <button> de Status */
-.status-badge { transition: background-color 0.3s, color 0.3s; }
-.status-aprovado { background-color: #e5e7eb; color: #374151; } /* Cinza */
-.status-engenharia { background-color: #fee2e2; color: #991b1b; } /* Vermelho */
-.status-finalização { background-color: #fef3c7; color: #92400e; } /* Amarelo */
-.status-conformidade { background-color: #d1fae5; color: #065f46; } /* Verde */
-.status-assinado { background-color: #dbeafe; color: #1e40af; } /* Azul */
-
 /* Melhoria na legibilidade das tabelas */
 tbody tr:nth-child(even) {
     background-color: transparent;
@@ -202,32 +186,6 @@ tbody tr:nth-child(even) {
 /* Efeito de hover para todas as linhas do corpo da tabela */
 tbody tr:hover {
     background-color: var(--color-control-hover);
-}
-
-/* Toast Notifications */
-.toast {
-    display: flex;
-    align-items: center;
-    padding: 0.75rem 1rem;
-    border-radius: 0.5rem;
-    box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
-    color: white;
-    opacity: 0;
-    transform: translateX(100%);
-    transition: opacity 0.3s ease, transform 0.3s ease;
-}
-
-.toast.show {
-    opacity: 1;
-    transform: translateX(0);
-}
-
-.toast-success {
-    background-color: #10B981; /* Tailwind green-500 */
-}
-
-.toast-error {
-    background-color: #EF4444; /* Tailwind red-500 */
 }
 
 /* Refinamento do botão de login */
@@ -244,7 +202,7 @@ tbody tr:hover {
 
 /* Estilos para o Gerador de Recibos */
 .form-section {
-    background-color: #f9fafb; /* Cor de fundo suave (Tailwind gray-50) */
+    background-color: var(--color-surface-muted);
     border: 1px solid var(--color-border);
 }
 

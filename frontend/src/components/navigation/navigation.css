@@ -1,0 +1,103 @@
+/* Menu do topo, título das páginas e barra de baixo do celular. */
+:root { --topbar: 56px; }
+
+.top-nav {
+    position: relative;
+    z-index: 70;
+    display: flex;
+    height: var(--topbar);
+    flex-shrink: 0;
+    align-items: center;
+    gap: 4px;
+    padding-inline: 28px;
+    background: var(--color-surface);
+}
+
+.top-nav-link {
+    position: relative;
+    isolation: isolate;
+    display: inline-flex;
+    height: 34px;
+    align-items: center;
+    gap: 5px;
+    padding-inline: 15px;
+    white-space: nowrap;
+    font-size: .875rem;
+    font-weight: 520;
+    color: var(--color-text-secondary);
+    transition: color 140ms ease;
+}
+
+/* A página aberta ganha a barra inclinada do logo; o texto continua reto. */
+.top-nav-link::before {
+    content: '';
+    position: absolute;
+    inset: 0 5px;
+    z-index: -1;
+    border-radius: 3px;
+    transform: skewX(var(--slant));
+    transition: background-color 140ms ease;
+}
+.top-nav-link:hover, .top-nav-link[data-open] { color: var(--color-text-primary); }
+.top-nav-link:hover::before, .top-nav-link[data-open]::before { background: var(--color-control-hover); }
+.top-nav-link:is([aria-current="page"], [data-active]) { color: #fff; font-weight: 600; }
+.top-nav-link:is([aria-current="page"], [data-active])::before { background: var(--color-primary); }
+.top-nav-link:focus-visible { outline: none; }
+.top-nav-link:focus-visible::before { outline: 2px solid var(--color-link); outline-offset: 2px; }
+
+@media (min-width: 1024px) {
+    html[data-density="compact"] { --topbar: 48px; }
+    html[data-density="compact"] .top-nav { padding-inline: 16px; }
+    html[data-density="compact"] .top-nav-link { height: 30px; padding-inline: 13px; }
+}
+
+.mobile-bar {
+    position: relative;
+    z-index: 70;
+    display: flex;
+    height: var(--topbar);
+    flex-shrink: 0;
+    align-items: center;
+    gap: 12px;
+    padding: env(safe-area-inset-top) 8px 0 16px;
+    background: var(--color-surface);
+}
+
+.tab-bar {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    height: var(--bottom-nav);
+    flex-shrink: 0;
+    padding-bottom: env(safe-area-inset-bottom);
+    background: var(--color-surface);
+    border-top: 1px solid var(--color-border);
+}
+
+.tab-bar-item {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    font-size: 11px;
+    font-weight: 520;
+    line-height: 13px;
+    color: var(--color-text-secondary);
+}
+.tab-bar-icon { position: relative; isolation: isolate; display: flex; width: 48px; height: 26px; align-items: center; justify-content: center; }
+.tab-bar-icon::before { content: ''; position: absolute; inset: 0 4px; z-index: -1; border-radius: 3px; transform: skewX(var(--slant)); }
+.tab-bar-item:is([aria-current="page"], [data-active]) { color: var(--color-text-primary); font-weight: 650; }
+.tab-bar-item:is([aria-current="page"], [data-active]) .tab-bar-icon { color: #fff; }
+.tab-bar-item:is([aria-current="page"], [data-active]) .tab-bar-icon::before { background: var(--color-primary); }
+
+.mobile-menu { background: var(--color-surface); padding-bottom: max(1rem, env(safe-area-inset-bottom)); }
+
+@media (max-width: 1023px) {
+    :root {
+        --topbar: calc(52px + env(safe-area-inset-top));
+        --bottom-nav: calc(58px + env(safe-area-inset-bottom));
+    }
+    /* Barras fixas das páginas (Simulador, Editor de fotos, Capas) ficam acima do menu de baixo. */
+    #app-structure .mobile-safe-bottom.fixed.inset-x-0.bottom-0 { bottom: var(--bottom-nav); padding-bottom: .75rem; }
+}

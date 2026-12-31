@@ -27,7 +27,7 @@ import ProcessTrack, { ProcessSteps } from '../components/ProcessTrack';
 import ClientTrashModal from '../components/ClientTrashModal';
 import ClientCommissionReport from '../components/ClientCommissionReport';
 import { formatClientCommission, getClientCommissionBreakdown, summarizeClientCommissions } from '../utils/clientCommission';
-import { stalledAlert } from '../utils/clientStatusAge';
+import { stalledAlert, stalledCount } from '../utils/clientStatusAge';
 import { formatCPF } from '../utils/cpf';
 import { readClientsLink, withoutClientsLink } from '../utils/clientLinks';
 import { ACTIVE_CLIENT_STATUSES, CLIENT_STATUS_PHASES, clientNeedsAttention, clientPhaseIndex } from '../utils/clientStatus';
@@ -38,14 +38,15 @@ const STATUS_OPTIONS = ACTIVE_CLIENT_STATUSES;
 const SIGNED_STATUSES = SIGNED_CLIENT_STATUSES;
 const FINAL_STATUSES = [...SIGNED_STATUSES, "Arquivado"];
 
-// Barra âmbar no trilho da linha: pendência do processo (ativos) ou do registro e garantia (assinados).
+// Barra laranja na miniatura da linha: pendência do processo (ativos) ou do registro e garantia (assinados).
 const rowNeedsAttention = (client, tab) => (tab === 'signed' ? signedStageNeedsAttention(client) : tab === 'active' && clientNeedsAttention(client));
 
-// Trilho de cada aba: as fases, em qual delas o cliente está e o aviso em âmbar de cada fase.
-const stagePending = clients => { const count = clients.filter(signedStageNeedsAttention).length; return count ? `${count} com pendência` : null; };
+// Faixa de cada aba: as fases, em qual delas o cliente está e o aviso em laranja de cada fase.
+const pendingCount = clients => clients.filter(signedStageNeedsAttention).length;
+const stagePending = clients => { const count = pendingCount(clients); return count ? `${count} com pendência` : null; };
 const TRACK_BY_TAB = {
-    active: { label: 'Fases do processo', chip: 'Fase', steps: CLIENT_STATUS_PHASES, indexOf: client => clientPhaseIndex(client.status), alert: stalledAlert },
-    signed: { label: 'Andamento depois da assinatura', chip: 'Andamento', steps: SIGNED_STAGE_STEPS, indexOf: client => signedStepIndex(client.etapaPosAssinatura), alert: stagePending },
+    active: { label: 'Fases do processo', chip: 'Fase', steps: CLIENT_STATUS_PHASES, indexOf: client => clientPhaseIndex(client.status), alert: stalledAlert, alertCount: stalledCount },
+    signed: { label: 'Andamento depois da assinatura', chip: 'Andamento', steps: SIGNED_STAGE_STEPS, indexOf: client => signedStepIndex(client.etapaPosAssinatura), alert: stagePending, alertCount: pendingCount },
 };
 
 // Valor do filtro de etapa para assinados que ainda não têm etapa.
@@ -870,7 +871,7 @@ const ClientsList = () => {
         const candidates = activeQuickFilter ? baseClients.filter(activeQuickFilter.match) : baseClients;
         return track.steps.map((step, index) => {
             const stepClients = candidates.filter(client => track.indexOf(client) === index);
-            return { label: step.label, short: step.short, count: stepClients.length, alert: track.alert(stepClients) };
+            return { label: step.label, short: step.short, count: stepClients.length, alert: track.alert(stepClients), alertCount: track.alertCount(stepClients) };
         });
     }, [track, baseClients, activeQuickFilter]);
 

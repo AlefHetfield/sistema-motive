@@ -18,8 +18,11 @@ export function isStalledClient(client, now = new Date()) {
     && days !== null && days >= STALLED_CLIENT_DAYS;
 }
 
-// Aviso do trilho: quantos clientes da fase estão parados; null quando não há nenhum.
+// Quantos clientes da fase estão parados.
+export const stalledCount = (clients, now = new Date()) => clients.filter(client => isStalledClient(client, now)).length;
+
+// O mesmo número por extenso, para a faixa das etapas; null quando não há nenhum.
 export function stalledAlert(clients) {
-  const count = clients.filter(client => isStalledClient(client)).length;
+  const count = stalledCount(clients);
   return count ? `${count} ${count === 1 ? 'parado' : 'parados'}` : null;
 }
