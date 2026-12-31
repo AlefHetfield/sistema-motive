@@ -1,0 +1,184 @@
+/* O caminho até a chave: a régua das etapas no topo azul e, embaixo dela, uma barra por cliente na mesma escala. */
+:root {
+    --path-done: #abceec;
+    --path-now: #15466a;
+    --path-alert: #c8501e;
+    --path-next: #dadfe3;
+    --path-line: #e3e8ec;
+    --path-hover: #f4f7fa;
+}
+
+:root[data-theme="dark"] {
+    --path-done: #47749a;
+    --path-now: #9ccaf4;
+    --path-alert: #e98a5f;
+    --path-next: #33495e;
+    --path-line: #26394b;
+    --path-hover: #20344a;
+}
+
+/* As colunas são as mesmas na régua e nas linhas: é o que mantém as etapas alinhadas de cima a baixo. */
+@media (min-width: 1024px) {
+    .path-grid {
+        --name: 17rem;
+        --side: 8.5rem;
+        --money: 8.25rem;
+        --menu: 2.5rem;
+        display: grid;
+        grid-template-columns: var(--name) minmax(0, 1fr) var(--side) var(--money) var(--menu);
+        column-gap: 1.5rem;
+        align-items: center;
+    }
+    .path-grid[data-tab="signed"], .path-grid[data-tab="archived"] { --side: 11.5rem; }
+    .path-grid[data-tab="archived"] { --menu: 5.25rem; }
+}
+
+/* Régua ------------------------------------------------------------------ */
+.path-scale { position: relative; height: 3.5rem; }
+.path-phase {
+    position: absolute;
+    inset-block: 0;
+    left: calc(var(--from) / var(--units) * 100%);
+    width: calc((var(--to) - var(--from)) / var(--units) * 100%);
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    padding: 0 6px 0 10px;
+    border-left: 1px solid rgb(255 255 255 / .22);
+    text-align: left;
+    white-space: nowrap;
+    transition: background-color 150ms ease;
+}
+button.path-phase:hover { background: rgb(255 255 255 / .1); }
+button.path-phase:focus-visible { z-index: 1; outline: 2px solid #fff; outline-offset: -2px; }
+.path-phase[aria-pressed="true"] { background: #d2e6f8; color: #103552; }
+.path-phase-count { display: flex; align-items: baseline; gap: 7px; font-size: 1.1875rem; font-weight: 600; line-height: 1.5rem; font-variant-numeric: tabular-nums; }
+.path-phase-alert { color: #f2b294; font-size: .75rem; font-weight: 600; line-height: 1; }
+.path-phase[data-end] { padding-right: 0; }
+.path-phase[data-end] .path-phase-name { overflow: visible; }
+.path-phase[aria-pressed="true"] .path-phase-alert { color: #963812; }
+.path-phase-name { overflow: hidden; color: #d2e6f8; font-size: .8125rem; line-height: 1.125rem; text-overflow: ellipsis; }
+.path-phase[aria-pressed="true"] .path-phase-name { color: #103552; font-weight: 600; }
+.path-phase[data-empty]:not([aria-pressed="true"]) .path-phase-count { color: #b9d0e4; font-weight: 400; }
+
+/* Barra de um cliente ------------------------------------------------------ */
+.lane { position: relative; align-self: stretch; min-width: 0; min-height: 4rem; --bar: 13px; --slant: 6px; }
+.lane-line { position: absolute; inset-block: 0; left: calc(var(--at) / var(--units) * 100%); width: 1px; background: var(--path-line); }
+.lane-done, .lane-tip, .lane-ghost, .lane-finish {
+    position: absolute;
+    top: calc(50% + 3px);
+    left: calc(var(--from) / var(--units) * 100%);
+    width: calc((var(--to) - var(--from)) / var(--units) * 100%);
+}
+.lane-done { height: var(--bar); padding-right: 2px; }
+/* A inclinação do logo, como nas etapas do sistema todo. */
+.lane-done::before, .lane-tip::before, .lane-ghost::before {
+    content: "";
+    display: block;
+    height: var(--bar);
+    background: var(--path-done);
+    clip-path: polygon(var(--slant) 0, 100% 0, calc(100% - var(--slant)) 100%, 0 100%);
+}
+/* A área do mouse é maior que o desenho. */
+.lane-tip, .lane-ghost { height: calc(var(--bar) + 16px); margin-top: -8px; padding: 8px 0; }
+.lane-tip::before { margin-left: -3px; background: var(--path-now); }
+.lane[data-state="alert"] .lane-tip::before { background: var(--path-alert); }
+.lane[data-state="waiting"] .lane-done::before { opacity: .55; }
+.lane[data-state="waiting"] .lane-tip::before { background: repeating-linear-gradient(114deg, var(--path-now) 0 2px, transparent 2px 5px); }
+button.lane-tip { cursor: grab; touch-action: pan-y; }
+.lane[data-dragging], .lane[data-dragging] button.lane-tip { cursor: grabbing; }
+.lane[data-dragging] .lane-tip::before { background: var(--path-now); }
+.lane:not([data-dragging]) .lane-tip::before { transition: transform 150ms ease; }
+.lane:not([data-dragging]) button.lane-tip:hover::before { transform: scaleY(1.35); }
+
+/* A próxima etapa aparece quando o mouse (ou o teclado) chega na linha: um clique e o cliente avança. */
+.lane-ghost { opacity: 0; color: var(--path-now); transition: opacity 120ms ease; }
+.lane-ghost::before { margin-left: -5px; background: var(--path-next); }
+.lane-ghost svg { position: absolute; top: calc(50% - 7px); left: calc(50% - 9px); }
+.path-row:hover .lane-ghost, .lane-ghost:focus-visible { opacity: 1; }
+.lane-ghost:hover::before { background: var(--path-done); }
+.lane-tip:focus-visible, .lane-ghost:focus-visible { border-radius: 3px; outline: 2px solid var(--path-now); }
+.lane[data-dragging] .lane-ghost, .lane[data-dragging] .lane-finish { opacity: 0; }
+.lane-finish {
+    top: calc(50% - 5px);
+    display: flex;
+    height: 1.875rem;
+    margin-left: 4px;
+    width: calc((var(--to) - var(--from)) / var(--units) * 100% - 4px);
+    align-items: center;
+    justify-content: center;
+    border-radius: 5px;
+    background: rgb(var(--primary-rgb));
+    color: #fff;
+    font-size: .8125rem;
+    font-weight: 600;
+}
+.lane-finish:hover { background: rgb(var(--primary-hover-rgb, var(--primary-rgb)) / .88); }
+.lane-finish:focus-visible { outline: 2px solid var(--path-now); outline-offset: 2px; }
+
+/* O nome da etapa fica em cima da ponta: começa nela na primeira metade do caminho e termina nela na segunda. */
+.lane-label {
+    position: absolute;
+    bottom: calc(50% + 1px);
+    left: calc(var(--from) / var(--units) * 100%);
+    display: flex;
+    align-items: baseline;
+    gap: 7px;
+    max-width: calc(100% - var(--from) / var(--units) * 100%);
+    font-size: .8125rem;
+    line-height: 1.25rem;
+    white-space: nowrap;
+}
+.lane-label[data-side="end"] { right: calc((var(--units) - var(--to)) / var(--units) * 100%); left: auto; max-width: calc(var(--to) / var(--units) * 100%); }
+
+/* Linhas ------------------------------------------------------------------- */
+.path-row { position: relative; border-top: 1px solid var(--path-line); cursor: pointer; }
+.path-row:first-child { border-top: 0; }
+.path-row:hover, .path-row[data-open] { background: var(--path-hover); }
+
+/* No celular a mesma barra, sem régua: uma casa por etapa. */
+.lane-mini { display: flex; gap: 2px; height: 9px; }
+.lane-mini i { flex: 1; background: var(--path-next); clip-path: polygon(4px 0, 100% 0, calc(100% - 4px) 100%, 0 100%); }
+.lane-mini i[data-at="done"] { background: var(--path-done); }
+.lane-mini i[data-at="now"] { background: var(--path-now); }
+.lane-mini[data-state="alert"] i[data-at="now"] { background: var(--path-alert); }
+.lane-mini[data-state="waiting"] i[data-at="now"] { background: repeating-linear-gradient(114deg, var(--path-now) 0 2px, transparent 2px 5px); }
+
+/* A mesma régua dentro da faixa azul da ficha. */
+.process-band {
+    --path-done: #6aa4d6;
+    --path-now: #ffffff;
+    --path-alert: #f09a72;
+    --path-next: rgb(255 255 255 / .16);
+}
+
+/* Quadro ------------------------------------------------------------------- */
+.client-board { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0 1rem; align-items: start; }
+.client-board[data-head] { align-items: stretch; }
+.client-board .path-phase { position: static; width: auto; min-height: 3.5rem; }
+.board-stage { border-radius: 6px; }
+.board-stage[data-over] { background: rgb(var(--primary-rgb) / .1); box-shadow: 0 0 0 5px rgb(var(--primary-rgb) / .1); }
+.board-card { overflow: hidden; }
+.board-card::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 4px; background: var(--path-now); }
+.board-card[data-state="alert"]::before { background: var(--path-alert); }
+.board-card[data-state="waiting"]::before { background: repeating-linear-gradient(140deg, var(--path-now) 0 2px, transparent 2px 5px); }
+
+@media (min-width: 1024px) and (max-width: 1279px) {
+    .path-grid { --name: 14.5rem; column-gap: 1.125rem; }
+    .path-grid[data-tab="active"] { grid-template-columns: var(--name) minmax(0, 1fr) var(--money) var(--menu); }
+    .path-grid[data-tab="active"] .path-side { display: none; }
+}
+
+@media (max-width: 1023px) {
+    .path-scale { display: flex; height: auto; }
+    .path-scale .path-phase { position: static; flex: 1 1 0; width: auto; min-width: 0; min-height: 3.25rem; padding: 0 2px 0 7px; }
+    .path-scale .path-phase:first-child { border-left: 0; }
+    .path-scale .path-phase[data-end] { display: none; }
+    .path-phase-name { font-size: .75rem; }
+    .path-phase-count { gap: 5px; font-size: 1.0625rem; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .lane-done { animation: lane-grow .45s cubic-bezier(.2, .8, .3, 1) backwards; transform-origin: left; }
+}
+@keyframes lane-grow { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }

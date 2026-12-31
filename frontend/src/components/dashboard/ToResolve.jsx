@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ChevronRight, Home } from 'lucide-react';
-import { ProcessSteps } from '../ProcessTrack';
+import ProcessSteps from '../ProcessSteps';
 import { CLIENT_STATUS_PHASES, clientNeedsAttention, clientPhaseIndex } from '../../utils/clientStatus';
 import { STALLED_CLIENT_DAYS } from '../../utils/clientStatusAge';
 import { SIGNED_STAGE_STEPS, signedStepIndex } from '../../utils/signedStage';

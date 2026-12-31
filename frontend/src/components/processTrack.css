@@ -1,17 +1,14 @@
-/* Topo azul das telas do processo e a faixa das etapas, com as barras inclinadas do logo. */
+/* As barras inclinadas do logo: a base da régua de preços e a fase do cliente em miniatura. */
 :root {
     --track-fill: #d2e6f8;
     --track-fill-hover: #e5f2fe;
     --track-text: #103552;
-    --track-alert: #963812;
-    --track-alert-bar: #c8501e;
     --track-empty: #dee4e9;
     --track-empty-hover: #d1d8df;
     --track-empty-text: #49565c;
     --track-rest: #e0edf8;
     --track-active: #15466a;
     --track-active-text: #ffffff;
-    --track-active-alert: #f5c6b0;
     --step-done: #abceec;
     --step-current: #15466a;
     --step-next: #dadfe3;
@@ -27,7 +24,6 @@
     --track-rest: #81a7c8;
     --track-active: #ffffff;
     --track-active-text: #103552;
-    --track-active-alert: #963812;
     --step-done: #47749a;
     --step-current: #9ccaf4;
     --step-next: #2b4155;
@@ -41,7 +37,6 @@
     --track-rest: #96b7d4;
     --track-active: #ffffff;
     --track-active-text: #103552;
-    --track-active-alert: #963812;
 }
 
 .process-track {
@@ -67,14 +62,14 @@
     color: var(--track-text);
 }
 
-/* A forma fica atrás do texto: só ela é inclinada, o texto continua reto. O traço laranja é a parte parada. */
+/* A forma fica atrás do texto: só ela é inclinada, o texto continua reto. */
 .process-track-step::before {
     content: '';
     position: absolute;
     inset: 0;
     z-index: -1;
     border-radius: 3px;
-    background: linear-gradient(var(--track-alert-bar) 0 0) left bottom / var(--alert-share, 0%) 7px no-repeat, var(--shape, var(--track-fill));
+    background: var(--shape, var(--track-fill));
     transform: skewX(var(--slant));
 }
 
@@ -86,44 +81,14 @@
 .process-track .process-track-step:focus-visible { outline: none !important; box-shadow: none; }
 .process-track-step:focus-visible::before { outline: 2px solid currentColor; outline-offset: -5px; }
 
-.process-track-count {
-    font-size: 34px;
-    font-weight: 600;
-    font-stretch: 125%;
-    line-height: 1;
-    letter-spacing: -.02em;
-    font-variant-numeric: tabular-nums;
-}
-.process-track-step[data-empty] .process-track-count { font-weight: 450; }
-
-.process-track-text { display: flex; min-width: 0; flex-direction: column; gap: 3px; }
-.process-track-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: 600; line-height: 17px; }
-.process-track-label-short { display: none; }
-.process-track-alert { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 550; line-height: 15px; color: var(--track-alert); }
-.process-track-step[aria-pressed="true"] .process-track-alert { color: var(--track-active-alert); }
-
 @media (max-width: 1023px) {
     .process-track { --track-height: 64px; --track-lean: 7px; --slant: -12deg; gap: 3px; }
     .process-track-step { min-width: 60px; flex-direction: column; justify-content: center; gap: 3px; padding: 0 2px 5px; text-align: center; }
-    .process-track-step::before { background-size: var(--alert-share, 0%) 5px, auto; }
-    .process-track-count { font-size: 22px; }
-    .process-track-text { max-width: 100%; }
-    /* O nome pode passar um pouco da barra: melhor que cortar "Engenharia". */
-    .process-track-label { overflow: visible; font-size: 11px; line-height: 13px; }
-    .process-track-text { align-items: center; }
-    .process-track-label-full, .process-track-alert { display: none; }
-    .process-track-label-short { display: block; }
 }
 
-/* Interface compacta: faixa mais baixa, para a lista de clientes começar mais cedo. */
 @media (min-width: 1024px) {
     html[data-density="compact"] .process-track { --track-height: 56px; --track-lean: 12px; }
     html[data-density="compact"] .process-track-step { min-width: 132px; gap: 10px; padding: 0 12px 3px 14px; }
-    html[data-density="compact"] .process-track-step::before { background-size: var(--alert-share, 0%) 5px, auto; }
-    html[data-density="compact"] .process-track-count { font-size: 25px; }
-    html[data-density="compact"] .process-track-text { gap: 1px; }
-    html[data-density="compact"] .process-track-label { font-size: 12.5px; line-height: 15px; }
-    html[data-density="compact"] .process-track-alert { font-size: 12px; line-height: 13px; }
 }
 
 .process-steps { display: inline-flex; flex-shrink: 0; gap: 3px; padding-inline: 3px; }
@@ -131,22 +96,7 @@
 .process-steps > [data-state="done"] { background: var(--step-done); }
 .process-steps > [data-state="current"] { background: var(--step-current); }
 .process-steps[data-attention] > [data-state="current"] { background: var(--step-attention); }
-.process-steps[data-paused] > [data-state="current"] { background: var(--step-done); }
 
-/* Barra de busca e atalhos: fica presa no topo enquanto a lista rola. */
-.clients-toolbar::before {
-    content: '';
-    position: absolute;
-    inset: 0;
-    z-index: -1;
-    background: var(--color-background);
-    /* Pinta até as bordas da página sem alargar o conteúdo. */
-    box-shadow: 0 0 0 100vmax var(--color-background);
-    clip-path: inset(0 -100vmax);
-}
-
-/* Celulares estreitos: "Engenharia" precisa caber inteira. */
 @media (max-width: 379px) {
     .process-track-step { min-width: 56px; padding-inline: 0; }
-    .process-track-label { font-size: 10.5px; letter-spacing: -.01em; }
 }

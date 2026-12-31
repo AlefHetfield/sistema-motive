@@ -14,7 +14,7 @@ import { NOTES_ENABLED } from './config/features';
 const AppLayout = lazy(() => import('./components/AppLayout'));
 const Login = lazy(() => import('./pages/Login'));
 const Dashboard = lazy(() => import('./pages/Dashboard'));
-const ClientsList = lazy(() => import('./pages/ClientsList'));
+const Clients = lazy(() => import('./pages/Clients'));
 const PdfEditor = lazy(() => import('./pages/PdfEditor'));
 const ReceiptGenerator = lazy(() => import('./pages/ReceiptGenerator'));
 const MatriculaSearch = lazy(() => import('./pages/MatriculaSearch'));
@@ -51,7 +51,7 @@ const router = createBrowserRouter(createRoutesFromElements(
     <Route path="/" element={<PrivateRoute><AppLayout /></PrivateRoute>}>
       <Route index element={<HomeRedirect />} />
       <Route path="dashboard" element={<PrivateRoute requiredRole="ADM"><Dashboard /></PrivateRoute>} />
-      <Route path="clients" element={<PrivateRoute requiredRole={['ADM', 'ASSISTENTE']}><ClientsList /></PrivateRoute>} />
+      <Route path="clients" element={<PrivateRoute requiredRole={['ADM', 'ASSISTENTE']}><Clients /></PrivateRoute>} />
       <Route path="engineerings" element={<PrivateRoute requiredRole={['ADM', 'ASSISTENTE', 'CORRETOR']}><EngineeringRedirect /></PrivateRoute>} />
       <Route path="pdf-editor" element={<PdfEditor />} />
       <Route path="receipt-generator" element={<ReceiptGenerator />} />

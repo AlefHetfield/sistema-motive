@@ -35,35 +35,36 @@ try {
     absWorkingDir: frontend, bundle: true, write: false, format: 'esm',
     platform: 'node', packages: 'external', jsx: 'automatic',
     stdin: {
-      contents: "export { default as ClientModal } from './src/components/ClientModal.jsx'; export { default as KanbanCard } from './src/components/KanbanCard.jsx';",
+      contents: "export { default as ClientForm } from './src/components/clients/ClientForm.jsx'; export { default as SheetRecord } from './src/components/clients/SheetRecord.jsx';",
       resolveDir: frontend, loader: 'jsx',
     },
     plugins: [{ name: 'commission-form-fixtures', setup(builder) {
-      builder.onResolve({ filter: /\/(AuthContext|api|useToast|FancySelect)$/ }, args => ({ path: args.path, namespace: 'fixture' }));
+      builder.onResolve({ filter: /\/(AuthContext|api|FancySelect|PropertyShot|PropertyDetailsModal)$/ }, args => ({ path: args.path, namespace: 'fixture' }));
       builder.onLoad({ filter: /.*/, namespace: 'fixture' }, ({ path }) => ({
         contents: path.endsWith('/AuthContext')
           ? 'export const useAuth = () => ({ user: { role: globalThis.__commissionFormScenario.role } });'
-          : path.endsWith('/api') ? 'export const fetchProperties = async () => [];'
-            : path.endsWith('/useToast') ? 'export const useToast = () => ({ error: message => { throw new Error(message); } });'
-              : 'export default function FancySelect() { return null; }',
+          : path.endsWith('/api') ? 'export const fetchProperties = async () => []; export const fetchPropertyDetails = async () => null;'
+            : 'export default function Fixture() { return null; }',
       }));
     } }],
   });
   await writeFile(bundlePath, output.outputFiles[0].text);
-  const { ClientModal, KanbanCard } = await import(pathToFileURL(bundlePath).href);
+  const { ClientForm, SheetRecord } = await import(pathToFileURL(bundlePath).href);
   root = createRoot(document.getElementById('root'));
   const saved = [];
   const base = {
-    isOpen: true, onClose: () => {}, onSave: async payload => saved.push(payload),
-    clientToEdit: { id: 42, nome: 'Teste', corretor: 'Equipe', venda: true, comissaoEstimada: 0, status: 'Aprovado' },
+    onClose: () => {}, onSave: async payload => saved.push(payload),
+    client: { id: 42, nome: 'Teste', corretor: 'Equipe', venda: true, comissaoEstimada: 0, status: 'Aprovado' },
   };
   const nextFrame = async () => act(async () => new Promise(resolve => requestAnimationFrame(resolve)));
+  // Cada abertura do cadastro começa do zero.
+  let opened = 0;
   const render = async props => {
-    await act(async () => root.render(React.createElement(ClientModal, props)));
+    await act(async () => root.render(React.createElement(ClientForm, { ...props, key: opened++ })));
     await nextFrame();
   };
   const submit = async () => {
-    await act(async () => document.getElementById('client-form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
+    await act(async () => document.querySelector('[data-drawer="client-form"]').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
     await nextFrame();
   };
   const setInput = async (input, value) => act(async () => {
@@ -80,13 +81,13 @@ try {
   };
   const findButton = label => [...document.querySelectorAll('button')].find(button => button.textContent.trim() === label);
   const discountRows = () => [...document.querySelectorAll('[data-discount-row]')];
-  const addDiscount = () => click(findButton('+ Adicionar desconto'));
+  const addDiscount = () => click(findButton('Adicionar desconto'));
   const setDiscount = async (index, description, value) => {
     const [descriptionInput, valueInput] = discountRows()[index].querySelectorAll('input');
     await setInput(descriptionInput, description);
     await setInput(valueInput, value);
   };
-  const netAmount = () => [...document.querySelector('[aria-label="Cálculo da comissão"]').querySelectorAll('p')].at(-1).textContent;
+  const netAmount = () => document.querySelector('[data-net]').textContent;
   const assertSaveBlocked = async message => {
     const count = saved.length;
     await submit();
@@ -119,27 +120,27 @@ try {
   await submit();
   assert.equal(saved.at(-1).comissaoEstimada, '9999999999999.99');
 
-  await render({ ...base, clientToEdit: { ...base.clientToEdit, comissaoEstimada: null } });
+  await render({ ...base, client: { ...base.client, comissaoEstimada: null } });
   assert.equal(document.getElementById('comissaoEstimada').value, '', 'Cadastros antigos podem aguardar preenchimento');
-  await render({ ...base, clientToEdit: null });
+  await render({ ...base, client: null });
   assert.equal(Boolean(document.getElementById('comissaoEstimada')), false);
   await toggleSale();
   assert.equal(document.getElementById('comissaoEstimada').value, '');
 
   await render({
     ...base,
-    brokerSuggestions: ['Vania', ' VÂNIA ', 'Equipe', 'Equipe'],
-    clientToEdit: { ...base.clientToEdit, corretor: ' VÂNIA ', comissaoEstimada: '8500.00', visitaDiego: true, descontosComissao: [{ descricao: 'Ajuste comercial', valor: '250.00' }] },
+    clients: ['Vania', ' VÂNIA ', 'Equipe', 'Equipe'].map((corretor, index) => ({ id: index + 1, corretor })),
+    client: { ...base.client, corretor: ' VÂNIA ', comissaoEstimada: '8500.00', visitaDiego: true, descontosComissao: [{ descricao: 'Ajuste comercial', valor: '250.00' }] },
   });
   assert.match(netAmount(), /6\.750,00/, 'Diego, Vânia e desconto adicional são acumulados');
   assert.ok(document.body.textContent.includes('Corretora Vânia'));
   assert.ok(!document.body.textContent.includes('automático'), 'A dedução da corretora usa o rótulo simples');
-  assert.deepEqual([...document.querySelectorAll('datalist option')].map(option => option.value), ['Vânia', 'Equipe'], 'Sugestões padronizam acentos e espaços sem duplicar nomes');
+  assert.deepEqual([...document.getElementById(document.getElementById('corretor').getAttribute('list')).querySelectorAll('option')].map(option => option.value), ['Vânia', 'Equipe'], 'Sugestões padronizam acentos e espaços sem duplicar nomes');
   await submit();
   assert.equal(saved.at(-1).comissaoEstimada, '8500.00', 'A comissão bruta é preservada ao salvar o líquido calculado');
   assert.equal(saved.at(-1).visitaDiego, true);
   assert.deepEqual(saved.at(-1).descontosComissao, [{ descricao: 'Ajuste comercial', valor: '250.00' }]);
-  await render({ ...base, clientToEdit: saved.at(-1) });
+  await render({ ...base, client: saved.at(-1) });
   assert.equal(document.getElementById('comissaoEstimada').value, '8.500,00');
   assert.match(netAmount(), /6\.750,00/, 'Reabrir o cadastro não aplica os descontos duas vezes');
   await click(document.getElementById('visitaDiego'));
@@ -149,14 +150,14 @@ try {
   await setInput(document.getElementById('corretor'), 'Vaniana');
   assert.match(netAmount(), /8\.250,00/, 'Um trecho do nome não aciona a dedução de Vânia');
 
-  await render({ ...base, clientToEdit: { ...base.clientToEdit, corretor: 'Vânia', comissaoEstimada: '8500.00', visitaDiego: true, descontosComissao: [{ descricao: 'Ajuste comercial', valor: '250.00' }] } });
+  await render({ ...base, client: { ...base.client, corretor: 'Vânia', comissaoEstimada: '8500.00', visitaDiego: true, descontosComissao: [{ descricao: 'Ajuste comercial', valor: '250.00' }] } });
   await click(document.getElementById('reservaAnuncios'));
   assert.match(netAmount(), /6\.250,00/, 'Reserva Anúncios soma R$ 500 aos descontos da visita, da corretora e dos adicionais');
   assert.ok(document.querySelector('[aria-label="Cálculo da comissão"]').textContent.includes('Reserva Anúncios'));
   await submit();
   assert.equal(saved.at(-1).reservaAnuncios, true);
   assert.equal(saved.at(-1).comissaoEstimada, '8500.00', 'A reserva de anúncios preserva a comissão bruta');
-  await render({ ...base, clientToEdit: saved.at(-1) });
+  await render({ ...base, client: saved.at(-1) });
   assert.equal(document.getElementById('reservaAnuncios').checked, true, 'A reserva permanece selecionada ao reabrir');
   assert.match(netAmount(), /6\.250,00/, 'Reabrir não reaplica a reserva de anúncios');
   await toggleSale();
@@ -170,17 +171,17 @@ try {
   await submit();
   assert.equal(saved.at(-1).reservaAnuncios, false);
 
-  await render({ ...base, clientToEdit: { ...base.clientToEdit, comissaoEstimada: '499.99', reservaAnuncios: true } });
-  assert.ok(findButton('Salvar Cliente').disabled, 'Reserva acima da comissão bloqueia o salvamento');
+  await render({ ...base, client: { ...base.client, comissaoEstimada: '499.99', reservaAnuncios: true } });
+  assert.ok(findButton('Salvar cliente').disabled, 'Reserva acima da comissão bloqueia o salvamento');
   assert.ok(document.getElementById('commission-review-error')?.textContent.includes('0,01'));
   await assertSaveBlocked('O envio também impede líquido negativo causado pela reserva');
   await setCommission('50000');
-  assert.equal(findButton('Salvar Cliente').disabled, false, 'Reserva igual à comissão permite líquido zero');
+  assert.equal(findButton('Salvar cliente').disabled, false, 'Reserva igual à comissão permite líquido zero');
   await submit();
   assert.equal(saved.at(-1).comissaoEstimada, '500.00');
   assert.equal(saved.at(-1).reservaAnuncios, true);
 
-  await render({ ...base, clientToEdit: { ...base.clientToEdit, corretor: 'Vânia', comissaoEstimada: '8500.00', visitaDiego: true, descontosComissao: [] } });
+  await render({ ...base, client: { ...base.client, corretor: 'Vânia', comissaoEstimada: '8500.00', visitaDiego: true, descontosComissao: [] } });
   await addDiscount();
   assert.equal(discountRows().length, 1);
   await assertSaveBlocked('Uma linha adicionada exige descrição e valor antes de salvar');
@@ -210,7 +211,7 @@ try {
   await assertSaveBlocked('Um desconto adicional de zero exige revisão');
   assert.ok(document.body.textContent.includes('Informe um valor maior que zero.'));
 
-  await render({ ...base, clientToEdit: { ...base.clientToEdit, corretor: 'Vânia', comissaoEstimada: '8500.00', visitaDiego: true, descontosComissao: [] } });
+  await render({ ...base, client: { ...base.client, corretor: 'Vânia', comissaoEstimada: '8500.00', visitaDiego: true, descontosComissao: [] } });
   await addDiscount();
   await setInput(discountRows()[0].querySelector('input'), 'Ajuste pendente');
   await toggleSale();
@@ -228,14 +229,14 @@ try {
   assert.equal(saved.at(-1).visitaDiego, true, 'Retirar a marcação de venda conserva a opção de visita');
   assert.deepEqual(saved.at(-1).descontosComissao, []);
 
-  await render({ ...base, clientToEdit: { ...base.clientToEdit, corretor: 'Vânia', comissaoEstimada: '1000.00', visitaDiego: true, descontosComissao: [] } });
+  await render({ ...base, client: { ...base.client, corretor: 'Vânia', comissaoEstimada: '1000.00', visitaDiego: true, descontosComissao: [] } });
   assert.match(netAmount(), /500,00/);
-  assert.ok(findButton('Salvar Cliente').disabled, 'Líquido negativo bloqueia a ação de salvar');
+  assert.ok(findButton('Salvar cliente').disabled, 'Líquido negativo bloqueia a ação de salvar');
   assert.ok(document.getElementById('commission-review-error')?.textContent.includes('500,00'));
   await assertSaveBlocked('O submit também protege contra saldo negativo');
   await setCommission('150000');
   assert.match(netAmount(), /0,00/);
-  assert.equal(findButton('Salvar Cliente').disabled, false, 'Líquido igual a zero é válido');
+  assert.equal(findButton('Salvar cliente').disabled, false, 'Líquido igual a zero é válido');
   await submit();
   assert.equal(saved.at(-1).comissaoEstimada, '1500.00');
   await setCommission('');
@@ -245,7 +246,7 @@ try {
 
   for (const role of ['ASSISTENTE', 'CORRETOR']) {
     scenario.role = role;
-    await render({ ...base, clientToEdit: { ...base.clientToEdit, comissaoEstimada: '9000.00', visitaDiego: true, reservaAnuncios: true, descontosComissao: [{ descricao: 'Privado', valor: '250.00' }] } });
+    await render({ ...base, client: { ...base.client, comissaoEstimada: '9000.00', visitaDiego: true, reservaAnuncios: true, descontosComissao: [{ descricao: 'Privado', valor: '250.00' }] } });
     assert.equal(Boolean(document.getElementById('comissaoEstimada')), false, `${role} não visualiza o campo`);
     assert.equal(Boolean(document.getElementById('visitaDiego')), false, `${role} não visualiza a opção de visita`);
     assert.equal(Boolean(document.getElementById('reservaAnuncios')), false, `${role} não visualiza a reserva de anúncios`);
@@ -257,28 +258,27 @@ try {
   }
 
   const renderCard = async (role, client) => {
-    scenario.role = role;
-    await act(async () => root.render(React.createElement(KanbanCard, { client, status: client.status })));
+    await act(async () => root.render(React.createElement(SheetRecord, { client, actions: {}, showMoney: role !== 'ASSISTENTE', isAdmin: role === 'ADM' })));
   };
-  await renderCard('ADM', { ...base.clientToEdit, comissaoEstimada: '8500.25' });
+  await renderCard('ADM', { ...base.client, comissaoEstimada: '8500.25' });
   assert.ok(document.body.textContent.includes('Comissão líquida estimada'));
   assert.match(document.body.textContent, /8\.500,25/);
-  await renderCard('ADM', { ...base.clientToEdit, corretor: 'Vânia', comissaoEstimada: '8500.25', visitaDiego: true, descontosComissao: [{ descricao: 'Ajuste', valor: '250.00' }] });
-  assert.match(document.body.textContent, /6\.750,25/, 'Kanban destaca o líquido após todas as deduções');
-  await renderCard('ADM', { ...base.clientToEdit, corretor: 'Vânia', comissaoEstimada: '8500.25', visitaDiego: true, reservaAnuncios: true, descontosComissao: [{ descricao: 'Ajuste', valor: '250.00' }] });
-  assert.match(document.body.textContent, /6\.250,25/, 'Kanban inclui a reserva de anúncios no líquido');
-  await renderCard('ADM', { ...base.clientToEdit, corretor: 'Vânia', comissaoEstimada: '100.00' });
-  assert.ok(document.body.textContent.includes('Revisar valores'), 'Cadastros antigos com líquido inválido ficam sinalizados');
-  await renderCard('ADM', { ...base.clientToEdit, comissaoEstimada: null });
+  await renderCard('ADM', { ...base.client, corretor: 'Vânia', comissaoEstimada: '8500.25', visitaDiego: true, descontosComissao: [{ descricao: 'Ajuste', valor: '250.00' }] });
+  assert.match(document.body.textContent, /6\.750,25/, 'A ficha destaca o líquido após todas as deduções');
+  await renderCard('ADM', { ...base.client, corretor: 'Vânia', comissaoEstimada: '8500.25', visitaDiego: true, reservaAnuncios: true, descontosComissao: [{ descricao: 'Ajuste', valor: '250.00' }] });
+  assert.match(document.body.textContent, /6\.250,25/, 'A ficha inclui a reserva de anúncios no líquido');
+  await renderCard('ADM', { ...base.client, corretor: 'Vânia', comissaoEstimada: '100.00' });
+  assert.ok(document.body.textContent.includes('Os descontos passam da comissão bruta'), 'Cadastros antigos com líquido inválido ficam sinalizados');
+  await renderCard('ADM', { ...base.client, comissaoEstimada: null });
   assert.ok(document.body.textContent.includes('A informar'));
-  await renderCard('ADM', { ...base.clientToEdit, venda: false });
+  await renderCard('ADM', { ...base.client, venda: false });
   assert.ok(!document.body.textContent.includes('Comissão líquida estimada'));
   for (const role of ['ASSISTENTE', 'CORRETOR']) {
-    await renderCard(role, { ...base.clientToEdit, comissaoEstimada: '8500.25' });
+    await renderCard(role, { ...base.client, comissaoEstimada: '8500.25' });
     assert.ok(!document.body.textContent.includes('Comissão líquida estimada'));
   }
 
-  console.log('Comissão validada no cadastro e Kanban. Descontos cumulativos e adicionais, líquido, revisão obrigatória, alternância de Venda, perfis, centavos e payload preservados.');
+  console.log('Comissão validada no cadastro e na ficha. Descontos cumulativos e adicionais, líquido, revisão obrigatória, alternância de Venda, perfis, centavos e payload preservados.');
 } finally {
   if (root) await act(async () => root.unmount());
   await unlink(bundlePath).catch(() => {});

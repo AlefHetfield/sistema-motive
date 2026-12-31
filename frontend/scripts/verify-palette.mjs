@@ -41,18 +41,16 @@ test('texto legível nas superfícies dos dois temas', () => {
   }
 });
 
-test('texto legível na faixa do topo e na faixa das etapas, nos dois temas', async () => {
+test('texto legível na faixa do topo e na régua de preços, nos dois temas', async () => {
   const css = await read('src/components/processTrack.css');
   const block = (pattern, source = css) => Object.fromEntries([...source.match(pattern)[1].matchAll(/--([a-z-]+): (#[0-9a-f]{6})/g)].map(([, name, value]) => [name, value]));
-  // A cor do topo fica no index.css: o login também a usa, sem a faixa das etapas.
+  // A cor do topo fica no index.css: o login também a usa, sem a régua.
   const light = { ...block(/:root \{([^}]+)\}/, await read('src/index.css')), ...block(/:root \{([^}]+)\}/) };
   const dark = { ...light, ...block(/:root\[data-theme="dark"\] \{([^}]+)\}/) };
   const band = block(/\.process-band \.process-track \{([^}]+)\}/);
   for (const [theme, colors] of [['claro', light], ['escuro', dark], ['claro no topo', { ...light, ...band }], ['escuro no topo', { ...dark, ...band }]]) {
     for (const fill of ['track-fill', 'track-fill-hover', 'track-rest']) readable(colors['track-text'], colors[fill], `${theme}: nome em ${fill}`);
-    readable(colors['track-alert'], colors['track-fill'], `${theme}: aviso`);
     readable(colors['track-active-text'], colors['track-active'], `${theme}: escolhida`);
-    readable(colors['track-active-alert'], colors['track-active'], `${theme}: aviso da escolhida`);
     if (!theme.includes('topo')) readable(colors['track-empty-text'], colors['track-empty'], `${theme}: vazia`);
   }
   readable('#FFFFFF', light.band, 'branco no topo');

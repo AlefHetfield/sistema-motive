@@ -1,0 +1,119 @@
+import { RotateCcw } from 'lucide-react';
+import { clientsText, shortMoney as money } from '../../utils/clientFormat';
+import { daysInClientStatus } from '../../utils/clientStatusAge';
+import { daysLabel, formatDay, pathState, resumeLabel, stageDays } from '../../utils/clientPath';
+import { groupByMonth } from '../../utils/clientList';
+import { taskToday } from '../../utils/taskDates';
+import Button from '../ui/Button';
+import ClientLane, { MiniLane } from './ClientLane';
+import ClientMenu from './ClientMenu';
+import PaymentToggle from './PaymentToggle';
+import StageButton from './StageButton';
+
+const isNew = client => client.createdAt && Date.now() - new Date(client.createdAt) < 86400000;
+
+// A linha toda abre a ficha; os botões dela (e os menus, que ficam fora da linha) fazem o que dizem.
+const openFromRow = (event, open) => {
+  if (!event.currentTarget.contains(event.target) || event.target.closest('button, a, input, [role="dialog"]') || window.getSelection?.()?.toString()) return;
+  open();
+};
+
+export function NewBadge({ client }) {
+  return isNew(client) ? <span className="shrink-0 rounded bg-marca-200 px-1.5 py-0.5 text-[11px] font-semibold leading-none text-marca-800" title="Cadastrado nas últimas 24 horas">Novo</span> : null;
+}
+
+function Identity({ client, onOpen }) {
+  const place = [client.imovel, client.cidade].filter(Boolean).join(', ');
+  return <div className="min-w-0 py-2.5">
+    <p className="flex min-w-0 items-center gap-2">
+      <button type="button" onClick={() => onOpen(client)} className="min-w-0 truncate rounded text-left text-[15px] font-semibold leading-5 text-slate-900 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">{client.nome || 'Cliente sem nome'}</button>
+      <NewBadge client={client} />
+    </p>
+    <p className="mt-0.5 truncate text-[13px] leading-5 text-slate-600" title={place || undefined}>{place || 'Imóvel não informado'}</p>
+  </div>;
+}
+
+const Money = ({ client, showMoney }) => <div className="min-w-0 text-right text-[13px] leading-5">
+  {showMoney && <p className="truncate text-sm font-semibold tabular-nums text-slate-900">{Number(client.valorFinanciado) ? money(client.valorFinanciado) : <span className="font-normal text-slate-500">Sem valor</span>}</p>}
+  <p className={`truncate ${showMoney ? 'text-slate-600' : 'text-sm text-slate-900'}`}>{client.modalidade || (showMoney ? '\u00a0' : 'Sem modalidade')}</p>
+</div>;
+
+const Team = ({ client }) => <div className="path-side min-w-0 text-[13px] leading-5">
+  <p className="truncate text-slate-900" title={client.responsavel ? `Responsável: ${client.responsavel}` : undefined}>{client.responsavel || <span className="text-slate-500">Sem responsável</span>}</p>
+  <p className="truncate text-slate-600" title={client.corretor ? `Corretor: ${client.corretor}` : undefined}>{client.corretor ? `Corretor ${client.corretor}` : '\u00a0'}</p>
+</div>;
+
+const Payments = ({ client, isAdmin, actions }) => <div className="path-side -ml-1.5 flex min-w-0 flex-col items-start">
+  <PaymentToggle amount client={client} field="remuneracaoPaga" onToggle={actions.pay} /><PaymentToggle amount={isAdmin} client={client} field="comissaoPaga" onToggle={actions.pay} />
+</div>;
+
+/** Em espera: o motivo e quando retomar, no lugar dos dias. */
+export function WaitNote({ client, className = '' }) {
+  const { text, due } = resumeLabel(client, taskToday());
+  return <span className={`truncate ${className} ${due ? 'font-semibold text-amber-700' : 'text-slate-600'}`} title={[client.motivoEspera, client.observacaoEspera].filter(Boolean).join('. ') || undefined}>{client.motivoEspera ? `${client.motivoEspera}. ` : 'Em espera. '}{text}</span>;
+}
+
+function Row({ client, tab, showMoney, isAdmin, open, actions }) {
+  return <li data-client={client.id} data-open={open || undefined} className="path-row" onClick={event => openFromRow(event, () => actions.open(client))}>
+    <div className="path-grid mx-auto max-w-[1600px] px-7 compact:px-4" data-tab={tab}>
+      <Identity client={client} onOpen={actions.open} />
+      <ClientLane client={client} onStage={actions.stage} onFinish={actions.finish} note={client.emEspera ? <WaitNote client={client} /> : null} />
+      {tab === 'signed' && showMoney ? <Payments client={client} isAdmin={isAdmin} actions={actions} /> : <Team client={client} />}
+      <Money client={client} showMoney={showMoney} />
+      <ClientMenu client={client} actions={actions} />
+    </div>
+  </li>;
+}
+
+function ArchivedRow({ client, showMoney, isAdmin, open, actions }) {
+  const days = daysInClientStatus(client);
+  const back = client.dataAssinaturaContrato || client.etapaPosAssinatura ? actions.backToSigned : actions.backToActive;
+  return <li data-client={client.id} data-open={open || undefined} className="path-row" onClick={event => openFromRow(event, () => actions.open(client))}>
+    <div className="path-grid mx-auto min-h-16 max-w-[1600px] px-7 compact:px-4" data-tab="archived">
+      <Identity client={client} onOpen={actions.open} />
+      <div className="min-w-0 text-[13px] leading-5"><p className="truncate text-slate-900">{client.dataAssinaturaContrato ? `Assinado em ${formatDay(client.dataAssinaturaContrato)}` : 'Sem data de assinatura'}</p><p className="truncate text-slate-600">{client.etapaPosAssinatura && days !== null ? `${client.etapaPosAssinatura}, arquivado ${daysLabel(days)}` : client.etapaPosAssinatura || (days !== null && `Arquivado ${daysLabel(days)}`) || '\u00a0'}</p></div>
+      {showMoney ? <Payments client={client} isAdmin={isAdmin} actions={actions} /> : <Team client={client} />}
+      <Money client={client} showMoney={showMoney} />
+      <div className="flex items-center justify-end"><Button variant="ghost" size="icon" title={back === actions.backToSigned ? 'Voltar para Assinados' : 'Voltar para Ativos'} aria-label={`Restaurar ${client.nome}`} onClick={() => back(client)}><RotateCcw size={17} aria-hidden="true" /></Button><ClientMenu client={client} actions={actions} /></div>
+    </div>
+  </li>;
+}
+
+function PhoneRow({ client, tab, showMoney, actions }) {
+  const state = pathState(client);
+  const days = stageDays(client);
+  return <li data-client={client.id} className="path-row px-4 pb-1 pt-3" onClick={event => openFromRow(event, () => actions.open(client))}>
+    <div className="flex items-start gap-3">
+      <div className="min-w-0 flex-1">
+        <p className="flex min-w-0 items-center gap-2"><button type="button" onClick={() => actions.open(client)} className="relative min-w-0 truncate rounded text-left text-base font-semibold leading-6 text-slate-900 before:absolute before:-inset-y-2.5 before:inset-x-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">{client.nome || 'Cliente sem nome'}</button><NewBadge client={client} /></p>
+        <p className="truncate text-[13px] leading-5 text-slate-600">{[client.imovel, client.cidade].filter(Boolean).join(', ') || 'Imóvel não informado'}</p>
+      </div>
+      <Money client={client} showMoney={showMoney} />
+    </div>
+    {tab === 'archived'
+      ? <p className="mb-2 mt-1.5 text-[13px] text-slate-600">{client.dataAssinaturaContrato ? `Assinado em ${formatDay(client.dataAssinaturaContrato)}` : 'Sem data de assinatura'}</p>
+      : <div className="mt-2.5">
+        <MiniLane client={client} />
+        <div className="flex min-h-11 min-w-0 items-center gap-2 text-sm"><StageButton client={client} onStage={actions.stage} className="relative min-w-0 max-w-[70%] before:absolute before:-inset-y-3 before:inset-x-0" />
+          {client.emEspera ? <WaitNote client={client} className="min-w-0 flex-1" /> : days !== null && <span className={`shrink-0 ${state === 'alert' ? 'font-semibold text-amber-700' : 'text-slate-600'}`}>{daysLabel(days)}</span>}</div>
+      </div>}
+    {tab !== 'active' && showMoney && <div className="-mx-3 flex flex-wrap"><PaymentToggle large client={client} field="remuneracaoPaga" onToggle={actions.pay} /><PaymentToggle large client={client} field="comissaoPaga" onToggle={actions.pay} /></div>}
+  </li>;
+}
+
+const GroupTitle = ({ label, note }) => <div className="border-t border-slate-200 bg-slate-50 first:border-t-0"><p className="mx-auto flex max-w-[1600px] flex-wrap items-baseline gap-x-3 px-4 pb-2 pt-4 lg:px-7 compact:px-4"><span className="font-wide text-[15px] font-semibold text-slate-900">{label}</span><span className="text-[13px] text-slate-600">{note}</span></p></div>;
+
+/** A lista. Nos assinados, em ordem de assinatura, cada mês tem o seu título; nos ativos, quem está em espera fica embaixo. */
+export default function ClientRows({ clients, tab, sort, mobile, showMoney, isAdmin, openId, actions }) {
+  const Item = mobile ? PhoneRow : tab === 'archived' ? ArchivedRow : Row;
+  const rows = list => <ul>{list.map(client => <Item key={client.id} client={client} tab={tab} showMoney={showMoney} isAdmin={isAdmin} open={client.id === openId} actions={actions} />)}</ul>;
+  const groups = tab === 'signed' && sort === 'signature'
+    ? groupByMonth(clients).map(group => ({ ...group, note: [clientsText(group.clients.length), showMoney && `${money(group.clients.reduce((sum, client) => sum + (Number(client.valorFinanciado) || 0), 0))} financiados`].filter(Boolean).join(', ') }))
+    : tab === 'active' && clients.some(client => client.emEspera)
+      ? [{ key: 'moving', clients: clients.filter(client => !client.emEspera) }, { key: 'waiting', label: 'Em espera', note: clientsText(clients.filter(client => client.emEspera).length), clients: clients.filter(client => client.emEspera) }]
+      : [{ key: 'all', clients }];
+  return <div className="bg-white" data-client-list={tab}>
+    {groups.filter(group => group.clients.length).map(group => <section key={group.key} aria-label={group.label}>{group.label && <GroupTitle label={group.label} note={group.note} />}{rows(group.clients)}</section>)}
+  </div>;
+}
+
