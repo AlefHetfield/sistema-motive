@@ -27,10 +27,11 @@ async function loadSimulator(bradescoEnabled) {
     platform: 'node', format: 'esm', packages: 'external', jsx: 'automatic',
     plugins: [{ name: 'local-simulator-fixtures', setup(builder) {
       builder.onResolve({ filter: /^react(?:\/.*)?$/ }, args => ({ path: args.path, external: true }));
-      builder.onResolve({ filter: /(?:\/housingSimulationPdf|\/SaveSimulationModal|\/FancySelect|\/useMobileLayout|\/config\/features)$|^react-router-dom$|^sonner$/ }, args => ({ path: args.path, namespace: 'fixture' }));
+      builder.onResolve({ filter: /(?:\/housingSimulationPdf|\/SaveSimulationModal|\/FancySelect|\/useMobileLayout|\/config\/features|\/AuthContext)$|^react-router-dom$|^sonner$/ }, args => ({ path: args.path, namespace: 'fixture' }));
       builder.onLoad({ filter: /.*/, namespace: 'fixture' }, ({ path }) => {
-        if (path === 'react-router-dom') return { contents: 'export const useLocation=()=>({state:globalThis.__simulatorLocationState??null});' };
+        if (path === 'react-router-dom') return { contents: 'export const Link=()=>null;export const useLocation=()=>({state:globalThis.__simulatorLocationState??null});' };
         if (path === 'sonner') return { contents: 'export const toast={error(){},success(){}};' };
+        if (path.endsWith('/AuthContext')) return { contents: 'export const useAuth=()=>({user:{id:1,role:"ADM"},canAccessClients:()=>true});' };
         if (path.endsWith('/config/features')) return { contents: `export const SIMULATOR_BRADESCO_ENABLED=${bradescoEnabled};` };
         if (path.endsWith('/useMobileLayout')) return { contents: 'export default()=>true;' };
         if (path.endsWith('/housingSimulationPdf')) return { contents: 'export const downloadHousingSimulationPdf=()=>{globalThis.__simulatorSideEffects++;throw Error("Unexpected PDF export");};' };
@@ -59,7 +60,9 @@ try {
   const button = label => [...document.querySelectorAll('button')].find(item => item.textContent.trim() === label);
   const bar = () => document.querySelector('[data-result-bar]');
   const form = () => document.getElementById('housing-simulator-form');
-  const modalityLabel = () => [...document.querySelectorAll('[role="group"]')].map(group => document.getElementById(group.getAttribute('aria-labelledby')).textContent.trim()).find(text => text.startsWith('Modalidade'));
+  // As modalidades são as abas da faixa verde; o banco aparece ao lado, como informação ou como escolha.
+  const modalities = () => document.querySelector('[role="tablist"][aria-label="Modalidade"]');
+  const bankChoice = () => document.querySelector('[role="group"][aria-label="Banco"]');
   const aside = () => document.querySelector('aside[aria-label="Resultado da simulação"]');
   const onResult = () => form().classList.contains('hidden') && !aside().classList.contains('hidden');
   const click = async element => {
@@ -177,7 +180,7 @@ try {
 
   // Pró-Cotista: só a pergunta do FGTS, sem estado e município, e a cota pela condição do imóvel.
   await click(button('Pró-Cotista'));
-  assert.equal(button('Pró-Cotista').getAttribute('aria-pressed'), 'true');
+  assert.equal(button('Pró-Cotista').getAttribute('aria-selected'), 'true');
   assert.equal(document.querySelector('select[aria-label="Estado"]'), null, 'Pró-Cotista não pede município');
   assert.doesNotMatch(form().textContent, /subsídio|Pela renda/, 'Sem perguntas e faixas do MCMV');
   assert.match(form().textContent, /Pró-Cotista: financia até 50% no SAC e 40% no PRICE\./, 'Cota do usado');
@@ -197,7 +200,9 @@ try {
   // Só a CAIXA: sem escolha de banco, com a etiqueta no título.
   assert.equal(button('Bradesco'), undefined, 'Sem o Bradesco');
   assert.doesNotMatch(form().textContent, /Bradesco|Banco/, 'Sem escolha de banco');
-  assert.match(modalityLabel(), /^Modalidade\s*CAIXA$/, 'Etiqueta da CAIXA junto da modalidade');
+  assert.equal(modalities().querySelectorAll('[aria-selected="true"]').length, 1, 'Uma modalidade escolhida');
+  assert.equal(bankChoice(), null);
+  assert.ok([...document.querySelectorAll('span')].some(item => item.textContent.trim() === 'CAIXA'), 'Etiqueta da CAIXA junto das modalidades');
 
   await click([...document.querySelectorAll('button')].find(item => item.textContent.includes('Limpar simulação')));
   assert.match(bar().textContent, /Faltam 3 dados para calcular/, 'Limpar apaga os dados');
@@ -218,27 +223,27 @@ try {
   const savedResult = calculateHousingSimulation({ ...savedInput, birthDate: '1990-05-20', income: 8000, propertyValue: 350000, downPayment: 70000 });
   await mount(HousingSimulator, { housingSimulation: { inputSnapshot: savedInput, resultSnapshot: savedResult } });
   assert.equal(onResult(), true, 'Simulação salva abre no resultado');
-  assert.match(aside().textContent, /Enquadramento\s*Bradesco SAC/, 'Mostra o resultado gravado');
+  assert.match(aside().textContent, /Enquadramento:?\s*Bradesco SAC/, 'Mostra o resultado gravado');
   assert.match(aside().textContent, /Simulação salva no Bradesco, que não faz mais parte do simulador\. Ao alterar qualquer dado, ela é refeita na CAIXA\./);
   await click(button('Editar dados'));
-  assert.equal(button('SBPE').getAttribute('aria-pressed'), 'true', 'Volta para a modalidade SBPE da CAIXA');
+  assert.equal(button('SBPE').getAttribute('aria-selected'), 'true', 'Volta para a modalidade SBPE da CAIXA');
   await fill('#sim-income', '900000');
   await settle();
-  assert.match(aside().textContent, /Enquadramento\s*SBPE/, 'Recalculada na CAIXA');
+  assert.match(aside().textContent, /Enquadramento:?\s*SBPE/, 'Recalculada na CAIXA');
   assert.doesNotMatch(aside().textContent, /Bradesco/, 'Aviso some após a alteração');
 
   // Com o Bradesco ligado em config/features.js, a escolha do banco e a comparação voltam.
   await mount(await loadSimulator(true));
-  assert.equal(modalityLabel(), 'Modalidade', 'Com dois bancos, sem etiqueta');
+  assert.ok(bankChoice(), 'Com dois bancos, a escolha volta');
   await click(button('Bradesco'));
   assert.equal(button('MCMV').disabled, true, 'MCMV só na CAIXA');
   assert.equal(button('Pró-Cotista').disabled, true, 'Pró-Cotista só na CAIXA');
-  assert.equal(button('SBPE').getAttribute('aria-pressed'), 'true');
+  assert.equal(button('SBPE').getAttribute('aria-selected'), 'true');
   await fillClient();
   await fill('#sim-property-value', '35000000');
   await settle();
   await click(bar());
-  assert.match(aside().textContent, /Enquadramento\s*Bradesco SAC/);
+  assert.match(aside().textContent, /Enquadramento:?\s*Bradesco SAC/);
   assert.ok(button('Comparar com CAIXA'), 'Comparação entre bancos');
 
   assert.equal(globalThis.__simulatorSideEffects, 0);

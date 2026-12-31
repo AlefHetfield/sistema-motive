@@ -14,6 +14,7 @@ import './navigation/navigation.css';
 import NoteSyncStatus from './notes/NoteSyncStatus';
 import ReleaseAnnouncementModal from './releases/ReleaseAnnouncementModal';
 import TaskNotifications from './TaskNotifications';
+import Band, { BandTitle } from './ui/Band';
 
 const AppLayout = () => {
     const { logout, user, checkAuth, isAuthenticated } = useAuth();
@@ -41,7 +42,7 @@ const AppLayout = () => {
     const navItems = navItemsFor(user?.role, { notes: NOTES_ENABLED });
     const currentPage = navItems.find(item => item.to === location.pathname);
     const title = currentPage?.label || 'Sistema Motive';
-    // No computador o título fica no começo da página e rola com ela, exceto nas telas que trazem o próprio topo.
+    // No computador o título fica na faixa verde e rola com a página, exceto nas telas que trazem o próprio topo.
     const showHeading = !mobile && currentPage && !currentPage.ownHeader;
     const notifications = isAuthenticated && user?.id && <TaskNotifications key={user.id} userId={user.id} suppressPrompts={suppressTaskPrompts} />;
 
@@ -60,10 +61,7 @@ const AppLayout = () => {
 
                 <div className="workspace-canvas no-scrollbar min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain">
                     {showHeading ? (
-                        <div className="mx-auto flex max-w-[1600px] flex-wrap items-baseline gap-x-4 gap-y-1 px-7 pb-2 pt-6 compact:px-4 compact:pt-4">
-                            <h1 id="page-title" className="app-page-title text-[1.625rem] leading-8">{title}</h1>
-                            <p className="app-page-description text-sm">{currentPage.description}</p>
-                        </div>
+                        <Band tabs={<BandTitle id="page-title" title={title} description={currentPage.description} />} />
                     ) : !mobile && <h1 id="page-title" className="sr-only">{title}</h1>}
                     <Suspense fallback={<LoadingAnimation message="Carregando página..." />}>
                         <NoteSyncStatus />

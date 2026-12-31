@@ -13,14 +13,14 @@ export const NAV_ITEMS = [
   { to: '/agenda', label: 'Agenda', icon: CalendarDays, group: 'Operação', roles: ['ADM', 'ASSISTENTE'], mobileOrder: 5, ownHeader: true, description: 'Organize visitas e compromissos sincronizados com o Google Agenda.' },
   // O corretor não acessa a captação: a descrição fala só do que ele vê.
   { to: '/properties-map', label: 'Imóveis', icon: MapPinned, group: 'Operação', mobileOrder: 3, ownHeader: true, description: 'Consulte os imóveis e acompanhe captações e engenharias.', descriptionFor: { CORRETOR: 'Consulte os imóveis e acompanhe as engenharias.' } },
-  { to: '/simulador', label: 'Simulador Habitacional', menuLabel: 'Simulador', icon: Landmark, group: 'Ferramentas comerciais', mobileOrder: 6, description: SIMULATOR_BRADESCO_ENABLED ? 'Compare condições de financiamento e gere propostas para seus clientes.' : 'Simule financiamentos da CAIXA e gere propostas para seus clientes.' },
-  { to: '/contract-generator', label: 'Gerador de Contratos', menuLabel: 'Contratos', icon: FileSignature, group: 'Ferramentas comerciais', mobileOrder: 7, description: 'Preencha, revise e gere contratos de compra e venda em Word.' },
+  { to: '/simulador', label: 'Simulador Habitacional', menuLabel: 'Simulador', icon: Landmark, group: 'Ferramentas comerciais', mobileOrder: 6, ownHeader: true, description: SIMULATOR_BRADESCO_ENABLED ? 'Compare condições de financiamento e gere propostas para seus clientes.' : 'Simule financiamentos da CAIXA e gere propostas para seus clientes.' },
+  { to: '/contract-generator', label: 'Gerador de Contratos', menuLabel: 'Contratos', icon: FileSignature, group: 'Ferramentas comerciais', mobileOrder: 7, ownHeader: true, description: 'Preencha, revise e gere contratos de compra e venda em Word.' },
   { to: '/receipt-generator', label: 'Gerador de Recibos', menuLabel: 'Recibos', icon: Receipt, group: 'Ferramentas comerciais', description: 'Calcule valores e gere recibos de pró-labore em PDF.' },
-  { to: '/capa-post', label: 'Capa de Post', menuLabel: 'Capas de post', icon: ImagePlus, group: 'Ferramentas comerciais', description: 'Monte a capa das publicações com a foto e os dados do imóvel.' },
+  { to: '/capa-post', label: 'Capa de Post', menuLabel: 'Capas de post', icon: ImagePlus, group: 'Ferramentas comerciais', ownHeader: true, description: 'Monte a capa das publicações com a foto e os dados do imóvel.' },
   { to: '/editor-fotos', label: 'Editor de Fotos', menuLabel: 'Editor de fotos', icon: WandSparkles, group: 'Ferramentas comerciais', description: 'Clareie, corrija a cor e endireite as fotos do imóvel para o anúncio.' },
-  { to: '/pdf-editor', label: 'Editor de PDF', icon: FileText, group: 'Documentos', description: 'Edite e prepare documentos em PDF para os seus processos.' },
+  { to: '/pdf-editor', label: 'Editor de PDF', icon: FileText, group: 'Documentos', ownHeader: true, description: 'Edite e prepare documentos em PDF para os seus processos.' },
   { to: '/matriculas', label: 'Buscador de Matrículas', menuLabel: 'Matrículas', icon: FileSearch, group: 'Documentos', description: 'Encontre matrículas por rua, número, bairro, lote e quadra.' },
-  { to: '/settings', label: 'Configurações', icon: Settings, group: 'Conta', account: true, description: 'Ajuste as preferências e configurações do sistema.' },
+  { to: '/settings', label: 'Configurações', icon: Settings, group: 'Conta', account: true, ownHeader: true, description: 'Ajuste as preferências e configurações do sistema.' },
 ];
 
 const MOBILE_TABS = 4;

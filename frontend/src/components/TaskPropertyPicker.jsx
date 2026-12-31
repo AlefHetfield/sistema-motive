@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import TaskPropertyCard from './TaskPropertyCard';
 import { X } from 'lucide-react';
 import { taskApi } from '../services/api';
+import { controlClass } from './ui/styles';
 
 const defaultSearchProperties = (term, options) => taskApi(`/properties?q=${encodeURIComponent(term)}`, options);
 const propertyMoney = value => value == null || value === '' ? 'Valor não informado' : Number(value).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -48,7 +49,7 @@ export default function TaskPropertyPicker({ property, onSelect, showSelectedPro
     <input ref={inputRef} role="combobox" aria-label="Pesquisar imóvel" aria-autocomplete="list" aria-expanded={showResults}
       aria-controls={showResults ? listId : undefined} aria-activedescendant={showResults && active >= 0 ? `${listId}-${active}` : undefined}
       autoComplete="off" maxLength={200} placeholder={property ? 'Buscar outro imóvel…' : showPropertyDetails ? 'Código, imóvel, proprietário ou valor…' : 'Título, código ou endereço…'}
-      className="w-full rounded-xl border border-gray-200 bg-white p-2.5 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/10"
+      className={controlClass}
       value={query} onChange={event => search(event.target.value)} onFocus={() => { if (!open && term.length >= 2) search(query); }}
       onKeyDown={event => {
         if (event.nativeEvent.isComposing) return;
@@ -60,13 +61,13 @@ export default function TaskPropertyPicker({ property, onSelect, showSelectedPro
         }
         if (event.key === 'Enter') { event.preventDefault(); if (showResults && active >= 0 && results[active]) select(results[active]); }
       }} />
-    {showResults && <div className="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm">
+    {showResults && <div className="overflow-hidden rounded-lg border border-slate-200 bg-white">
       <ul id={listId} role="listbox" aria-label="Imóveis encontrados" aria-busy={loading} className="max-h-52 overflow-y-auto">
         {results.map((item, index) => <li key={item.id} id={`${listId}-${index}`} role="option" aria-selected={active === index}
           className={`cursor-pointer px-3 py-2.5 text-sm hover:bg-primary/5 ${active === index ? 'bg-primary/10 text-primary' : 'text-gray-700'}`}
           onMouseDown={event => event.preventDefault()} onClick={() => select(item)}
           ref={element => { if (element && active === index) element.scrollIntoView({ block: 'nearest' }); }}>
-          <span className="block break-words font-medium">{item.title}</span><span className="block break-words text-xs text-gray-400">{item.code || `#${item.id}`} · {item.address}</span>
+          <span className="block break-words font-medium">{item.title}</span><span className="block break-words text-xs text-slate-500">{item.code || `#${item.id}`} · {item.address}</span>
           {showPropertyDetails && <span className="mt-1.5 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-xs"><span className="break-words text-slate-500">Proprietário: {item.ownerName?.trim() || 'Não informado'}</span><strong className="font-semibold text-primary">{propertyMoney(item.price)}</strong></span>}
         </li>)}
       </ul>
