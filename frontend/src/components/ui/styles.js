@@ -8,7 +8,3 @@ export const textAreaClass = 'app-control w-full resize-y rounded-xl border bord
 
 /** Opção em forma de botão (uma entre poucas): a escolhida fica verde, sem depender só do contorno. */
 export const optionClass = selected => `rounded-lg border text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 disabled:cursor-not-allowed disabled:opacity-60 ${selected ? 'border-primary bg-primary/10' : 'border-slate-300 bg-white hover:bg-slate-50'}`;
-
-export const surfaceClass = 'app-card rounded-2xl border bg-white';
-
-export const interactiveSurfaceClass = `${surfaceClass} app-card-interactive`;

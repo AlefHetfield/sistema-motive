@@ -144,12 +144,12 @@ export default function PropertyAddressSearch({
       {onClear && value && !isSearching && !isSelecting && <button type="button" onClick={() => { setIsOpen(false); onClear(); }} aria-label="Limpar busca" className="absolute right-1 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-lg text-gray-400 hover:bg-gray-100 hover:text-gray-700"><X className="h-4 w-4" /></button>}
 
       {showDropdown && (
-        <div className="absolute left-0 right-0 top-[calc(100%+6px)] z-[80] max-h-[360px] overflow-y-auto rounded-xl border border-gray-200 bg-white p-1.5 shadow-2xl">
+        <div className="absolute left-0 right-0 top-[calc(100%+6px)] z-[80] max-h-[360px] overflow-y-auto rounded-xl border border-gray-200 bg-white p-1.5 shadow-xl">
           {localResults.length > 0 && <p className="px-3 pb-1 pt-2 text-xs font-semibold text-gray-600">Imóveis cadastrados</p>}
           {localResults.map(property => (
             <button key={property.id} type="button" onClick={() => { setIsOpen(false); onSelectProperty?.(property); }} className="flex w-full items-start gap-3 rounded-lg px-3 py-2.5 text-left hover:bg-primary/5">
               <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"><Building2 className="h-4 w-4" /></span>
-              <span className="min-w-0"><span className="block truncate text-sm font-bold text-gray-800">{property.code ? `${property.code} · ` : ''}{property.title}</span><span className="mt-0.5 block truncate text-xs text-gray-400">{property.address}{property.neighborhood ? ` · ${property.neighborhood}` : ''}</span></span>
+              <span className="min-w-0"><span className="block truncate text-sm font-semibold text-gray-800">{property.code ? `${property.code} · ` : ''}{property.title}</span><span className="mt-0.5 block truncate text-xs text-gray-400">{property.address}{property.neighborhood ? ` · ${property.neighborhood}` : ''}</span></span>
             </button>
           ))}
 

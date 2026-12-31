@@ -84,12 +84,12 @@ export default function PropertyPhotoViewer({ photos = [], index = 0, onIndexCha
   const allLabel = downloadProgress ? downloadProgressLabel(downloadProgress) : `Baixar todas (${downloadAllCount})`;
 
   return createPortal(
-    <div className="mobile-safe-overlay fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/75 p-2 backdrop-blur-sm sm:p-5">
+    <div className="mobile-safe-overlay fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/75 p-2 sm:p-5">
       <button type="button" tabIndex={-1} aria-label="Fechar visualização das fotos" onClick={onClose} className="absolute inset-0" />
-      <section ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby={titleId} className="relative flex h-full max-h-[900px] min-h-0 w-full max-w-6xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
+      <section ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby={titleId} className="relative flex h-full max-h-[900px] min-h-0 w-full max-w-6xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl">
         <header className="flex shrink-0 items-center justify-between gap-3 border-b border-slate-200 px-3 py-2 sm:px-5">
           <div className="min-w-0">
-            <h2 id={titleId} className="text-sm font-bold text-slate-900">Fotos do imóvel</h2>
+            <h2 id={titleId} className="text-sm font-semibold text-slate-900">Fotos do imóvel</h2>
             <p aria-live="polite" aria-atomic="true" className="mt-0.5 text-xs text-slate-500">{photos.length ? `${displayedIndex + 1} de ${photos.length}` : 'Nenhuma foto disponível'}</p>
           </div>
           <div className="flex shrink-0 items-center gap-1.5">

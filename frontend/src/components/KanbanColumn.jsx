@@ -52,7 +52,7 @@ export default function KanbanColumn({
           <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-500"><Icon className="h-4 w-4" aria-hidden="true" /></span>
           <span className="text-[13px] font-semibold tabular-nums text-slate-500">0</span>
           <h3 className="whitespace-nowrap text-sm font-semibold text-slate-500 [writing-mode:vertical-rl]">{status}</h3>
-          {isHighlighted && <span className="mt-auto text-center text-xs font-bold leading-tight text-primary">Solte aqui</span>}
+          {isHighlighted && <span className="mt-auto text-center text-xs font-semibold leading-tight text-primary">Solte aqui</span>}
         </div>
       </Motion.div>
     );
@@ -74,7 +74,7 @@ export default function KanbanColumn({
         <div className={`h-1 ${topLine}`} />
         <div className="flex items-center gap-2.5 px-3.5 py-3">
           <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-600"><Icon className="h-4 w-4" /></span>
-          <h3 className="min-w-0 flex-1 truncate text-sm font-bold text-slate-800">{status}</h3>
+          <h3 className="min-w-0 flex-1 truncate text-sm font-semibold text-slate-800">{status}</h3>
           <span className="text-[13px] font-semibold tabular-nums text-slate-600">{clients.length}</span>
         </div>
       </div>
@@ -122,7 +122,7 @@ export default function KanbanColumn({
             </div>
           )}
         </SortableContext>
-        {clients.length > 0 && isDragging && <div className={`flex h-14 items-center justify-center rounded-xl border border-dashed text-xs font-bold transition ${isHighlighted ? 'border-primary/50 bg-white text-primary' : 'border-slate-200 text-slate-400'}`}>{isHighlighted ? 'Solte para mover' : 'Arraste para esta etapa'}</div>}
+        {clients.length > 0 && isDragging && <div className={`flex h-14 items-center justify-center rounded-xl border border-dashed text-xs font-semibold transition ${isHighlighted ? 'border-primary/50 bg-white text-primary' : 'border-slate-200 text-slate-400'}`}>{isHighlighted ? 'Solte para mover' : 'Arraste para esta etapa'}</div>}
       </div>
     </Motion.div>
   );

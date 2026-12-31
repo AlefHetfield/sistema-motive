@@ -3,6 +3,7 @@ import { useToast } from '../hooks/useToast'; // Importar toast
 import { X, User, FileText, Home, Briefcase, Hash, AlignLeft, Check, Trash2, MapPin, Loader2, LockKeyhole } from 'lucide-react';
 import ModernInput, { ModernTextArea } from './ModernInput';
 import FancySelect from './FancySelect';
+import Button from './ui/Button';
 import useDialog from './ui/useDialog';
 import { fetchProperties } from '../services/api';
 import { useAuth } from '../context/AuthContext';
@@ -380,14 +381,14 @@ const ClientModal = ({ isOpen, onClose, onSave, clientToEdit, onDelete, brokerSu
     const STATUS_OPTIONS = ["Documentação Recebida", "Aprovado", "Solicitando Engenharia", "Engenharia Solicitada", "Baixando FGTS", "Preenchendo Fichas", "Assinando Fichas", "Finalizando", "Aguardando Reserva", "Enviando para Conformidade", "Aguardando Conformidade", "Inconforme", "Conforme - Ag. Contrato", "Assinando Contrato"];
 
     return (
-        <div id="client-form-modal" className="mobile-safe-overlay fixed inset-0 z-[9700] flex items-center justify-center bg-black bg-opacity-50 p-4">
-            <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="form-title" className={`flex max-h-[calc(100dvh-1.5rem)] w-full max-w-2xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl transform transition-all duration-200 ${mounted ? 'scale-100 opacity-100' : 'scale-95 opacity-0'}`}>
+        <div id="client-form-modal" className="mobile-safe-overlay fixed inset-0 z-[9700] flex items-center justify-center bg-gray-950/50 p-4">
+            <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="form-title" className={`flex max-h-[calc(100dvh-1.5rem)] w-full max-w-2xl flex-col overflow-hidden rounded-2xl bg-white shadow-xl transform transition-all duration-200 ${mounted ? 'scale-100 opacity-100' : 'scale-95 opacity-0'}`}>
                 <div className="flex items-center justify-between gap-3 p-4 sm:p-6">
-                    <h3 id="form-title" className="text-2xl font-bold text-secondary">
+                    <h3 id="form-title" className="text-xl font-semibold text-slate-900 font-wide">
                         {clientToEdit ? 'Editar Cliente' : 'Novo Cliente'}
                     </h3>
-                    <button type="button" onClick={onClose} aria-label="Fechar" className="text-gray-400 hover:text-gray-600">
-                        <X size={24} />
+                    <button type="button" onClick={onClose} aria-label="Fechar" className="-mr-2 rounded-lg p-2 text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-800">
+                        <X size={20} />
                     </button>
                 </div>
                 <form id="client-form" className="space-y-4 overflow-y-auto p-4 sm:p-6 sm:pt-0" onSubmit={handleSubmit}>
@@ -400,7 +401,7 @@ const ClientModal = ({ isOpen, onClose, onSave, clientToEdit, onDelete, brokerSu
                         {/* Campo de Status (visível apenas na edição) */}
                         {clientToEdit && STATUS_OPTIONS.includes(formData.status) && (
                             <div>
-                                <div className="text-xs text-gray-600 mb-1">Status</div>
+                                <div className="mb-1.5 text-[13px] font-medium text-slate-700">Status</div>
                                 <FancySelect
                                     value={formData.status || ''}
                                     onChange={handleStatusChange}
@@ -412,7 +413,7 @@ const ClientModal = ({ isOpen, onClose, onSave, clientToEdit, onDelete, brokerSu
 
                         <div className="md:col-span-3">
                             <div className="mb-1 flex items-center justify-between gap-3">
-                                <span className="text-xs font-semibold text-gray-600">Imóvel</span>
+                                <span className="text-[13px] font-medium text-slate-700">Imóvel</span>
                                 <div className="flex rounded-lg bg-gray-100 p-0.5" role="group" aria-label="Origem do imóvel">
                                     <button type="button" onClick={() => handlePropertyModeChange('map')} className={`rounded-md px-2.5 py-1 text-[11px] font-semibold transition ${propertyMode === 'map' ? 'bg-white text-primary shadow-sm' : 'text-gray-500 hover:text-gray-700'}`}>Do mapa</button>
                                     <button type="button" onClick={() => handlePropertyModeChange('manual')} className={`rounded-md px-2.5 py-1 text-[11px] font-semibold transition ${propertyMode === 'manual' ? 'bg-white text-primary shadow-sm' : 'text-gray-500 hover:text-gray-700'}`}>Digitar</button>
@@ -433,7 +434,7 @@ const ClientModal = ({ isOpen, onClose, onSave, clientToEdit, onDelete, brokerSu
                                         searchText: [property.code, property.title, property.neighborhood, property.address, property.ownerName, property.price].filter(Boolean).join(' '),
                                     }))}
                                 />
-                                {loadingProperties && <p className="mt-1.5 flex items-center gap-1.5 text-[11px] text-gray-400"><Loader2 className="h-3 w-3 animate-spin" />Carregando imóveis cadastrados no mapa</p>}
+                                {loadingProperties && <p className="mt-1.5 flex items-center gap-1.5 text-[11px] text-slate-500"><Loader2 className="h-3 w-3 animate-spin" />Carregando imóveis cadastrados no mapa</p>}
                                 {propertiesError && <p className="mt-1.5 text-[11px] text-red-500">{propertiesError} Você ainda pode usar a opção “Digitar”.</p>}
                             </> : <ModernInput id="imovel" Icon={Home} value={formData.imovel} onChange={handleInputChange} placeholder="Digite o imóvel, condomínio ou endereço" />}
                         </div>
@@ -450,7 +451,7 @@ const ClientModal = ({ isOpen, onClose, onSave, clientToEdit, onDelete, brokerSu
                         
                         {/* Modalidade - dropdown com opções específicas */}
                         <div>
-                            <div className="text-xs text-gray-600 mb-1">Modalidade</div>
+                            <div className="mb-1.5 text-[13px] font-medium text-slate-700">Modalidade</div>
                             <FancySelect
                                 value={formData.modalidade || ''}
                                 onChange={handleModalidadeChange}
@@ -477,20 +478,20 @@ const ClientModal = ({ isOpen, onClose, onSave, clientToEdit, onDelete, brokerSu
                         </div>
                         
                         <div className="md:col-span-1 flex items-end">
-                            <label className="flex items-center gap-2 px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl cursor-pointer hover:bg-gray-100 transition-all duration-200 w-full">
+                            <label className="flex items-center h-11 w-full cursor-pointer gap-2.5 rounded-xl border border-slate-300 px-3.5 transition-colors hover:bg-slate-50">
                                 <input
                                     type="checkbox"
                                     id="venda"
                                     checked={formData.venda}
                                     onChange={handleInputChange}
-                                    className="w-4 h-4 text-primary bg-white border-gray-300 rounded focus:ring-primary focus:ring-2 cursor-pointer"
+                                    className="h-4 w-4 cursor-pointer accent-primary"
                                 />
                                 <span className="text-sm font-medium text-gray-700">Venda</span>
                             </label>
                         </div>
                     </div>
                     {canManageCommission && (formData.venda || hasDiscountErrors) && (
-                        <section aria-label="Comissão administrativa" className="rounded-xl border border-primary/20 bg-primary/5 p-4">
+                        <section aria-label="Comissão administrativa" className="border-t border-slate-100 pt-4">
                             <ModernInput
                                 id="comissaoEstimada"
                                 label="Comissão bruta (R$)"
@@ -504,7 +505,7 @@ const ClientModal = ({ isOpen, onClose, onSave, clientToEdit, onDelete, brokerSu
                             />
                             <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
                                 <p id="commission-estimate-help" className="text-xs text-gray-500">Valor previsto antes dos descontos</p>
-                                <span className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2 py-1 text-[10px] font-semibold text-primary"><LockKeyhole size={12} aria-hidden="true" />Administrativo</span>
+                                <span className="inline-flex items-center gap-1 rounded-md bg-primary/10 px-2 py-1 text-[11px] font-semibold text-primary"><LockKeyhole size={12} aria-hidden="true" />Administrativo</span>
                             </div>
                             <div className="mt-4 grid gap-3 sm:grid-cols-2">
                                 <label className="flex min-h-11 items-center gap-2.5 text-sm font-medium text-gray-700">
@@ -535,59 +536,44 @@ const ClientModal = ({ isOpen, onClose, onSave, clientToEdit, onDelete, brokerSu
                                                 <ModernInput id={valueId} label="Valor (R$)" aria-label={`Valor do desconto ${index + 1} (R$)`} value={discount.valor} onChange={event => updateDiscount(discount.key, 'valor', event.target.value)} inputMode="numeric" placeholder="0,00" aria-invalid={Boolean(errors.valor)} aria-describedby={errors.valor ? `${valueId}-error` : undefined} />
                                                 {errors.valor && <p id={`${valueId}-error`} role="alert" className="mt-1 text-xs text-red-600">{errors.valor}</p>}
                                             </div>
-                                            <button type="button" onClick={() => removeDiscount(discount.key)} aria-label={`Remover desconto ${index + 1}`} className="mt-5 flex h-11 w-11 items-center justify-center rounded-lg text-gray-400 transition hover:bg-red-50 hover:text-red-600"><Trash2 size={17} aria-hidden="true" /></button>
+                                            <button type="button" onClick={() => removeDiscount(discount.key)} aria-label={`Remover desconto ${index + 1}`} className="mt-5 flex h-11 w-11 items-center justify-center rounded-lg text-slate-500 transition hover:bg-red-50 hover:text-red-600"><Trash2 size={17} aria-hidden="true" /></button>
                                         </div>;
                                     })}
                                 </div>
                             </div>
-                            <div className="mt-4 rounded-xl border border-primary/15 bg-white/60 p-3.5 text-sm" aria-label="Cálculo da comissão" aria-live="polite">
+                            <div className="mt-4 rounded-lg bg-primary/10 p-4 text-sm" aria-label="Cálculo da comissão" aria-live="polite">
                                 <div className="flex flex-wrap justify-between gap-x-3 gap-y-1"><span className="text-gray-500">Comissão bruta</span><span className="font-semibold tabular-nums text-gray-800">{formatClientCommission(commission.gross)}</span></div>
                                 {commission.discounts.map((discount, index) => <div key={`${index}-${discount.descricao}`} className="mt-2 flex flex-wrap justify-between gap-x-3 gap-y-1 text-xs text-gray-500"><span className="min-w-0 break-words">{discount.descricao}</span><span className="tabular-nums">− {formatClientCommission(discount.valor)}</span></div>)}
                                 <div className="mt-3 flex flex-wrap justify-between gap-x-3 gap-y-1 border-t border-primary/10 pt-3 text-xs text-gray-500"><span>Total de descontos</span><span className="font-semibold tabular-nums">{formatClientCommission(commission.discountTotal)}</span></div>
                                 <p className="mt-3 text-xs font-semibold text-primary">Comissão líquida estimada</p>
-                                <p className={`mt-1 text-xl font-bold tabular-nums [overflow-wrap:anywhere] ${requiresCommissionReview ? 'text-red-600' : 'text-primary'}`}>{formatClientCommission(commission.net)}</p>
+                                <p className={`mt-1 text-xl font-semibold tabular-nums [overflow-wrap:anywhere] ${requiresCommissionReview ? 'text-red-600' : 'text-primary'}`}>{formatClientCommission(commission.net)}</p>
                             </div>
-                            {requiresCommissionReview && <p id="commission-review-error" role="alert" className="mt-3 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">Os descontos superam a comissão bruta em {formatClientCommission(commission.excess)}. Revise os valores antes de salvar.</p>}
+                            {requiresCommissionReview && <p id="commission-review-error" role="alert" className="mt-3 rounded-lg bg-red-50 p-3 text-sm text-red-700">Os descontos superam a comissão bruta em {formatClientCommission(commission.excess)}. Revise os valores antes de salvar.</p>}
                         </section>
                     )}
                     {canManageCommission && !formData.venda && Object.values(discountErrors).some(errors => errors.descricao || errors.valor) && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">Há descontos incompletos. Marque Venda para revisar ou remover essas linhas antes de salvar.</p>}
                     <div>
                         <ModernTextArea id="observacoes" label="Observações" Icon={AlignLeft} value={formData.observacoes} onChange={handleInputChange} rows={1} placeholder="Adicionar uma observação (opcional)" />
                     </div>
-                    <div className="flex flex-col gap-3 border-t border-gray-100 pt-4 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="flex flex-col gap-3 border-t border-slate-100 pt-4 sm:flex-row sm:items-center sm:justify-between">
                         {/* Botão de excluir à esquerda (só aparece ao editar) */}
                         {clientToEdit && onDelete && (
-                            <button
-                                type="button"
-                                onClick={() => {
-                                    onDelete(clientToEdit);
-                                    onClose();
-                                }}
-                                className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-red-500 to-red-600 px-4 py-2.5 text-white shadow-lg shadow-red-500/30 transform transition-all duration-200 hover:-translate-y-0.5 hover:from-red-600 hover:to-red-700 sm:w-auto"
-                            >
-                                <Trash2 size={16} />
+                            <Button variant="dangerSoft" className="w-full sm:w-auto" onClick={() => {
+                                onDelete(clientToEdit);
+                                onClose();
+                            }}>
+                                <Trash2 size={16} aria-hidden="true" />
                                 Excluir Cliente
-                            </button>
+                            </Button>
                         )}
-                        
-                        {/* Botões de ação à direita */}
-                        <div className="flex w-full gap-2 sm:ml-auto sm:w-auto sm:gap-3">
-                            <button
-                                type="button"
-                                onClick={onClose}
-                                className="flex-1 rounded-xl bg-transparent px-4 py-2.5 font-semibold text-gray-800 transition hover:bg-gray-100 sm:flex-none"
-                            >
-                                Cancelar
-                            </button>
 
-                            <button
-                                type="submit"
-                                className={`inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-primary to-blue-600 px-4 py-2.5 text-white shadow-lg shadow-blue-500/30 transform transition-all duration-200 sm:flex-none ${isSaving ? 'opacity-60 pointer-events-none' : 'hover:-translate-y-0.5'}`}
-                                disabled={isSaving || requiresCommissionReview}
-                            >
-                                <Check size={16} />
-                                {isSaving ? 'Salvando...' : 'Salvar Cliente'}
-                            </button>
+                        {/* Botões de ação à direita */}
+                        <div className="flex w-full gap-2 sm:ml-auto sm:w-auto">
+                            <Button variant="ghost" className="flex-1 sm:flex-none" onClick={onClose}>Cancelar</Button>
+                            <Button type="submit" className="flex-1 sm:flex-none" disabled={requiresCommissionReview} loading={isSaving} loadingLabel="Salvando...">
+                                <Check size={16} aria-hidden="true" />
+                                Salvar Cliente
+                            </Button>
                         </div>
                     </div>
                 </form>

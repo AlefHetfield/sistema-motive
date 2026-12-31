@@ -277,7 +277,7 @@ const addMinutesToTime = (value, amount) => {
 };
 
 function Field({ label, children, className = '' }) {
-  return <label className={className}><span className="mb-1.5 block text-xs font-bold text-slate-600">{label}</span>{children}</label>;
+  return <label className={className}><span className="mb-1.5 block text-xs font-semibold text-slate-600">{label}</span>{children}</label>;
 }
 
 function useCloseOnOutsideClick(ref, open, onClose) {
@@ -340,7 +340,7 @@ function DatePickerField({ value, onChange, min, ariaLabel, align = 'left' }) {
         const disabled = minimumKey && key < minimumKey;
         return <button key={key} type="button" disabled={disabled} onClick={() => { onChange(key); setOpen(false); }} className={`mx-auto flex h-9 w-9 items-center justify-center rounded-full text-xs font-semibold transition ${selected ? 'bg-primary text-white' : isToday ? 'bg-primary/10 text-primary' : outside ? 'text-slate-300 hover:bg-slate-50' : 'text-slate-700 hover:bg-slate-100'} disabled:cursor-not-allowed disabled:opacity-25`}>{day.getDate()}</button>;
       })}</div>
-      <button type="button" onClick={() => { const key = dateKey(new Date()); if (!minimumKey || key >= minimumKey) onChange(key); setView(new Date()); setOpen(false); }} className="mt-2 rounded-lg px-2 py-1.5 text-xs font-bold text-primary hover:bg-primary/5">Hoje</button>
+      <button type="button" onClick={() => { const key = dateKey(new Date()); if (!minimumKey || key >= minimumKey) onChange(key); setView(new Date()); setOpen(false); }} className="mt-2 rounded-lg px-2 py-1.5 text-xs font-semibold text-primary hover:bg-primary/5">Hoje</button>
     </div>}
   </div>;
 }
@@ -379,7 +379,7 @@ function BrokerField({ label, value, onChange, people, className = '' }) {
   const names = people.map(person => person.label);
   if (value && !names.includes(value)) names.unshift(value);
   return <div className={className}>
-    <span className="mb-1.5 flex items-baseline justify-between gap-2 text-xs font-bold text-slate-600">{label}{typing && <button type="button" onClick={() => setTyping(false)} className="font-semibold text-primary hover:underline">Ver lista</button>}</span>
+    <span className="mb-1.5 flex items-baseline justify-between gap-2 text-xs font-semibold text-slate-600">{label}{typing && <button type="button" onClick={() => setTyping(false)} className="font-semibold text-primary hover:underline">Ver lista</button>}</span>
     {typing
       ? <input autoFocus maxLength={120} aria-label={label} className={inputClass} value={value} onChange={event => onChange(event.target.value)} placeholder="Nome do corretor" />
       : <FancySelect searchable={names.length > 7} searchPlaceholder="Buscar corretor..." ariaLabel={label} value={value} onChange={next => { if (next === OTHER_BROKER) { setTyping(true); onChange(''); } else onChange(next); }} options={[{ value: '', label: 'Não informado' }, ...names.map(name => ({ value: name, label: name })), { value: OTHER_BROKER, label: 'Outro nome…' }]} />}
@@ -549,10 +549,10 @@ function EventModal({ event, initialDate, initialTime, initialProperty, properti
   const copyFormForWhatsApp = () => copyForWhatsApp({ ...form, title: resolvedTitle, location: isDayOff ? '' : form.location, sourceUrl: selectedProperty?.sourceUrl });
   const submitLabel = event ? 'Salvar alterações' : `Agendar ${type.value === 'outro' ? 'compromisso' : type.label.toLocaleLowerCase('pt-BR')}`;
 
-  return <div className="fixed inset-0 z-[9700] flex items-end justify-center bg-slate-950/45 p-0 backdrop-blur-[2px] sm:items-center sm:p-4">
+  return <div className="fixed inset-0 z-[9700] flex items-end justify-center bg-gray-950/50 p-0 sm:items-center sm:p-4">
     <button type="button" aria-label="Fechar compromisso" className="absolute inset-0" onClick={onClose} />
-    <form ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="event-modal-title" onSubmit={submit} className="mobile-safe-bottom relative max-h-[92dvh] w-full overflow-y-auto rounded-t-3xl bg-white shadow-2xl sm:max-w-2xl sm:rounded-3xl">
-      <header className="sticky top-0 z-10 flex items-center justify-between border-b border-slate-100 bg-white/95 px-5 py-4 backdrop-blur">
+    <form ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="event-modal-title" onSubmit={submit} className="mobile-safe-bottom relative max-h-[92dvh] w-full overflow-y-auto rounded-t-3xl bg-white shadow-xl sm:max-w-2xl sm:rounded-3xl">
+      <header className="sticky top-0 z-10 flex items-center justify-between border-b border-slate-100 bg-white px-5 py-4">
         <div><h2 id="event-modal-title" className="font-wide text-xl font-semibold text-slate-900">{event ? 'Editar compromisso' : 'Novo compromisso'}</h2></div>
         <button type="button" onClick={onClose} aria-label="Fechar" className="flex h-10 w-10 items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100"><X className="h-5 w-5" /></button>
       </header>
@@ -578,11 +578,11 @@ function EventModal({ event, initialDate, initialTime, initialProperty, properti
         {!isDayOff && <Field label={type.person}><input maxLength={120} className={inputClass} value={form.clientName} onChange={e => updateIdentity('clientName', e.target.value)} placeholder="Opcional" /></Field>}
         <BrokerField label={isDayOff ? 'Corretor de folga' : 'Corretor responsável'} className={isDayOff ? 'col-span-2' : ''} value={form.brokerName} onChange={value => updateIdentity('brokerName', value)} people={brokers.people} />
         {type.auto
-          ? !moreOpen && <p data-title-preview="" className="-mt-1 text-xs leading-5 text-slate-500 col-span-2">Na agenda: <strong className="break-words font-semibold text-slate-800">{resolvedTitle}</strong><button type="button" onClick={openTitleEditor} className="ml-2 font-bold text-primary hover:underline">Editar título</button></p>
+          ? !moreOpen && <p data-title-preview="" className="-mt-1 text-xs leading-5 text-slate-500 col-span-2">Na agenda: <strong className="break-words font-semibold text-slate-800">{resolvedTitle}</strong><button type="button" onClick={openTitleEditor} className="ml-2 font-semibold text-primary hover:underline">Editar título</button></p>
           : <Field label="Título do compromisso" className="col-span-2"><input ref={titleInputRef} required maxLength={300} className={`${inputClass} font-semibold`} value={form.title} onChange={e => editTitle(e.target.value)} placeholder="Ex.: Reunião na construtora" /></Field>}
         <div className="col-span-2">
           <div className="mb-1.5 flex items-center justify-between gap-3">
-            <span className="text-xs font-bold text-slate-600">Quando</span>
+            <span className="text-xs font-semibold text-slate-600">Quando</span>
             <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-semibold text-slate-600"><input type="checkbox" checked={form.allDay} onChange={e => update('allDay', e.target.checked)} className="h-4 w-4 accent-primary" />Dia inteiro</label>
           </div>
           {form.allDay
@@ -594,20 +594,20 @@ function EventModal({ event, initialDate, initialTime, initialProperty, properti
               <TimePickerField ariaLabel="Horário final" align="right" value={form.endTime} onChange={value => update('endTime', value)} />
             </div>}
         </div>
-        {warnings.length > 0 && <div role="alert" className="col-span-2 flex gap-3 rounded-lg bg-amber-50 p-3 text-amber-900"><AlertTriangle aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0" /><div className="min-w-0 space-y-2">{warnings.map(warning => <div key={warning.title}><p className="text-sm font-bold">{warning.title}</p><p className="mt-0.5 break-words text-xs leading-5">{warning.text}</p></div>)}</div></div>}
+        {warnings.length > 0 && <div role="alert" className="col-span-2 flex gap-3 rounded-lg bg-amber-50 p-3 text-amber-900"><AlertTriangle aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0" /><div className="min-w-0 space-y-2">{warnings.map(warning => <div key={warning.title}><p className="text-sm font-semibold">{warning.title}</p><p className="mt-0.5 break-words text-xs leading-5">{warning.text}</p></div>)}</div></div>}
         {!isDayOff && <Field label="Local" className="col-span-2"><input maxLength={500} className={inputClass} value={form.location} onChange={e => update('location', e.target.value)} placeholder="Endereço" /></Field>}
         <div className="border-t border-slate-100 col-span-2">
-          <button type="button" aria-expanded={moreOpen} aria-controls="event-more-options" onClick={toggleMoreOptions} className="flex min-h-11 w-full items-center justify-between gap-3 pt-2 text-left text-sm font-bold text-slate-700">
+          <button type="button" aria-expanded={moreOpen} aria-controls="event-more-options" onClick={toggleMoreOptions} className="flex min-h-11 w-full items-center justify-between gap-3 pt-2 text-left text-sm font-semibold text-slate-700">
             <span>{type.auto ? 'Título e observações' : 'Observações'}{!moreOpen && form.description.trim() && <span className="ml-1.5 font-medium text-slate-500">(preenchidas)</span>}</span>
             <ChevronDown className={`h-4 w-4 shrink-0 text-slate-400 transition ${moreOpen ? 'rotate-180' : ''}`} />
           </button>
           {moreOpen && <div id="event-more-options" className="mt-3 grid scroll-mb-36 gap-4 sm:scroll-mb-24 sm:grid-cols-2">
-            {type.auto && <Field label="Título na agenda" className="sm:col-span-2"><input ref={titleInputRef} maxLength={300} className={`${inputClass} font-semibold`} value={form.title} onChange={e => editTitle(e.target.value)} placeholder={automaticTitle || ''} /><span className="mt-1.5 block text-[11px] text-slate-500">{form.titleManual ? <>Título escrito à mão.<button type="button" onClick={restoreAutomaticTitle} className="ml-2 font-bold text-primary hover:underline">Usar o automático</button></> : 'Montado pelo tipo, imóvel, cliente e corretor. Pode ser alterado.'}</span></Field>}
+            {type.auto && <Field label="Título na agenda" className="sm:col-span-2"><input ref={titleInputRef} maxLength={300} className={`${inputClass} font-semibold`} value={form.title} onChange={e => editTitle(e.target.value)} placeholder={automaticTitle || ''} /><span className="mt-1.5 block text-[11px] text-slate-500">{form.titleManual ? <>Título escrito à mão.<button type="button" onClick={restoreAutomaticTitle} className="ml-2 font-semibold text-primary hover:underline">Usar o automático</button></> : 'Montado pelo tipo, imóvel, cliente e corretor. Pode ser alterado.'}</span></Field>}
             <Field label="Observações" className="sm:col-span-2"><textarea rows={3} maxLength={4000} className={`${inputClass} h-auto resize-y py-3`} value={form.description} onChange={e => update('description', e.target.value)} placeholder="Orientações e informações adicionais" /></Field>
           </div>}
         </div>
       </div>
-      <footer className="sticky bottom-0 grid grid-cols-2 gap-2 border-t border-slate-100 bg-slate-50/95 px-5 py-4 backdrop-blur sm:flex sm:items-center sm:px-6">
+      <footer className="sticky bottom-0 grid grid-cols-2 gap-2 border-t border-slate-100 bg-slate-50 px-5 py-4 sm:flex sm:items-center sm:px-6">
         <Button type="submit" loading={saving} loadingLabel="Salvando..." className="order-1 col-span-2 h-12 sm:order-3 sm:h-10">{submitLabel}</Button>
         <Button variant="secondary" onClick={copyFormForWhatsApp} aria-label="Copiar para WhatsApp" className="order-2 sm:order-1 sm:mr-auto"><Copy className="h-4 w-4" /><span className="sm:hidden">WhatsApp</span><span className="hidden sm:inline">Copiar para WhatsApp</span></Button>
         <Button variant="secondary" onClick={onClose} className="order-3 sm:order-2">Cancelar</Button>
@@ -629,7 +629,7 @@ function AgendaEvent({ event, onClick, compact = false, short = false }) {
     const broker = eventBroker(event);
     return <button type="button" onClick={onClick} title={fullLabel} aria-label={fullLabel} className={`flex w-full min-w-0 items-center gap-1.5 rounded-md px-1 py-0.5 text-left text-[11px] leading-5 transition hover:bg-slate-100 dark:hover:!bg-white/[0.06] ${past ? 'text-slate-500 dark:!text-slate-400' : 'text-slate-800 dark:!text-slate-100'}`}>
       {broker
-        ? <span aria-hidden="true" data-broker-avatar="" title={broker} className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[9px] font-bold leading-none ring-1 ring-inset ${tone.soft} ${tone.text} ${tone.ring} ${past ? 'opacity-50' : ''}`}>{clientInitials(broker)}</span>
+        ? <span aria-hidden="true" data-broker-avatar="" title={broker} className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[9px] font-semibold leading-none ring-1 ring-inset ${tone.soft} ${tone.text} ${tone.ring} ${past ? 'opacity-50' : ''}`}>{clientInitials(broker)}</span>
         : <span aria-hidden="true" className="flex h-5 w-5 shrink-0 items-center justify-center"><span className={`h-2 w-2 rounded-full ${tone.dot} ${past ? 'opacity-40' : ''}`} /></span>}
       <span className="min-w-0 truncate">{!isAllDay(event) && <span className={`mr-1 font-medium ${past ? '' : 'text-slate-500 dark:!text-slate-400'}`}>{eventTime(event)}</span>}<span className="font-semibold">{withoutBroker(title, broker)}</span></span>
     </button>;
@@ -648,7 +648,7 @@ function AgendaEvent({ event, onClick, compact = false, short = false }) {
 // Iniciais do corretor, no formato do avatar dos clientes. Neutro, para não competir com a cor do tipo.
 const AVATAR_SIZES = { xs: 'h-5 w-5 text-[9px]', sm: 'h-6 w-6 text-[10px]', md: 'h-8 w-8 text-[11px]' };
 function BrokerAvatar({ name, size = 'sm' }) {
-  return <span aria-hidden="true" title={name} data-broker-avatar="" className={`flex shrink-0 items-center justify-center rounded-full bg-white font-bold leading-none text-slate-600 ring-1 ring-slate-200 dark:!bg-slate-700 dark:!text-slate-100 dark:!ring-slate-600 ${AVATAR_SIZES[size]}`}>{clientInitials(name)}</span>;
+  return <span aria-hidden="true" title={name} data-broker-avatar="" className={`flex shrink-0 items-center justify-center rounded-full bg-white font-semibold leading-none text-slate-600 ring-1 ring-slate-200 dark:!bg-slate-700 dark:!text-slate-100 dark:!ring-slate-600 ${AVATAR_SIZES[size]}`}>{clientInitials(name)}</span>;
 }
 
 // Folgas e compromissos de dia inteiro: faixa fina, sem disputar atenção com as visitas.
@@ -700,11 +700,11 @@ function EventDetails({ event, properties, onClose, onEdit, onDeleted }) {
     }
   };
   const copy = () => copyForWhatsApp({ title: event.title, date: dateKey(start), allDay, startTime: timeValue(start), endTime: timeValue(end), location: event.location, description: event.description, sourceUrl: property?.sourceUrl });
-  const linkClass = 'inline-flex items-center gap-1 text-xs font-bold text-primary hover:underline';
+  const linkClass = 'inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline';
 
-  return <div className="fixed inset-0 z-[9700] flex items-end justify-center bg-slate-950/45 p-0 backdrop-blur-[2px] sm:items-center sm:p-4">
+  return <div className="fixed inset-0 z-[9700] flex items-end justify-center bg-gray-950/50 p-0 sm:items-center sm:p-4">
     <button type="button" aria-label="Fechar resumo do compromisso" className="absolute inset-0" onClick={onClose} />
-    <section ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="event-details-title" data-event-details="" className="mobile-safe-bottom relative flex max-h-[88dvh] w-full flex-col overflow-hidden rounded-t-3xl bg-white shadow-2xl sm:max-w-lg sm:rounded-3xl">
+    <section ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="event-details-title" data-event-details="" className="mobile-safe-bottom relative flex max-h-[88dvh] w-full flex-col overflow-hidden rounded-t-3xl bg-white shadow-xl sm:max-w-lg sm:rounded-3xl">
       <header className="flex items-start justify-between gap-3 border-b border-slate-100 px-5 py-4">
         <div className="min-w-0">
           <p className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600"><span className={`h-2 w-2 rounded-full ${EVENT_LEGEND[category].color}`} />{EVENT_LEGEND[category].label}{isPastEvent(event) ? ', já passou' : ''}</p>
@@ -721,7 +721,7 @@ function EventDetails({ event, properties, onClose, onEdit, onDeleted }) {
         {event.description && <DetailRow icon={<FileText className="h-4 w-4" />} label="Observações"><p className="whitespace-pre-line break-words">{event.description}</p></DetailRow>}
         {confirmingDelete && <div role="alert" className="flex flex-col gap-3 rounded-xl border border-red-200 bg-red-50 p-3 sm:flex-row sm:items-center sm:justify-between"><p className="text-sm font-semibold text-red-700">Remover definitivamente este compromisso da agenda?</p><div className="flex gap-2"><Button variant="secondary" size="sm" onClick={() => setConfirmingDelete(false)}>Voltar</Button><Button variant="danger" size="sm" loading={deleting} onClick={remove}>Confirmar</Button></div></div>}
       </div>
-      <footer className="flex flex-col-reverse gap-2 border-t border-slate-100 bg-slate-50/95 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+      <footer className="flex flex-col-reverse gap-2 border-t border-slate-100 bg-slate-50 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex gap-2"><Button variant="secondary" className="flex-1 sm:flex-none" onClick={copy}><Copy className="h-4 w-4" />Copiar para WhatsApp</Button>{!confirmingDelete && <Button variant="dangerSoft" onClick={() => setConfirmingDelete(true)}><Trash2 className="h-4 w-4" />Excluir</Button>}</div>
         <Button className="w-full sm:w-auto" onClick={() => onEdit(event)}><Pencil className="h-4 w-4" />Editar</Button>
       </footer>
@@ -732,9 +732,9 @@ function EventDetails({ event, properties, onClose, onEdit, onDeleted }) {
 function DayEventsModal({ day, events, onClose, onSelect }) {
   const dialogRef = useRef(null);
   useDialog(dialogRef, { onClose });
-  return <div className="fixed inset-0 z-[9700] flex items-end justify-center bg-slate-950/45 p-0 backdrop-blur-[2px] sm:items-center sm:p-4">
+  return <div className="fixed inset-0 z-[9700] flex items-end justify-center bg-gray-950/50 p-0 sm:items-center sm:p-4">
     <button type="button" aria-label="Fechar compromissos do dia" className="absolute inset-0" onClick={onClose} />
-    <section ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="day-events-title" className="mobile-safe-bottom relative max-h-[85dvh] w-full overflow-y-auto rounded-t-3xl bg-white p-5 shadow-2xl sm:max-w-md sm:rounded-3xl sm:p-6">
+    <section ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="day-events-title" className="mobile-safe-bottom relative max-h-[85dvh] w-full overflow-y-auto rounded-t-3xl bg-white p-5 shadow-xl sm:max-w-md sm:rounded-3xl sm:p-6">
       <header className="mb-4 flex items-center justify-between gap-3">
         <div><h2 id="day-events-title" className="font-wide text-xl font-semibold text-slate-900">{longDayLabel(day)}</h2></div>
         <button type="button" onClick={onClose} aria-label="Fechar" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100"><X className="h-5 w-5" /></button>
@@ -827,7 +827,7 @@ function WeekView({ days, events, todayKey, keyOf, onCreate, onOpen }) {
         <div />
         {days.map(day => {
           const today = dateKey(day) === todayKey;
-          return <button key={dateKey(day)} type="button" onClick={() => onCreate(day)} aria-label={`Agendar em ${longDayLabel(day)}`} className={`flex flex-col items-center gap-1 border-l border-slate-100 py-3 hover:bg-slate-50 ${today ? 'bg-primary/10' : ''}`}><span className="text-xs font-semibold text-slate-500">{WEEKDAYS[day.getDay()]}</span><span className={`flex h-8 w-8 items-center justify-center rounded-full text-sm font-bold ${today ? 'bg-primary text-white' : 'text-slate-700'}`}>{day.getDate()}</span></button>;
+          return <button key={dateKey(day)} type="button" onClick={() => onCreate(day)} aria-label={`Agendar em ${longDayLabel(day)}`} className={`flex flex-col items-center gap-1 border-l border-slate-100 py-3 hover:bg-slate-50 ${today ? 'bg-primary/10' : ''}`}><span className="text-xs font-semibold text-slate-500">{WEEKDAYS[day.getDay()]}</span><span className={`flex h-8 w-8 items-center justify-center rounded-full text-sm font-semibold ${today ? 'bg-primary text-white' : 'text-slate-700'}`}>{day.getDate()}</span></button>;
         })}
       </div>
       <div className="grid grid-cols-[54px_repeat(7,minmax(96px,1fr))] border-b border-slate-100 bg-slate-50/60 dark:!bg-[var(--color-surface-muted)]">
@@ -889,14 +889,14 @@ function MobileWeekView({ days, events, todayKey, loading, onCreate, onOpen }) {
   const earlierRange = earlier.length > 1 ? `${dayName(earlier[0])} a ${dayName(earlier.at(-1))}` : earlier.length ? dayName(earlier[0]) : '';
   return <div className="divide-y divide-slate-100">
     {earlier.length > 0 && <button type="button" aria-expanded={showEarlier} onClick={() => setShowEarlier(current => !current)} className="flex min-h-12 w-full items-center justify-between gap-3 bg-slate-50 px-4 py-2.5 text-left">
-      <span className="min-w-0"><span className="block text-sm font-bold text-slate-700">{showEarlier ? 'Ocultar dias anteriores' : 'Dias anteriores'}</span><span className="block text-xs text-slate-500">{earlierRange} ({earlierCount ? countLabel(earlierCount) : 'sem compromissos'})</span></span>
+      <span className="min-w-0"><span className="block text-sm font-semibold text-slate-700">{showEarlier ? 'Ocultar dias anteriores' : 'Dias anteriores'}</span><span className="block text-xs text-slate-500">{earlierRange} ({earlierCount ? countLabel(earlierCount) : 'sem compromissos'})</span></span>
       <ChevronDown className={`h-4 w-4 shrink-0 text-slate-400 transition ${showEarlier ? 'rotate-180' : ''}`} />
     </button>}
     {shownDays.map(day => {
     const dayEvents = events.filter(event => eventOccursOn(event, day));
     const today = dateKey(day) === todayKey;
     return <section key={dateKey(day)} className={today ? 'bg-primary/5' : 'bg-white'}>
-      <header className="flex items-center justify-between gap-3 px-4 py-3"><div className="flex items-center gap-3"><span className={`flex h-10 w-10 flex-col items-center justify-center rounded-xl ${today ? 'bg-primary text-white' : 'bg-slate-100 text-slate-700'}`}><strong className="text-sm leading-none">{day.getDate()}</strong><span className="mt-0.5 text-[10px] font-semibold">{WEEKDAYS[day.getDay()]}</span></span><div><h4 className="text-sm font-bold text-slate-800">{today ? 'Hoje' : sentenceCase(day.toLocaleDateString('pt-BR', { weekday: 'long' }))}</h4><p className="text-xs text-slate-500">{day.toLocaleDateString('pt-BR', { day: 'numeric', month: 'long' })}</p></div></div><button type="button" onClick={() => onCreate(day)} aria-label={`Agendar em ${longDayLabel(day)}`} className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary/10 text-primary"><Plus className="h-4 w-4" /></button></header>
+      <header className="flex items-center justify-between gap-3 px-4 py-3"><div className="flex items-center gap-3"><span className={`flex h-10 w-10 flex-col items-center justify-center rounded-xl ${today ? 'bg-primary text-white' : 'bg-slate-100 text-slate-700'}`}><strong className="text-sm leading-none">{day.getDate()}</strong><span className="mt-0.5 text-[10px] font-semibold">{WEEKDAYS[day.getDay()]}</span></span><div><h4 className="text-sm font-semibold text-slate-800">{today ? 'Hoje' : sentenceCase(day.toLocaleDateString('pt-BR', { weekday: 'long' }))}</h4><p className="text-xs text-slate-500">{day.toLocaleDateString('pt-BR', { day: 'numeric', month: 'long' })}</p></div></div><button type="button" onClick={() => onCreate(day)} aria-label={`Agendar em ${longDayLabel(day)}`} className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary/10 text-primary"><Plus className="h-4 w-4" /></button></header>
       <div className="space-y-2 px-4 pb-4">{dayEvents.length ? dayEvents.map(event => <AgendaEntry key={event.id} event={event} onOpen={onOpen} />) : <p className="pb-1 pl-[3.25rem] text-sm text-slate-500">Sem compromissos</p>}</div>
     </section>;
   })}</div>;
@@ -925,7 +925,7 @@ function MobileListView({ cursor, events, monthEvents, emptyText, onOpen }) {
       <ChevronDown aria-hidden="true" className={`h-4 w-4 shrink-0 text-slate-400 transition ${showEarlier ? 'rotate-180' : ''}`} />
     </button>}
     {groups.map(group => <section key={group.key}>
-      <div className="sticky top-0 z-10 border-y border-slate-100 bg-slate-50/95 px-4 py-2 backdrop-blur"><h4 className="text-xs font-semibold text-slate-600">{upcomingDateLabel(group.key)}</h4></div>
+      <div className="sticky top-0 z-10 border-y border-slate-100 bg-slate-50 px-4 py-2"><h4 className="text-xs font-semibold text-slate-600">{upcomingDateLabel(group.key)}</h4></div>
       <div className="space-y-2 p-3">{group.items.map(event => <AgendaEntry key={event.id} event={event} onOpen={onOpen} />)}</div>
     </section>)}
     {!listed.length && <p className="p-10 text-center text-sm text-slate-500">{emptyText || (current ? 'Nenhum próximo compromisso neste mês.' : 'Nenhum compromisso neste mês.')}</p>}
@@ -957,7 +957,7 @@ function MobileMonthCalendar({ cursor, days, events, todayKey, loading, onCreate
         const selected = key === selectedKey;
         const categories = [...new Set(dayEvents.map(eventCategoryIndex))].sort();
         return <button key={key} type="button" onClick={() => setSelectedKey(key)} aria-label={`${longDayLabel(day)}: ${dayEvents.length ? countLabel(dayEvents.length) : 'agenda livre'}`} aria-pressed={selected} aria-current={today ? 'date' : undefined} aria-controls="calendar-day-events" className={`flex h-12 min-w-0 flex-col items-center justify-center gap-0.5 overflow-hidden p-1 transition focus-visible:relative focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary ${currentMonth ? 'bg-white' : 'bg-slate-50 dark:!bg-[var(--color-background)]'} ${selected ? 'relative z-[1] bg-primary/10 ring-2 ring-inset ring-primary/50' : ''}`}>
-          <span className={`flex h-7 w-7 items-center justify-center rounded-full text-sm font-bold ${today ? 'bg-primary text-white' : currentMonth ? 'text-slate-700' : 'text-slate-400'}`}>{day.getDate()}</span>
+          <span className={`flex h-7 w-7 items-center justify-center rounded-full text-sm font-semibold ${today ? 'bg-primary text-white' : currentMonth ? 'text-slate-700' : 'text-slate-400'}`}>{day.getDate()}</span>
           {/* Grade baixa: o dia mostra só os pontos dos tipos; o total fica no rótulo e na lista abaixo. */}
           <span aria-hidden="true" className="flex h-1.5 items-center justify-center gap-0.5">{categories.map(index => <span key={index} className={`h-1.5 w-1.5 rounded-full ${EVENT_LEGEND[index].color}`} />)}</span>
         </button>;
@@ -965,7 +965,7 @@ function MobileMonthCalendar({ cursor, days, events, todayKey, loading, onCreate
     </div>
     <section id="calendar-day-events" aria-label="Compromissos do dia selecionado" className="border-t border-slate-200 bg-white p-4">
       <header className="mb-3 flex items-center justify-between gap-3">
-        <div className="min-w-0">{selectedIsToday && <p className="text-xs font-semibold text-primary">Hoje</p>}<h4 className="text-base font-bold leading-snug text-slate-900">{longDayLabel(selectedDay)}</h4><p className="text-xs text-slate-500">{selectedEvents.length ? countLabel(selectedEvents.length) : 'Agenda livre'}</p></div>
+        <div className="min-w-0">{selectedIsToday && <p className="text-xs font-semibold text-primary">Hoje</p>}<h4 className="text-base font-semibold leading-snug text-slate-900">{longDayLabel(selectedDay)}</h4><p className="text-xs text-slate-500">{selectedEvents.length ? countLabel(selectedEvents.length) : 'Agenda livre'}</p></div>
         <button type="button" onClick={() => onCreate(selectedDay)} className="flex min-h-11 shrink-0 items-center gap-1.5 rounded-xl bg-primary px-3 text-sm font-semibold text-white"><Plus className="h-4 w-4" />Agendar</button>
       </header>
       <div className="space-y-2">{selectedEvents.length ? selectedEvents.map(event => <AgendaEntry key={event.id} event={event} onOpen={onOpen} />) : <button type="button" onClick={() => onCreate(selectedDay)} className="flex w-full items-center justify-center gap-2 rounded-lg bg-slate-50 px-3 py-5 text-sm font-semibold text-slate-600 hover:bg-slate-100"><CalendarDays className="h-4 w-4" />Adicionar compromisso neste dia</button>}</div>
@@ -1029,7 +1029,7 @@ function NextEventCard({ event, now, properties, onOpen }) {
       <span data-next-when="" className="shrink-0 text-xs font-semibold text-slate-900 dark:!text-white">{relativeStart(event, now)}</span>
     </div>
     <button type="button" onClick={() => onOpen(event)} title={event.title} className={`mt-2 block w-full text-left ${tone.text}`}>
-      <span className="line-clamp-2 text-[15px] font-bold leading-snug">{withoutBroker(shortEventTitle(event), broker)}</span>
+      <span className="line-clamp-2 text-[15px] font-semibold leading-snug">{withoutBroker(shortEventTitle(event), broker)}</span>
       <span className="mt-1.5 flex min-w-0 items-center gap-2 text-xs font-semibold"><span className="shrink-0 tabular-nums opacity-80">{timeValue(start)} – {timeValue(end)}</span>{broker && <span className="flex min-w-0 items-center gap-1.5"><BrokerAvatar name={broker} size="xs" /><span className="truncate opacity-80">{broker}</span></span>}</span>
       {event.location && <span className="mt-1 flex items-start gap-1 text-xs opacity-75"><MapPin className="mt-0.5 h-3 w-3 shrink-0" /><span className="line-clamp-2">{event.location}</span></span>}
     </button>
@@ -1045,7 +1045,7 @@ function UpcomingRow({ event, onOpen }) {
   const broker = eventBroker(event);
   const fullLabel = eventLabel(event);
   return <button type="button" onClick={() => onOpen(event)} title={fullLabel} aria-label={fullLabel} className="flex w-full min-w-0 items-start gap-2.5 rounded-xl px-2 py-2 text-left transition hover:bg-slate-50 dark:hover:!bg-white/[0.05]">
-    <span className="w-10 shrink-0 text-xs font-bold tabular-nums leading-5 text-slate-700 dark:!text-slate-200">{eventTime(event)}</span>
+    <span className="w-10 shrink-0 text-xs font-semibold tabular-nums leading-5 text-slate-700 dark:!text-slate-200">{eventTime(event)}</span>
     <span aria-hidden="true" className={`w-[3px] shrink-0 self-stretch rounded-full ${TYPE_PALETTE[eventCategoryIndex(event)].dot}`} />
     <span className="min-w-0 flex-1"><span className="block truncate text-[13px] font-semibold leading-5 text-slate-800 dark:!text-slate-100">{withoutBroker(shortEventTitle(event), broker)}</span>{event.location && <span className="block truncate text-xs leading-5 text-slate-500 dark:!text-slate-400">{event.location}</span>}</span>
     {broker && <BrokerAvatar name={broker} />}
@@ -1402,8 +1402,8 @@ export default function CalendarPage() {
       </Band>
     </header>
     <div className="mx-auto flex w-full max-w-[1600px] flex-1 flex-col gap-3 px-3 pb-4 pt-3 lg:px-7 lg:pb-7 lg:pt-4 compact:px-4 compact:pb-4 compact:pt-3">
-    {!configured && <div role="alert" className="rounded-lg bg-amber-50 p-4 text-amber-900"><p className="font-bold">Falta concluir a conexão com o Google Agenda</p><p className="mt-1 text-sm">Ative a Calendar API, compartilhe a agenda com a conta de serviço e configure <code className="font-bold">GOOGLE_CALENDAR_ID</code> no servidor.</p></div>}
-    {error && configured && <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-red-50 p-4 text-sm text-red-700"><span>{error}</span><button type="button" className="font-bold underline" onClick={reload}>Tentar novamente</button></div>}
+    {!configured && <div role="alert" className="rounded-lg bg-amber-50 p-4 text-amber-900"><p className="font-semibold">Falta concluir a conexão com o Google Agenda</p><p className="mt-1 text-sm">Ative a Calendar API, compartilhe a agenda com a conta de serviço e configure <code className="font-semibold">GOOGLE_CALENDAR_ID</code> no servidor.</p></div>}
+    {error && configured && <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-red-50 p-4 text-sm text-red-700"><span>{error}</span><button type="button" className="font-semibold underline" onClick={reload}>Tentar novamente</button></div>}
 
     {filterBar}
 
@@ -1434,7 +1434,7 @@ export default function CalendarPage() {
             return <div key={dateKey(day)} data-day={dateKey(day)} className={`group relative min-h-[112px] border-b border-r border-slate-100 p-1.5 [&:nth-child(7n)]:border-r-0 ${today ? 'bg-primary/10 shadow-[inset_0_3px_0_0_var(--color-primary)]' : currentMonth ? weekend ? 'bg-slate-50/75 dark:!bg-[var(--color-surface-muted)]' : 'bg-white' : 'bg-slate-100/60 dark:!bg-[var(--color-background)]'}`}>
               <button type="button" onClick={() => createAt(day)} aria-label={`Agendar em ${longDayLabel(day)}`} className="absolute inset-0 z-0 transition hover:bg-primary/[0.04] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/40" />
               <div className="pointer-events-none relative z-[1] mb-1 flex items-center justify-between">
-                <span className={`flex h-7 w-7 items-center justify-center rounded-full text-xs font-bold ${today ? 'bg-primary text-white' : currentMonth ? 'text-slate-700' : 'text-slate-400'}`}>{day.getDate()}</span>
+                <span className={`flex h-7 w-7 items-center justify-center rounded-full text-xs font-semibold ${today ? 'bg-primary text-white' : currentMonth ? 'text-slate-700' : 'text-slate-400'}`}>{day.getDate()}</span>
                 <Plus aria-hidden="true" className="mr-1 h-3.5 w-3.5 text-primary opacity-0 transition group-hover:opacity-100" />
               </div>
               <div className="pointer-events-none relative z-[1] space-y-1 [&>*]:pointer-events-auto">

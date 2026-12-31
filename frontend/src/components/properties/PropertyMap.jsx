@@ -355,7 +355,7 @@ export default function PropertyMap({ properties, selectedPropertyId, hoveredPro
       <div className="flex h-full min-h-0 items-center justify-center bg-background p-6">
         <div className="max-w-md rounded-2xl bg-white p-6 text-center">
           <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-amber-50 text-amber-600"><MapPinned className="h-7 w-7" /></span>
-          <h2 className="mt-4 text-lg font-bold text-gray-900">Mapa aguardando configuração</h2>
+          <h2 className="mt-4 text-lg font-semibold text-gray-900">Mapa aguardando configuração</h2>
           <p className="mt-2 text-sm leading-6 text-gray-500">Cadastros, filtros e importações já funcionam. Para visualizar os pins, configure <code className="rounded bg-gray-100 px-1.5 py-0.5 text-xs">VITE_GOOGLE_MAPS_API_KEY</code> no frontend.</p>
           {mapError && <p className="mt-3 flex items-center justify-center gap-2 text-xs text-red-600"><AlertTriangle className="h-4 w-4" />{mapError}</p>}
         </div>
@@ -378,8 +378,8 @@ export default function PropertyMap({ properties, selectedPropertyId, hoveredPro
         </div>
       </div>}
       {contextMenu && (
-        <div className="absolute z-30 w-[230px] overflow-hidden rounded-xl border border-gray-200 bg-white p-1.5 shadow-2xl" style={{ left: contextMenu.x, top: contextMenu.y }} role="menu">
-          <button type="button" onClick={createAtLocation} className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm font-bold text-gray-800 hover:bg-primary/10 hover:text-primary" role="menuitem">
+        <div className="absolute z-30 w-[230px] overflow-hidden rounded-xl border border-gray-200 bg-white p-1.5 shadow-xl" style={{ left: contextMenu.x, top: contextMenu.y }} role="menu">
+          <button type="button" onClick={createAtLocation} className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm font-semibold text-gray-800 hover:bg-primary/10 hover:text-primary" role="menuitem">
             <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"><Plus className="h-4 w-4" /></span>
             Cadastrar imóvel aqui
           </button>

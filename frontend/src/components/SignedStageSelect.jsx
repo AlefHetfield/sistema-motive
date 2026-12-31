@@ -68,15 +68,15 @@ export function SignedStageProgress({ stage, signedOn = null, className = '' }) 
                         {nextState && <span aria-hidden="true" className={`absolute left-1/2 top-3.5 h-0.5 w-full ${nextState === 'upcoming' ? 'bg-gray-200' : 'bg-emerald-400'}`} />}
                         <span
                             aria-hidden="true"
-                            className={`relative z-10 flex h-7 w-7 items-center justify-center rounded-full border-2 text-xs font-bold ${
+                            className={`relative z-10 flex h-7 w-7 items-center justify-center rounded-full border-2 text-xs font-semibold ${
                                 state === 'done' ? 'border-emerald-500 bg-emerald-500 text-white'
                                     : state === 'current' ? currentTone.node
-                                        : 'border-gray-200 bg-white text-gray-400'}`}
+                                        : 'border-gray-200 bg-white text-slate-500'}`}
                         >
                             {state === 'done' ? <Check size={14} strokeWidth={3} /> : state === 'current' ? <StageIcon size={14} /> : index + 1}
                         </span>
-                        <span className={`mt-1.5 text-xs font-semibold ${state === 'upcoming' ? 'text-gray-400' : 'text-gray-800'}`}>{step.label}</span>
-                        <span className={`mt-0.5 max-w-full truncate px-1 text-[11px] leading-4 ${state === 'current' ? `font-semibold ${currentTone.text}` : 'text-gray-400'}`}>
+                        <span className={`mt-1.5 text-xs font-semibold ${state === 'upcoming' ? 'text-slate-500' : 'text-gray-800'}`}>{step.label}</span>
+                        <span className={`mt-0.5 max-w-full truncate px-1 text-[11px] leading-4 ${state === 'current' ? `font-semibold ${currentTone.text}` : 'text-slate-500'}`}>
                             {detail || '\u00a0'}
                         </span>
                         <span className="sr-only">{state === 'done' ? 'concluído' : state === 'current' ? 'etapa atual' : 'a fazer'}</span>

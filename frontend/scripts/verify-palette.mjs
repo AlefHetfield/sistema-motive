@@ -63,27 +63,32 @@ test('texto legível no topo verde e na faixa das etapas, nos dois temas', async
 });
 
 // Cada etapa do visual novo acrescenta aqui os arquivos que refez.
-const REDONE = [
-  'index.html', 'tailwind.config.js', 'src/index.css', 'src/theme.css', 'src/toasts.css', 'src/utils/theme.js',
-  'src/components/processTrack.css', 'src/components/LoadingAnimation.jsx', 'src/components/LoadingSpinner.jsx', 'src/components/AppLayout.jsx', 'src/components/ui/Button.jsx', 'src/components/ui/styles.js', 'src/pages/Dashboard.jsx', 'src/pages/Login.jsx', 'src/components/loginSteps.css', 'src/pages/ClientsList.jsx',
-  'src/components/KanbanBoard.jsx', 'src/components/KanbanColumn.jsx', 'src/components/KanbanCard.jsx',
-];
-// Etapa 2: Tarefas, Agenda, Imóveis e Notas.
-const WORK_SCREENS = [
-  ...['Tasks', 'Calendar', 'Notes', 'PropertiesWorkspace', 'PropertiesMap', 'Engineerings', 'PropertyProspects'].map(name => `src/pages/${name}.jsx`),
-  'src/components/TaskEditor.jsx', 'src/components/ui/Band.jsx', 'src/components/ui/FeedbackState.jsx',
-];
-const WORK_FOLDERS = ['tasks', 'notes', 'engineering', 'prospects', 'properties'];
-const workFiles = async () => [...WORK_SCREENS, ...(await Promise.all(WORK_FOLDERS.map(async folder =>
-  (await readdir(new URL(`../src/components/${folder}`, import.meta.url))).filter(name => /\.(jsx|js|css)$/.test(name)).map(name => `src/components/${folder}/${name}`)))).flat()];
 const OLD_BLUES = /#(315B78|274D68|172F43|203F56|DDE4E8|BAC9D2|41779B|457B9F|EEF2F4|96C4E3|101923|192733)|rgba\((49, 91, 120|23, 47, 67)/i;
+// Todo o código da interface está no visual novo. Ficam de fora só os papéis e as artes que o sistema gera
+// (contrato, recibo, PDF da simulação, capas e marca-d'água): têm cores próprias e não mudam com o visual.
+const GENERATED = /\/(ContractLivePreview\.jsx|ReceiptPreview\.jsx|housingSimulationPdf\.js|postCover\w*\.js|watermark\w*\.js)$/i;
+const walk = async folder => (await Promise.all((await readdir(new URL(`../${folder}`, import.meta.url), { withFileTypes: true })).map(entry =>
+  entry.isDirectory() ? walk(`${folder}/${entry.name}`) : /\.(jsx|js|css)$/.test(entry.name) ? [`${folder}/${entry.name}`] : []))).flat();
+const screenFiles = async () => {
+  const files = (await walk('src')).filter(path => !GENERATED.test(path));
+  assert.ok(files.length > 120, 'as pastas foram lidas');
+  return files;
+};
+const offenders = async pattern => (await Promise.all((await screenFiles()).map(async path => ((await read(path)).match(pattern) ? path : null)))).filter(Boolean);
 
-test('nenhum azul antigo nos arquivos já refeitos', async () => {
-  for (const path of [...REDONE, ...await workFiles()]) assert.doesNotMatch(await read(path), OLD_BLUES, path);
+test('nenhum azul antigo na interface', async () => {
+  for (const path of ['index.html', 'tailwind.config.js']) assert.doesNotMatch(await read(path), OLD_BLUES, path);
+  assert.deepEqual(await offenders(OLD_BLUES), []);
 });
 
-test('telas de trabalho sem etiqueta em maiúsculas, degradê decorativo ou dourado', async () => {
-  const files = await workFiles();
-  assert.ok(files.length > 40, 'as pastas foram lidas');
-  for (const path of files) assert.doesNotMatch(await read(path), /\buppercase\b|\bbg-gradient-|#(C08C35|E2B867|D99A35)/i, path);
+test('sem degradê decorativo nem dourado nas telas', async () => {
+  assert.deepEqual(await offenders(/\bbg-gradient-|#(C08C35|E2B867|D99A35)/i), []);
+});
+
+test('sem etiqueta em maiúsculas; só a inicial de quem entra, no login', async () => {
+  assert.deepEqual(await offenders(/["'`\s]uppercase["'`\s]/), ['src/pages/Login.jsx']);
+});
+
+test('janelas sem fundo desfocado e textos sem o negrito antigo', async () => {
+  assert.deepEqual(await offenders(/\bbackdrop-blur|\bshadow-2xl\b|\bfont-(bold|extrabold|black)\b/), []);
 });

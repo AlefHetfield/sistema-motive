@@ -58,7 +58,7 @@ function AccountMenu({ user, items, onLogout }) {
     <div ref={rootRef} className="relative">
       <button ref={triggerRef} type="button" aria-expanded={open} aria-controls="account-menu" aria-label={`Conta de ${user?.nome || 'usuário'}`} onClick={toggle}
         className="flex h-10 items-center gap-2 rounded-lg pl-1.5 pr-2 text-sm font-medium text-gray-800 transition-colors hover:bg-gray-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
-        <span aria-hidden="true" className={`flex h-7 w-7 items-center justify-center rounded-md text-[13px] font-bold ${items.some(item => item.to === pathname) ? 'bg-primary text-white' : 'bg-menta text-mata-800'}`}>{firstName.charAt(0).toUpperCase()}</span>
+        <span aria-hidden="true" className={`flex h-7 w-7 items-center justify-center rounded-md text-[13px] font-semibold ${items.some(item => item.to === pathname) ? 'bg-primary text-white' : 'bg-menta text-mata-800'}`}>{firstName.charAt(0).toUpperCase()}</span>
         <span className="max-w-[8rem] truncate">{firstName}</span>
         <ChevronDown size={15} aria-hidden="true" className={`text-gray-500 transition-transform motion-reduce:transition-none ${open ? 'rotate-180' : ''}`} />
       </button>

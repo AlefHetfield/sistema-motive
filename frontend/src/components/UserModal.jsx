@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { X, Mail, User, Lock, Shield, Eye, EyeOff } from 'lucide-react';
+import { X, Mail, User, Lock, Eye, EyeOff } from 'lucide-react';
 import ModernInput from './ModernInput';
 import FancySelect from './FancySelect';
 import Button from './ui/Button';

@@ -280,9 +280,9 @@ export default function PropertyFormModal({ property, initialLocation, propertie
   };
 
   return (
-    <div className="mobile-safe-overlay fixed inset-0 z-[9500] flex items-center justify-center bg-gray-950/40 p-3 backdrop-blur-[2px] sm:p-6">
+    <div className="mobile-safe-overlay fixed inset-0 z-[9500] flex items-center justify-center bg-gray-950/50 p-3 sm:p-6">
       <button type="button" className="absolute inset-0" onClick={onClose} aria-label="Fechar cadastro" />
-      <form ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="property-form-title" onSubmit={submit} className="relative flex max-h-[94vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
+      <form ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="property-form-title" onSubmit={submit} className="relative flex max-h-[94vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl bg-white shadow-xl">
         <header className="flex items-start justify-between gap-4 border-b border-gray-100 px-5 py-4 sm:px-6">
           <div><h2 id="property-form-title" className="font-wide text-xl font-semibold text-gray-900">{property ? 'Editar imóvel' : 'Cadastrar imóvel'}</h2></div>
           <button type="button" onClick={onClose} aria-label="Fechar" className="rounded-lg p-2 text-gray-400 hover:bg-gray-100 hover:text-gray-700"><X className="h-5 w-5" /></button>
@@ -290,11 +290,11 @@ export default function PropertyFormModal({ property, initialLocation, propertie
 
         <div className="flex-1 space-y-6 overflow-y-auto px-5 py-5 sm:px-6">
           <section>
-            <h3 className="mb-3 text-sm font-bold text-gray-900">Identificação e localização</h3>
+            <h3 className="mb-3 text-sm font-semibold text-gray-900">Identificação e localização</h3>
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
               <Field label="Código / referência" value={isGeneratingCode ? 'Gerando...' : form.code || ''} readOnly inputClassName="bg-gray-50 text-gray-500" placeholder="Gerado automaticamente" />
               <Field label="Título do imóvel" value={form.title || ''} onChange={event => { isTitleAutomatic.current = false; update('title', event.target.value); }} className="sm:col-span-1 lg:col-span-3" placeholder="Bairro ou nome do condomínio" />
-              <div className="sm:col-span-2"><span className="mb-1.5 block text-xs font-bold text-gray-600">Buscar endereço</span><PropertyAddressSearch value={form.address || ''} onChange={value => update('address', value)} properties={properties} onSelectProperty={existing => toast.warning(`Este endereço pode já estar cadastrado: ${existing.title}`)} onSelectAddress={selectSuggestedAddress} placeholder="Digite a rua, número, bairro ou condomínio" /></div>
+              <div className="sm:col-span-2"><span className="mb-1.5 block text-xs font-semibold text-gray-600">Buscar endereço</span><PropertyAddressSearch value={form.address || ''} onChange={value => update('address', value)} properties={properties} onSelectProperty={existing => toast.warning(`Este endereço pode já estar cadastrado: ${existing.title}`)} onSelectAddress={selectSuggestedAddress} placeholder="Digite a rua, número, bairro ou condomínio" /></div>
               <Field label="Bairro" value={form.neighborhood || ''} onChange={event => update('neighborhood', event.target.value)} />
               <Field label="Cidade" value={form.city || ''} onChange={event => update('city', event.target.value)} />
             </div>
@@ -302,7 +302,7 @@ export default function PropertyFormModal({ property, initialLocation, propertie
           </section>
 
           <section className="border-t border-gray-100 pt-5">
-            <h3 className="mb-3 text-sm font-bold text-gray-900">Características</h3>
+            <h3 className="mb-3 text-sm font-semibold text-gray-900">Características</h3>
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
               <Select label="Tipo" value={form.propertyType || ''} onChange={updatePropertyType} options={PROPERTY_TYPES.map(item => ({ value: item, label: item }))} />
               <Select label="Condição" value={form.condition || ''} onChange={value => update('condition', value)} options={CONDITIONS.map(item => ({ value: item, label: item }))} />
@@ -311,7 +311,7 @@ export default function PropertyFormModal({ property, initialLocation, propertie
               <Field label="Área construída (m²)" type="number" min="0" step="0.01" value={form.area ?? ''} onChange={event => update('area', event.target.value)} />
               <Field label="Terreno (m²)" type="number" min="0" step="0.01" value={form.landArea ?? ''} onChange={event => update('landArea', event.target.value)} />
               {['Casa', 'Sobrado'].includes(form.propertyType) && (automaticLandConfiguration
-                ? <div title={`Calculado pela metragem do terreno (${LAND_CONFIGURATION_RANGES[automaticLandConfiguration]})`}><span className={formLabelClass}>Configuração do terreno</span><div aria-live="polite" className={`${controlClass} flex items-center justify-between gap-2 bg-gray-50`}><span className="font-semibold text-gray-800">{automaticLandConfiguration}<span className="sr-only">, calculado pela metragem do terreno ({LAND_CONFIGURATION_RANGES[automaticLandConfiguration]})</span></span><span aria-hidden="true" className="rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-bold text-primary">Automático</span></div></div>
+                ? <div title={`Calculado pela metragem do terreno (${LAND_CONFIGURATION_RANGES[automaticLandConfiguration]})`}><span className={formLabelClass}>Configuração do terreno</span><div aria-live="polite" className={`${controlClass} flex items-center justify-between gap-2 bg-gray-50`}><span className="font-semibold text-gray-800">{automaticLandConfiguration}<span className="sr-only">, calculado pela metragem do terreno ({LAND_CONFIGURATION_RANGES[automaticLandConfiguration]})</span></span><span aria-hidden="true" className="rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-semibold text-primary">Automático</span></div></div>
                 : <Select label="Configuração do terreno" value={form.landConfiguration || ''} onChange={value => update('landConfiguration', value)} placeholder="Não informado" options={[{ value: '', label: 'Não informado' }, ...LAND_CONFIGURATIONS.map(item => ({ value: item, label: landConfigurationOptionLabel(item) }))]} />)}
               {form.propertyType === 'Apartamento' && <Field label="Andar" type="number" min="0" value={form.floor ?? ''} onChange={event => update('floor', event.target.value)} placeholder="0 para térreo" />}
               <Field label="Dormitórios" type="number" min="0" value={form.bedrooms ?? ''} onChange={event => update('bedrooms', event.target.value)} />
@@ -324,7 +324,7 @@ export default function PropertyFormModal({ property, initialLocation, propertie
           </section>
 
           <section className="border-t border-gray-100 pt-5">
-            <h3 className="mb-1 text-sm font-bold text-gray-900">Proprietário</h3>
+            <h3 className="mb-1 text-sm font-semibold text-gray-900">Proprietário</h3>
             <p className="mb-3 text-xs leading-5 text-gray-600">Esses dados também poderão ser encontrados pela busca geral do mapa.</p>
             <div className="grid gap-4 sm:grid-cols-2">
               <Field label="Nome do proprietário" value={form.ownerName || ''} onChange={event => update('ownerName', event.target.value)} placeholder="Nome completo" />
@@ -333,12 +333,12 @@ export default function PropertyFormModal({ property, initialLocation, propertie
           </section>
 
           <section className="border-t border-gray-100 pt-5">
-            <h3 className="mb-3 text-sm font-bold text-gray-900">Apresentação</h3>
+            <h3 className="mb-3 text-sm font-semibold text-gray-900">Apresentação</h3>
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="sm:col-span-2">
                 <div className="flex items-end gap-2">
                   <Field className="min-w-0 flex-1" label="Link do imóvel no site" type="url" value={form.sourceUrl || ''} onChange={event => updateSourceUrl(event.target.value)} placeholder="https://www.motiveimoveis.com/imovel/..." />
-                  <button type="button" onClick={refreshListingPhoto} disabled={isLoadingPhoto || !form.sourceUrl} className="inline-flex h-[42px] shrink-0 items-center gap-2 rounded-xl border border-gray-200 bg-white px-3.5 text-sm font-bold text-gray-600 hover:border-primary/30 hover:bg-primary/5 hover:text-primary disabled:cursor-not-allowed disabled:opacity-50">
+                  <button type="button" onClick={refreshListingPhoto} disabled={isLoadingPhoto || !form.sourceUrl} className="inline-flex h-[42px] shrink-0 items-center gap-2 rounded-xl border border-gray-200 bg-white px-3.5 text-sm font-semibold text-gray-600 hover:border-primary/30 hover:bg-primary/5 hover:text-primary disabled:cursor-not-allowed disabled:opacity-50">
                     {isLoadingPhoto ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
                     <span className="hidden sm:inline">Atualizar dados</span>
                   </button>
@@ -348,7 +348,7 @@ export default function PropertyFormModal({ property, initialLocation, propertie
               <div className="sm:col-span-2">
                 <div className="flex items-end gap-2">
                   <Field className="min-w-0 flex-1" label="Fotos: pasta do Google Drive ou álbum do Google Fotos" type="url" value={form.driveFolderUrl || ''} onChange={event => { update('driveFolderUrl', event.target.value); setDrivePreviewError(''); }} placeholder="https://drive.google.com/drive/folders/... ou https://photos.app.goo.gl/..." />
-                  <button type="button" onClick={refreshDrivePhotos} disabled={isLoadingDrive || !form.driveFolderUrl} className="inline-flex h-[42px] shrink-0 items-center gap-2 rounded-xl border border-gray-200 bg-white px-3.5 text-sm font-bold text-gray-600 hover:border-primary/30 hover:bg-primary/5 hover:text-primary disabled:cursor-not-allowed disabled:opacity-50">
+                  <button type="button" onClick={refreshDrivePhotos} disabled={isLoadingDrive || !form.driveFolderUrl} className="inline-flex h-[42px] shrink-0 items-center gap-2 rounded-xl border border-gray-200 bg-white px-3.5 text-sm font-semibold text-gray-600 hover:border-primary/30 hover:bg-primary/5 hover:text-primary disabled:cursor-not-allowed disabled:opacity-50">
                     {isLoadingDrive ? <Loader2 className="h-4 w-4 animate-spin" /> : <FolderOpen className="h-4 w-4" />}
                     <span className="hidden sm:inline">Carregar fotos</span>
                   </button>
@@ -361,7 +361,7 @@ export default function PropertyFormModal({ property, initialLocation, propertie
                   <div className="flex flex-col gap-3 p-3 sm:flex-row sm:items-center sm:gap-4">
                     <img src={form.photoUrl} alt="Prévia da foto principal" className="h-40 w-full shrink-0 rounded-lg object-cover sm:h-24 sm:w-36" onError={() => setPhotoPreviewError('Não foi possível exibir a foto encontrada no anúncio.')} />
                     <div className="min-w-0">
-                      <p className="text-sm font-bold text-gray-800">Foto e informações encontradas</p>
+                      <p className="text-sm font-semibold text-gray-800">Foto e informações encontradas</p>
                       <p className="mt-1 text-xs leading-5 text-gray-500">A imagem será usada como capa do imóvel.</p>
                       {importedFields.length > 0 && <p className="mt-1 text-xs leading-5 text-emerald-700">Dados encontrados: {importedFields.map(field => LISTING_FIELD_LABELS[field]).join(', ')}.</p>}
                     </div>
@@ -376,7 +376,7 @@ export default function PropertyFormModal({ property, initialLocation, propertie
         </div>
 
         <footer className="flex flex-col-reverse gap-2 border-t border-gray-200 bg-white px-5 py-4 sm:flex-row sm:justify-end sm:px-6">
-          <button type="button" onClick={onClose} className="rounded-xl px-5 py-2.5 text-sm font-bold text-gray-600 hover:bg-gray-200">Cancelar</button>
+          <button type="button" onClick={onClose} className="rounded-xl px-5 py-2.5 text-sm font-semibold text-gray-600 hover:bg-gray-200">Cancelar</button>
           <button type="submit" disabled={isSaving} className="inline-flex items-center justify-center gap-2 rounded-xl bg-primary px-5 py-2.5 text-sm font-semibold text-white hover:bg-primary-hover disabled:opacity-60">{isSaving ? <Loader2 className="h-4 w-4 animate-spin" /> : <MapPin className="h-4 w-4" />}{isSaving ? 'Salvando...' : 'Salvar imóvel'}</button>
         </footer>
       </form>

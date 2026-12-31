@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { Check, Sparkles, X } from 'lucide-react';
+import { Check, X } from 'lucide-react';
 import Button from '../ui/Button';
 
 const publicationDate = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'long', timeZone: 'America/Sao_Paulo' });
@@ -52,22 +52,21 @@ export default function ReleaseAnnouncementModal({ items = [], onClose, onConfir
   if (!hasItems) return null;
   const single = items.length === 1;
 
-  return createPortal(<div className="mobile-safe-overlay fixed inset-0 z-[95] flex items-center justify-center bg-slate-950/50 p-3 backdrop-blur-sm sm:p-6">
+  return createPortal(<div className="mobile-safe-overlay fixed inset-0 z-[95] flex items-center justify-center bg-gray-950/50 p-3 sm:p-6">
     <section ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby={titleId} aria-describedby={descriptionId} aria-busy={busy}
-      className="flex max-h-[92dvh] w-full max-w-[520px] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
-      <header className="flex shrink-0 items-start gap-3 border-b border-slate-100 px-5 py-5 sm:px-6">
-        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary"><Sparkles size={22} aria-hidden="true" /></span>
+      className="flex max-h-[92dvh] w-full max-w-[520px] flex-col overflow-hidden rounded-2xl bg-white shadow-xl">
+      <header className="flex shrink-0 items-start gap-3 px-5 pt-5 sm:px-6">
         <div className="min-w-0 flex-1">
-          <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-primary">Novidades do sistema</p>
-          <h2 ref={titleRef} tabIndex={-1} id={titleId} className="mt-1 text-xl font-bold leading-7 text-slate-900 outline-none" style={{ boxShadow: 'none' }}>O sistema foi atualizado!</h2>
+          <p className="text-[13px] font-medium text-primary">Novidades do sistema</p>
+          <h2 ref={titleRef} tabIndex={-1} id={titleId} className="mt-1 text-xl font-semibold leading-7 text-slate-900 outline-none font-wide" style={{ boxShadow: 'none' }}>O sistema foi atualizado!</h2>
           <p id={descriptionId} className="mt-2 text-sm leading-6 text-slate-500">Confira o que mudou nesta versão.</p>
         </div>
-        <Button variant="ghost" size="icon" disabled={busy} onClick={onClose} aria-label="Fechar novidades" className="-mr-1 -mt-1 text-slate-400"><X size={19} aria-hidden="true" /></Button>
+        <Button variant="ghost" size="icon" disabled={busy} onClick={onClose} aria-label="Fechar novidades" className="-mr-1 -mt-1 text-slate-500"><X size={19} aria-hidden="true" /></Button>
       </header>
       <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-5 py-5 sm:px-6">
-        {items.map(item => <section key={item.id} className={single ? '' : 'rounded-xl border border-slate-200 bg-slate-50/60 p-4'} aria-label={item.title}>
+        {items.map(item => <section key={item.id} className={single ? '' : 'border-t border-slate-100 pt-5 first:border-t-0 first:pt-0'} aria-label={item.title}>
           <time dateTime={item.publishedAt} className="text-xs font-medium text-slate-500">{publicationDate.format(new Date(item.publishedAt))}</time>
-          {!single && <h3 className="mt-2 text-sm font-bold leading-6 text-slate-800">{item.title}</h3>}
+          {!single && <h3 className="mt-2 text-sm font-semibold leading-6 text-slate-800">{item.title}</h3>}
           <ul className="mt-4 space-y-3">
             {item.highlights.map(highlight => <li key={highlight} className="flex items-start gap-3 text-sm leading-6 text-slate-600">
               <span className="mt-1 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-emerald-50 text-emerald-700"><Check size={12} aria-hidden="true" /></span>
@@ -75,9 +74,9 @@ export default function ReleaseAnnouncementModal({ items = [], onClose, onConfir
             </li>)}
           </ul>
         </section>)}
-        {error && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm leading-5 text-red-700">{error}</p>}
+        {error && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm leading-5 text-red-700">{error}</p>}
       </div>
-      <footer className="shrink-0 border-t border-slate-100 bg-slate-50/60 px-5 py-4 sm:px-6">
+      <footer className="shrink-0 border-t border-slate-100 px-5 py-4 sm:px-6">
         <div className="flex flex-col gap-2 sm:flex-row sm:justify-end">
           {error && onDefer && <Button variant="ghost" disabled={busy} onClick={onDefer} className="w-full sm:w-auto">Continuar por agora</Button>}
           <Button loading={busy} loadingLabel="Registrando…" onClick={onConfirm} className="w-full sm:w-auto">Entendi</Button>

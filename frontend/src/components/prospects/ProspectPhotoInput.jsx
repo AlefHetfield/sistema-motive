@@ -28,7 +28,7 @@ export default function ProspectPhotoInput({ item, disabled, onChange, onProcess
       <div className="flex h-24 w-24 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-slate-200 bg-white text-slate-400">
         {preview ? <img src={preview} alt="Prévia da fachada do imóvel" className="h-full w-full object-cover" /> : <Camera size={30} aria-hidden="true" />}
       </div>
-      <div className="min-w-0 flex-1"><h3 className="text-sm font-bold text-slate-800">Foto da fachada <span className="font-normal text-slate-500">· opcional</span></h3><p className="mt-1 text-xs leading-5 text-slate-500">Uma foto para reconhecer o imóvel. Guardamos apenas uma versão pequena e legível.</p>
+      <div className="min-w-0 flex-1"><h3 className="text-sm font-semibold text-slate-800">Foto da fachada <span className="font-normal text-slate-500">· opcional</span></h3><p className="mt-1 text-xs leading-5 text-slate-500">Uma foto para reconhecer o imóvel. Guardamos apenas uma versão pequena e legível.</p>
         {bytes !== null && <p className="mt-1 text-xs font-semibold text-primary">Foto reduzida · {Math.ceil(bytes / 1024)} KB</p>}
         <div className="mt-2 flex flex-wrap gap-2"><Button size="sm" variant="secondary" disabled={disabled || processing} onClick={() => picker.current.click()}><ImagePlus size={15} />{preview ? 'Trocar foto' : 'Escolher foto'}</Button><Button size="sm" variant="primarySoft" className="sm:hidden" disabled={disabled || processing} onClick={() => camera.current.click()}><Camera size={15} />Tirar foto</Button></div>
       </div>

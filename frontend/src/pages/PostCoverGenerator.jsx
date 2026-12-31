@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Copy, Crosshair, Download, FolderOpen, Home, ImagePlus, Images, LoaderCircle, RotateCcw, Share2, SlidersHorizontal, TrendingDown, WandSparkles, X } from 'lucide-react';
+import { Copy, Crosshair, Download, FolderOpen, Home, ImagePlus, Images, LoaderCircle, RotateCcw, Share2, SlidersHorizontal, TrendingDown, X } from 'lucide-react';
 import Band, { BandTitle, BandToggle } from '../components/ui/Band';
 import Button from '../components/ui/Button';
 import TaskPropertyPicker from '../components/TaskPropertyPicker';

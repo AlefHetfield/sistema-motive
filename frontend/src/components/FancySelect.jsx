@@ -145,7 +145,7 @@ export default function FancySelect({
       </button>
 
       {open && (
-        <div role="listbox" aria-label={ariaLabel} className={`ui-select-menu ${inlineMenu ? 'relative mt-2' : `absolute z-[70] min-w-full ${dropUp ? 'bottom-full mb-2' : 'mt-2'}`} overflow-hidden rounded-2xl border border-gray-200 bg-white/95 p-1.5 shadow-[0_18px_45px_rgba(23,47,67,0.18)] backdrop-blur-xl`}>
+        <div role="listbox" aria-label={ariaLabel} className={`ui-select-menu ${inlineMenu ? 'relative mt-2' : `absolute z-[70] min-w-full ${dropUp ? 'bottom-full mb-2' : 'mt-2'}`} overflow-hidden rounded-2xl border border-gray-200 bg-white p-1.5 shadow-[0_18px_45px_rgba(23,47,67,0.18)]`}>
           {searchable && (
             <div className="relative mb-1.5">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />

@@ -7,7 +7,7 @@ import { fetchClients, saveClient } from '../services/api';
 import { moveClientToTrash, trashConfirmation } from '../utils/clientTrash';
 import useActivityLog from '../hooks/useActivityLog';
 import { useAuth } from '../context/AuthContext';
-import { FilePenLine, Trash2, PlusCircle, List, User, MoreHorizontal, Home, Search, AlertTriangle, Calendar, CheckCircle2, Clock, X, Archive, RotateCcw, Filter, ChevronDown, Hourglass, ArrowUpDown, ArrowUp, ArrowDown, LayoutGrid, PauseCircle, PlayCircle, Landmark } from 'lucide-react';
+import { FilePenLine, Trash2, PlusCircle, List, User, MoreHorizontal, Home, Search, AlertTriangle, Calendar, CheckCircle2, Clock, X, Archive, RotateCcw, Filter, ChevronDown, ArrowUpDown, ArrowUp, ArrowDown, LayoutGrid, PauseCircle, PlayCircle, Landmark } from 'lucide-react';
 import KanbanBoard from '../components/KanbanBoard';
 import LoadingAnimation from '../components/LoadingAnimation';
 import ClientModal from '../components/ClientModal';
@@ -70,7 +70,7 @@ const QUICK_FILTERS_BY_TAB = {
             ] },
         },
         {
-            key: 'signedInProgress', label: 'Em andamento', icon: Landmark, tone: 'text-blue-700', match: client => SIGNED_STAGE_IN_PROGRESS.includes(client.etapaPosAssinatura),
+            key: 'signedInProgress', label: 'Em andamento', icon: Landmark, tone: 'text-primary', match: client => SIGNED_STAGE_IN_PROGRESS.includes(client.etapaPosAssinatura),
             title: 'Mostrar só assinados em registro no cartório ou com garantia enviada ao banco',
             breakdown: { field: 'etapaPosAssinatura', parts: [
                 { value: 'Em Registro', label: () => 'em registro' },
@@ -294,7 +294,7 @@ const ClientActionsMenu = ({ client, activeTab, onDelete, onRestore, onPause, on
                             Retomar atendimento
                         </button>
                     ) : (
-                        <button type="button" role="menuitem" onClick={() => { setOpen(false); onPause(client); }} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm text-amber-700 hover:bg-amber-50">
+                        <button type="button" role="menuitem" onClick={() => { setOpen(false); onPause(client); }} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm text-slate-700 hover:bg-slate-50">
                             <PauseCircle size={16} />
                             Colocar em espera
                         </button>
@@ -980,7 +980,7 @@ const ClientsList = () => {
                 type="button"
                 aria-label="Fechar filtros"
                 onClick={() => setIsFilterDropdownOpen(false)}
-                className="fixed inset-0 z-[9998] cursor-default bg-slate-950/35 backdrop-blur-[1px]"
+                className="fixed inset-0 z-[9998] cursor-default bg-gray-950/50"
             />
         )}
         <div
@@ -1004,9 +1004,9 @@ const ClientsList = () => {
                 : 'z-[9999] max-h-[80vh] w-80 overflow-y-auto rounded-2xl app-floating animate-in fade-in slide-in-from-top-2 duration-300'}
         >
             {mobile && (
-                <div className="sticky top-0 z-10 flex items-center justify-between border-b border-gray-100 bg-white/95 px-4 py-3 backdrop-blur-xl">
+                <div className="sticky top-0 z-10 flex items-center justify-between border-b border-gray-100 bg-white px-4 py-3">
                     <div>
-                        <h2 className="font-bold text-gray-900">Filtros de clientes</h2>
+                        <h2 className="text-lg font-semibold text-slate-900 font-wide">Filtros de clientes</h2>
                         <p className="text-xs text-gray-500">Refine a lista sem perder o contexto.</p>
                     </div>
                     <button
@@ -1022,7 +1022,7 @@ const ClientsList = () => {
             <div className="p-4 sm:p-5 space-y-3 sm:space-y-4">
                 {mobile && <>
                     <div>
-                        <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-gray-600">Visualização</p>
+                        <p className="mb-1.5 text-[13px] font-medium text-slate-700">Visualização</p>
                         <div className="flex gap-2" aria-label="Modo de visualização">
                             {[[ 'table', 'Lista', List ], [ 'kanban', 'Kanban', LayoutGrid ]].map(([value, label, icon]) => { const Icon = icon; return <button key={value} type="button" aria-pressed={viewMode === value} onClick={() => changeViewMode(value)} className={`flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl border text-sm font-semibold ${viewMode === value ? 'border-primary bg-primary/10 text-primary' : 'border-gray-200 text-gray-600'}`}><Icon size={17} />{label}</button>; })}
                         </div>
@@ -1034,13 +1034,13 @@ const ClientsList = () => {
                         })}
                     </div>}
                     {activeTab !== 'active' && uniqueMonthYears.length > 0 && <div>
-                        <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-gray-600">Período</p>
+                        <p className="mb-1.5 text-[13px] font-medium text-slate-700">Período</p>
                         <FancySelect ariaLabel="Filtrar por período" value={monthYearFilter} onChange={setMonthYearFilter} placeholder="Todos os períodos" options={[{ label: 'Todos os períodos', value: '' }, ...uniqueMonthYears]} />
                     </div>}
                 </>}
                 {/* Status (nos assinados, a etapa de registro e garantia) */}
                 <div>
-                    <label className="block text-xs font-semibold text-gray-600 uppercase tracking-wider mb-2">{filteringStage ? 'Etapa' : 'Status'}</label>
+                    <label className="mb-1.5 block text-[13px] font-medium text-slate-700">{filteringStage ? 'Etapa' : 'Status'}</label>
                     <div className="relative">
                         <FancySelect
                             value={filters.status}
@@ -1053,7 +1053,7 @@ const ClientsList = () => {
 
                 {/* Agência */}
                 <div>
-                    <label className="block text-xs font-semibold text-gray-600 uppercase tracking-wider mb-2">Agência</label>
+                    <label className="mb-1.5 block text-[13px] font-medium text-slate-700">Agência</label>
                     <div className="relative">
                         <FancySelect
                             value={filters.agencia}
@@ -1066,7 +1066,7 @@ const ClientsList = () => {
 
                 {/* Responsável */}
                 <div>
-                    <label className="block text-xs font-semibold text-gray-600 uppercase tracking-wider mb-2">Responsável</label>
+                    <label className="mb-1.5 block text-[13px] font-medium text-slate-700">Responsável</label>
                     <div className="relative">
                         <FancySelect
                             value={filters.responsavel}
@@ -1079,7 +1079,7 @@ const ClientsList = () => {
 
                 {/* Modalidade */}
                 <div>
-                    <label className="block text-xs font-semibold text-gray-600 uppercase tracking-wider mb-2">Modalidade</label>
+                    <label className="mb-1.5 block text-[13px] font-medium text-slate-700">Modalidade</label>
                     <div className="relative">
                         <FancySelect
                             value={filters.modalidade}
@@ -1092,7 +1092,7 @@ const ClientsList = () => {
 
                 {/* Tipo: com ou sem venda */}
                 <div>
-                    <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-gray-600">Tipo</p>
+                    <p className="mb-1.5 text-[13px] font-medium text-slate-700">Tipo</p>
                     <div role="group" aria-label="Filtrar por tipo" className="grid grid-cols-3 gap-1 rounded-xl bg-slate-100 p-1">
                         {[['', 'Todos'], ['sim', 'Com venda'], ['nao', 'Sem venda']].map(([value, label]) => (
                             <button

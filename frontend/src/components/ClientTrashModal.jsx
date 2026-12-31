@@ -69,15 +69,15 @@ export default function ClientTrashModal({ canPurge = false, onClose, onChange }
 
   return (
     <>
-      <div className="mobile-safe-overlay fixed inset-0 z-[9700] flex items-center justify-center bg-gray-950/45 p-4 backdrop-blur-sm">
+      <div className="mobile-safe-overlay fixed inset-0 z-[9700] flex items-center justify-center bg-gray-950/50 p-4">
         <button type="button" tabIndex={-1} className="absolute inset-0" onClick={onClose} aria-label="Fechar lixeira" />
-        <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="client-trash-title" className="relative flex max-h-[calc(100dvh-2rem)] w-full max-w-2xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
+        <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="client-trash-title" className="relative flex max-h-[calc(100dvh-2rem)] w-full max-w-2xl flex-col overflow-hidden rounded-2xl bg-white shadow-xl">
           <header className="flex items-start justify-between gap-4 border-b border-gray-100 px-5 py-4 sm:px-6">
             <div>
-              <h2 id="client-trash-title" className="text-lg font-bold text-gray-900">Lixeira de clientes</h2>
+              <h2 id="client-trash-title" className="text-lg font-semibold text-slate-900 font-wide">Lixeira de clientes</h2>
               <p className="mt-1 text-sm text-gray-500">Ao restaurar, o cliente volta para a mesma etapa, com contratos, simulações e tarefas. Depois de 90 dias na lixeira, ele é apagado de vez.</p>
             </div>
-            <button type="button" onClick={onClose} aria-label="Fechar" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-gray-400 transition hover:bg-gray-100 hover:text-gray-700">
+            <button type="button" onClick={onClose} aria-label="Fechar" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-slate-500 transition hover:bg-gray-100 hover:text-gray-700">
               <X className="h-5 w-5" />
             </button>
           </header>

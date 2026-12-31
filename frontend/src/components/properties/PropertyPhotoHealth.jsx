@@ -28,7 +28,7 @@ export default function PropertyPhotoHealth({ health, editorHref, newTab = false
     <Icon className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
     <p className="min-w-0 flex-1"><strong className="font-semibold">{main}</strong>{extra && ` ${extra}`}</p>
     {editorHref && <Link to={editorHref} target={newTab ? '_blank' : undefined} rel={newTab ? 'noopener' : undefined}
-      className="inline-flex shrink-0 items-center gap-0.5 font-bold text-primary hover:underline">
+      className="inline-flex shrink-0 items-center gap-0.5 font-semibold text-primary hover:underline">
       Ver fotos<span className="sr-only"> no editor de fotos{newTab ? ' (abre em outra aba)' : ''}</span><ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
     </Link>}
   </div>;

@@ -167,7 +167,7 @@ export default function StatusSelect({
                     aria-label={clientName ? `${actionLabel} de ${clientName}` : actionLabel}
                     onKeyDown={handleKeyDown}
                     style={{ visibility: 'hidden', width: wide ? 'min(32rem, calc(100vw - 16px))' : 'min(17.5rem, calc(100vw - 16px))' }}
-                    className="fixed z-[9999] overflow-y-auto overscroll-contain rounded-2xl border border-gray-200 bg-white p-2 shadow-xl ring-1 ring-black/5"
+                    className="fixed z-[9999] overflow-y-auto overscroll-contain rounded-xl app-floating p-2"
                 >
                     {emptyOption && (
                         <div className="border-b border-gray-100 pb-1">
@@ -182,9 +182,9 @@ export default function StatusSelect({
                                     const currentPhase = phase.statuses.includes(current);
                                     return (
                                         <div key={phase.label} role="group" aria-label={`Fase ${phaseNumber}: ${phase.label}`} className="pb-1">
-                                            <p aria-hidden="true" className={`flex items-center gap-1.5 px-2.5 pb-1 pt-2 text-[11px] font-bold uppercase tracking-wide ${currentPhase ? 'text-primary' : 'text-gray-400'}`}>
+                                            <p aria-hidden="true" className={`flex items-center gap-1.5 px-2.5 pb-1 pt-2 text-xs font-semibold ${currentPhase ? 'text-primary' : 'text-slate-500'}`}>
                                                 {phaseNumber}. {phase.label}
-                                                {currentPhase && <span className="font-semibold normal-case tracking-normal">· fase atual</span>}
+                                                {currentPhase && <span className="font-normal">(fase atual)</span>}
                                             </p>
                                             {phase.statuses.map(status => renderOption(status, status))}
                                         </div>

@@ -33,7 +33,7 @@ function Thumb({ photo, position, cover, selected, exporting, exported, locked, 
       {photo.thumbUrl && <img src={photo.thumbUrl} alt="" draggable="false" className={`h-full w-full object-cover ${failed ? 'opacity-40' : listed ? '' : 'opacity-40 grayscale'}`} />}
       {loading && <span className="absolute inset-0 grid place-items-center bg-slate-100/70"><LoaderCircle className="h-5 w-5 text-primary motion-safe:animate-spin" aria-hidden="true" /></span>}
       {failed && <span className="absolute inset-0 flex flex-col items-center justify-center gap-0.5 bg-slate-100/80 text-[10px] font-semibold text-amber-800"><AlertTriangle className="h-4 w-4" aria-hidden="true" /><span className="inline-flex items-center gap-1"><RotateCcw className="h-3 w-3" aria-hidden="true" />Tentar de novo</span></span>}
-      {exporting && <span className="absolute inset-0 grid place-items-center bg-slate-950/45"><LoaderCircle className="h-5 w-5 text-white motion-safe:animate-spin" aria-hidden="true" /></span>}
+      {exporting && <span className="absolute inset-0 grid place-items-center bg-gray-950/50"><LoaderCircle className="h-5 w-5 text-white motion-safe:animate-spin" aria-hidden="true" /></span>}
       {exported && !exporting && <span className="absolute right-1 top-1 grid h-5 w-5 place-items-center rounded-full bg-emerald-600 text-white shadow"><Check className="h-3 w-3" aria-hidden="true" /></span>}
       <IssueDots issues={issues} className="absolute bottom-1.5 left-1.5" />
       <span aria-hidden="true" className="absolute left-1 top-1 flex items-center gap-1">

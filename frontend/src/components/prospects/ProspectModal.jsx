@@ -108,15 +108,15 @@ export default function ProspectModal({ item, focusContact = false, onClose, onS
   const field = (name, label, maxLength, options = {}) => <Field id={`${formId}-${name}`} label={label} value={form[name]} onChange={value => change(name, value)} maxLength={maxLength} {...options} />;
 
   return createPortal(<>
-    <div className="mobile-safe-overlay fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/50 p-3 backdrop-blur-sm sm:p-6">
-      <section ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby={`${formId}-title`} tabIndex={-1} className="flex max-h-[94dvh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
+    <div className="mobile-safe-overlay fixed inset-0 z-[100] flex items-center justify-center bg-gray-950/50 p-3 sm:p-6">
+      <section ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby={`${formId}-title`} tabIndex={-1} className="flex max-h-[94dvh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl bg-white shadow-xl">
         <header className="flex shrink-0 items-start justify-between gap-3 border-b border-slate-100 px-5 py-4 sm:px-6"><div><h2 id={`${formId}-title`} className="font-wide text-xl font-semibold text-slate-900">{item ? 'Editar captação' : 'Nova captação'}</h2><p className="mt-1 text-xs leading-5 text-slate-500">Registre o endereço agora. Complete o contato do proprietário depois.</p></div><button type="button" onClick={close} disabled={saving || processing} aria-label="Fechar captação" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-slate-400 hover:bg-slate-100 disabled:opacity-50"><X size={20} /></button></header>
         <form id={formId} onSubmit={save} className="min-h-0 flex-1 overflow-y-auto">
           <fieldset disabled={saving} className="space-y-6 px-5 py-5 sm:px-6">
             {error && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</p>}
             <ProspectPhotoInput item={item} disabled={saving} onChange={value => { setPhotoDataUrl(value); setDirty(true); }} onProcessing={setProcessing} />
             <section aria-label="Endereço do imóvel" className="space-y-4">
-              <h3 className="flex items-center gap-2 text-sm font-bold text-slate-800"><MapPin size={16} />Onde fica o imóvel</h3>
+              <h3 className="flex items-center gap-2 text-sm font-semibold text-slate-800"><MapPin size={16} />Onde fica o imóvel</h3>
               <div className="grid gap-4 sm:grid-cols-[1fr_120px]"><MatriculaStreetInput inputId={`${formId}-street`} value={form.street} city={form.city} streets={metadata?.streets || emptyStreets} onChange={value => change('street', value)} inputClass={`${controlClass} mt-1.5`} required hint="Digite o nome da rua ou escolha uma sugestão. Informe o número no campo ao lado." />{field('number', 'Número', 40, { required: true, placeholder: '123 ou s/n' })}</div>
               {metadataError && <p className="text-xs text-slate-500">As sugestões não carregaram. Você pode digitar o endereço normalmente.</p>}
               <div className="grid gap-4 sm:grid-cols-2">
@@ -156,7 +156,7 @@ export default function ProspectModal({ item, focusContact = false, onClose, onS
             </section>
             <section aria-label="Matrícula do imóvel" className="rounded-2xl bg-slate-100 p-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <h3 className="text-sm font-bold text-slate-800">Matrícula do imóvel</h3>
+                <h3 className="text-sm font-semibold text-slate-800">Matrícula do imóvel</h3>
                 <Button variant="secondary" onClick={() => searchRegistration()} loading={looking} loadingLabel="Buscando…" disabled={!addressReady || Boolean(legacyState)}><FileSearch size={16} />Buscar pelo endereço</Button>
               </div>
               <p className="mt-2 text-xs leading-5 text-slate-500">
@@ -165,12 +165,12 @@ export default function ProspectModal({ item, focusContact = false, onClose, onS
               <div className="mt-3 sm:max-w-xs">{field('registration', 'Número da matrícula', 100, { placeholder: 'Informe se já souber' })}</div>
               {notice && <p role="status" className="mt-3 text-sm leading-5 text-primary">{notice}</p>}
               {lookup?.results?.length > 0 && <div className="mt-3 space-y-2">
-                {lookup.results.map(candidate => <article key={candidate.id} className="rounded-xl border border-slate-200 bg-white p-3"><div className="flex items-start justify-between gap-3"><div className="min-w-0"><p className="text-sm font-bold text-slate-800">{candidate.registration ? `Matrícula ${candidate.registration}` : 'Matrícula não informada na base'}</p><p className="mt-1 text-xs leading-5 text-slate-600">{[`${candidate.street}, ${candidate.number}`, candidate.neighborhood, candidate.city].filter(Boolean).join(' · ')}</p><p className="text-xs leading-5 text-slate-500">{[candidate.lot && `Lote ${candidate.lot}`, candidate.block && `Quadra ${candidate.block}`, candidate.fiscal && `Fiscal ${candidate.fiscal}`].filter(Boolean).join(' · ')}</p></div>{candidate.registration && <Button variant={form.registration === candidate.registration ? 'successSoft' : 'primarySoft'} size="sm" onClick={() => { setForm(current => ({ ...current, registration: candidate.registration })); automaticRef.current = candidate.registration; setDirty(true); setNotice('Matrícula selecionada. Confira os dados antes de salvar.'); }}>{form.registration === candidate.registration ? <><CheckCircle2 size={14} />Selecionada</> : 'Usar matrícula'}</Button>}</div></article>)}
+                {lookup.results.map(candidate => <article key={candidate.id} className="rounded-xl border border-slate-200 bg-white p-3"><div className="flex items-start justify-between gap-3"><div className="min-w-0"><p className="text-sm font-semibold text-slate-800">{candidate.registration ? `Matrícula ${candidate.registration}` : 'Matrícula não informada na base'}</p><p className="mt-1 text-xs leading-5 text-slate-600">{[`${candidate.street}, ${candidate.number}`, candidate.neighborhood, candidate.city].filter(Boolean).join(' · ')}</p><p className="text-xs leading-5 text-slate-500">{[candidate.lot && `Lote ${candidate.lot}`, candidate.block && `Quadra ${candidate.block}`, candidate.fiscal && `Fiscal ${candidate.fiscal}`].filter(Boolean).join(' · ')}</p></div>{candidate.registration && <Button variant={form.registration === candidate.registration ? 'successSoft' : 'primarySoft'} size="sm" onClick={() => { setForm(current => ({ ...current, registration: candidate.registration })); automaticRef.current = candidate.registration; setDirty(true); setNotice('Matrícula selecionada. Confira os dados antes de salvar.'); }}>{form.registration === candidate.registration ? <><CheckCircle2 size={14} />Selecionada</> : 'Usar matrícula'}</Button>}</div></article>)}
                 {lookup.pages > 1 && <div className="flex items-center justify-end gap-2 text-xs text-slate-500"><span>Página {lookup.page} de {lookup.pages}</span><Button size="icon" variant="secondary" aria-label="Matrículas anteriores" disabled={looking || lookup.page <= 1} onClick={() => searchRegistration(lookup.page - 1)}><ChevronLeft size={16} /></Button><Button size="icon" variant="secondary" aria-label="Próximas matrículas" disabled={looking || lookup.page >= lookup.pages} onClick={() => searchRegistration(lookup.page + 1)}><ChevronRight size={16} /></Button></div>}
               </div>}
             </section>
             <section aria-label="Contato do proprietário" className="space-y-4">
-              <div><h3 className="text-sm font-bold text-slate-800">Contato do proprietário</h3><p className="mt-1 text-xs text-slate-500">Pode deixar em branco enquanto procura o contato.</p></div>
+              <div><h3 className="text-sm font-semibold text-slate-800">Contato do proprietário</h3><p className="mt-1 text-xs text-slate-500">Pode deixar em branco enquanto procura o contato.</p></div>
               <div className="grid gap-4 sm:grid-cols-2">{field('ownerName', 'Nome do proprietário', 160, { placeholder: 'Preencher quando localizar' })}{field('ownerPhone', 'Telefone / WhatsApp', 30, { placeholder: '(19) 99999-9999', type: 'tel', autoComplete: 'off' })}</div>
               <div>
                 <label className={formLabelClass} htmlFor={`${formId}-stage`}>Etapa da captação</label>

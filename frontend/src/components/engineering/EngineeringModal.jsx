@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { AlertTriangle, HardHat, Link2, Save, X } from 'lucide-react';
+import { AlertTriangle, Link2, Save, X } from 'lucide-react';
 import Button from '../ui/Button';
 import useDialog from '../ui/useDialog';
 import ConfirmModal from '../ConfirmModal';
@@ -118,8 +118,8 @@ export default function EngineeringModal({ item, initialProperty, onClose, onSav
     } catch (reason) { setError(reason.message); }
     finally { savingRef.current = false; setSaving(false); }
   };
-  return createPortal(<><div className="mobile-safe-overlay fixed inset-0 z-[90] flex items-center justify-center bg-slate-950/50 p-3 backdrop-blur-sm sm:p-6">
-    <section ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby={titleId} className="flex max-h-[92dvh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
+  return createPortal(<><div className="mobile-safe-overlay fixed inset-0 z-[90] flex items-center justify-center bg-gray-950/50 p-3 sm:p-6">
+    <section ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby={titleId} className="flex max-h-[92dvh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl bg-white shadow-xl">
       <header className="flex shrink-0 items-start justify-between gap-3 border-b border-slate-100 px-5 py-4 sm:px-6">
         <div className="flex items-center gap-3"><div><h2 id={titleId} className="font-wide text-xl font-semibold text-slate-900">{item ? 'Editar engenharia' : 'Nova engenharia'}</h2><p className="mt-0.5 text-xs text-slate-500">{item?.archivedAt ? 'Engenharia arquivada' : 'Controle do imóvel exclusivo e da avaliação.'}</p></div></div>
         <button type="button" disabled={saving} onClick={close} aria-label="Fechar engenharia" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-slate-400 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 disabled:opacity-50"><X size={20} /></button>

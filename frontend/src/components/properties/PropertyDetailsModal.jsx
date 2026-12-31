@@ -37,7 +37,7 @@ const whatsapp = value => {
 function Section({ title, action, children }) {
   return <section aria-label={title} className="border-t border-slate-100 pt-5">
     <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-      <h3 className="text-sm font-bold text-slate-900">{title}</h3>
+      <h3 className="text-sm font-semibold text-slate-900">{title}</h3>
       {action}
     </div>
     {children}
@@ -181,7 +181,7 @@ export default function PropertyDetailsModal({ propertyId, onClose }) {
     details = {
       header: <>
         {(property.code || subtitle) && <p className="text-xs font-semibold text-slate-500">
-          {property.code && <span className="font-bold text-primary">{property.code}</span>}{property.code && subtitle && <span aria-hidden="true"> · </span>}{subtitle}
+          {property.code && <span className="font-semibold text-primary">{property.code}</span>}{property.code && subtitle && <span aria-hidden="true"> · </span>}{subtitle}
         </p>}
         <h2 id={titleId} title={property.title || undefined} className="mt-0.5 break-words font-wide text-xl font-semibold leading-7 text-slate-900">{displayTitle}</h2>
         <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1.5">
@@ -193,7 +193,7 @@ export default function PropertyDetailsModal({ propertyId, onClose }) {
         <div className="overflow-hidden rounded-xl bg-slate-100">
           {cover ? <button type="button" onClick={openPhotos} aria-label={gallery.length > 1 ? `Ver as ${gallery.length} fotos do imóvel` : 'Ampliar a foto do imóvel'} className="relative block h-[clamp(170px,34dvh,320px)] w-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/40">
             <img src={cover.url} alt={`Foto do imóvel ${displayTitle}`} className="h-full w-full object-cover" onError={() => photoFailed(cover.id)} />
-            <span aria-hidden="true" className="absolute right-3 top-3 inline-flex min-h-8 items-center gap-1.5 rounded-lg bg-slate-950/70 px-2.5 py-1.5 text-xs font-semibold text-white backdrop-blur-sm"><Images size={14} />{gallery.length > 1 ? `Ver ${gallery.length} fotos` : 'Ampliar foto'}</span>
+            <span aria-hidden="true" className="absolute right-3 top-3 inline-flex min-h-8 items-center gap-1.5 rounded-lg bg-slate-950/70 px-2.5 py-1.5 text-xs font-semibold text-white"><Images size={14} />{gallery.length > 1 ? `Ver ${gallery.length} fotos` : 'Ampliar foto'}</span>
           </button> : <div className={`flex items-center justify-center gap-2 px-4 text-sm text-slate-400 ${isLoadingPhotos ? 'h-[clamp(170px,34dvh,320px)]' : 'min-h-20'}`}>
             {isLoadingPhotos ? <><LoaderCircle size={18} aria-hidden="true" className="motion-safe:animate-spin" />Carregando fotos…</> : <><ImageIcon size={20} aria-hidden="true" />Nenhuma foto disponível</>}
           </div>}
@@ -239,9 +239,9 @@ export default function PropertyDetailsModal({ propertyId, onClose }) {
   }
 
   return createPortal(
-    <div className="mobile-safe-overlay fixed inset-0 z-[90] flex h-full items-center justify-center overflow-hidden bg-slate-950/40 p-3 backdrop-blur-[2px] sm:p-6">
+    <div className="mobile-safe-overlay fixed inset-0 z-[90] flex h-full items-center justify-center overflow-hidden bg-gray-950/50 p-3 sm:p-6">
       <button type="button" tabIndex={-1} onClick={onClose} aria-label="Fechar visualização do imóvel" className="absolute inset-0" />
-      <section ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} className="relative flex h-full min-h-0 w-full min-w-0 max-w-4xl max-h-[900px] flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
+      <section ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} className="relative flex h-full min-h-0 w-full min-w-0 max-w-4xl max-h-[900px] flex-col overflow-hidden rounded-2xl bg-white shadow-xl">
         <header className="flex shrink-0 items-start justify-between gap-4 border-b border-slate-100 px-5 py-4 sm:px-6">
           <div className="min-w-0">{details?.header || <h2 id={titleId} className="font-wide text-xl font-semibold text-slate-900">Dados do imóvel</h2>}</div>
           <button ref={closeButtonRef} type="button" onClick={onClose} aria-label="Fechar dados do imóvel" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"><X size={20} /></button>

@@ -6,7 +6,7 @@ const MODES = [
   { id: 'compare', label: 'Comparar' },
   { id: 'result', label: 'Resultado' },
 ];
-const tagClass = 'pointer-events-none absolute rounded-md bg-slate-950/65 px-2.5 py-1 text-xs font-semibold text-white backdrop-blur-sm';
+const tagClass = 'pointer-events-none absolute rounded-md bg-slate-950/65 px-2.5 py-1 text-xs font-semibold text-white';
 
 export function StageModeSwitch({ mode, onModeChange }) {
   return <div role="group" aria-label="Como ver a foto" className="inline-flex rounded-lg bg-slate-100 p-0.5">
@@ -117,7 +117,7 @@ export default function BeforeAfterStage({ size, ready, busy, mode, beforeRef, a
         </> : <>
           <span className={`${tagClass} left-3 top-3`}>{showOriginal ? 'Original' : 'Depois'}</span>
           <button type="button" tabIndex={ready ? 0 : -1} onKeyDown={handleHoldKey(true)} onKeyUp={handleHoldKey(false)} onBlur={() => setAction('')}
-            className="absolute bottom-3 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-md bg-slate-950/65 px-2.5 py-1 text-xs font-semibold text-white backdrop-blur-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80">
+            className="absolute bottom-3 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-md bg-slate-950/65 px-2.5 py-1 text-xs font-semibold text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80">
             Segure na foto para ver o original
           </button>
         </>}
