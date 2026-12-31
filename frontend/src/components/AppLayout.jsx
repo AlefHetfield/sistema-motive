@@ -52,7 +52,8 @@ const AppLayout = () => {
                 {mobile ? (
                     <header className="mobile-bar">
                         <Link to="/" aria-label="Motive, página inicial" className="shrink-0"><img src={logoSymbol} alt="" className="h-5 w-auto" /></Link>
-                        <h1 id="page-title" className="app-page-title min-w-0 flex-1 truncate text-lg">{title}</h1>
+                        {/* No celular vale o nome curto do menu: o título inteiro ficava cortado nas telas estreitas. */}
+                        <h1 id="page-title" className="app-page-title min-w-0 flex-1 truncate text-lg">{currentPage?.menuLabel || title}</h1>
                         {notifications}
                     </header>
                 ) : (
