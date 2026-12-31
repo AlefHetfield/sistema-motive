@@ -49,8 +49,8 @@ function EventRow({ event, now }) {
   );
 }
 
-// Compromissos de hoje do Google Agenda (os mesmos da tela de Agenda). Some quando a agenda não está configurada.
-// `inline`: só a lista do que ainda falta hoje, sem quadro nem avisos (Meu dia, em Tarefas).
+// Compromissos de hoje do Google Agenda (os mesmos da tela de Agenda), na folha "Seu dia" do Dashboard. Some quando
+// a agenda não está configurada. `inline`: só a lista do que ainda falta hoje, sem avisos (Meu dia, em Tarefas).
 export default function TodayAgenda({ inline = false }) {
   const [agenda, setAgenda] = useState({ status: 'loading', events: [] });
   const [attempt, setAttempt] = useState(0);
@@ -92,46 +92,38 @@ export default function TodayAgenda({ inline = false }) {
   };
 
   return (
-    <div className="app-card overflow-hidden rounded-2xl border bg-white">
-      <div className="flex items-start justify-between gap-3 border-b border-gray-100 px-4 pb-3 pt-4">
-        <div>
-          <div className="flex items-center gap-2">
-            <h2 className="text-base font-semibold text-gray-900">Agenda de hoje</h2>
-            {agenda.status === 'ready' && today.length > 0 && <span className="text-sm tabular-nums text-gray-600">{today.length}</span>}
-          </div>
-          <p className="mt-0.5 text-[13px] text-gray-600">Visitas e compromissos do Google Agenda</p>
-        </div>
-        <Link to="/agenda" aria-label="Abrir a agenda" className="-mr-2 shrink-0 rounded-lg px-2 py-1 text-sm font-semibold text-primary hover:bg-primary/5">Abrir</Link>
+    <section aria-labelledby="today-agenda">
+      <div className="flex min-h-9 items-center justify-between gap-3 px-3 lg:px-5">
+        <h3 id="today-agenda" className="text-sm font-semibold text-gray-900">Compromissos{agenda.status === 'ready' && today.length > 0 && <span className="ml-1.5 font-normal tabular-nums text-gray-600">{today.length}</span>}</h3>
+        <Link to="/agenda" className="-mr-2 shrink-0 rounded-lg px-2 py-1 text-[13px] font-semibold text-primary hover:bg-primary/5">Abrir a agenda</Link>
       </div>
 
       {agenda.status === 'loading' && (
-        <div className="space-y-3 px-4 py-4" aria-busy="true">
-          {[1, 2, 3].map(item => <div key={item} className="h-8 animate-pulse rounded-lg bg-gray-100" />)}
+        <div className="space-y-3 px-3 py-3 lg:px-5" aria-busy="true">
+          {[1, 2].map(item => <div key={item} className="h-9 animate-pulse rounded-lg bg-gray-100" />)}
         </div>
       )}
 
       {agenda.status === 'error' && (
-        <div className="px-4 py-6 text-center text-sm text-gray-500">
+        <p className="px-3 pb-3 text-sm text-gray-600 lg:px-5">
           Não foi possível carregar a agenda.
-          <button type="button" onClick={retry} className="mx-auto mt-2 flex items-center gap-1.5 text-xs font-semibold text-primary hover:underline"><RefreshCw size={13} />Tentar novamente</button>
-        </div>
+          <button type="button" onClick={retry} className="mt-1 flex min-h-9 items-center gap-1.5 text-[13px] font-semibold text-primary hover:underline"><RefreshCw size={14} aria-hidden="true" />Tentar novamente</button>
+        </p>
       )}
 
       {agenda.status === 'ready' && (today.length > 0 ? (
-        <div className="divide-y divide-gray-100">
+        <div className="max-lg:-mx-1 lg:px-1">
           {today.slice(0, VISIBLE).map(event => <EventRow key={`${event.id}-${event.start?.dateTime || event.start?.date}`} event={event} now={now} />)}
-          {today.length > VISIBLE && <Link to="/agenda" className="block px-4 py-2.5 text-center text-xs font-semibold text-primary hover:bg-gray-50">+{today.length - VISIBLE} {today.length - VISIBLE === 1 ? 'compromisso' : 'compromissos'} hoje</Link>}
+          {today.length > VISIBLE && <Link to="/agenda" className="block px-4 py-2.5 text-[13px] font-semibold text-primary hover:bg-gray-50">Mais {today.length - VISIBLE} {today.length - VISIBLE === 1 ? 'compromisso' : 'compromissos'} hoje</Link>}
         </div>
       ) : (
-        <div className="px-4 py-6 text-center">
-          <p className="text-sm font-semibold text-slate-800">Nenhum compromisso hoje</p>
-          {next ? (
-            <Link to="/agenda" className="mt-1 block truncate text-xs text-gray-500 hover:text-primary">
-              Próximo: {dayFormat.format(moment(next.start))}{next.start?.dateTime ? ` às ${timeFormat.format(moment(next.start))}` : ''} · {next.title}
-            </Link>
-          ) : <p className="mt-1 text-xs text-gray-500">Nada marcado para os próximos dias.</p>}
-        </div>
+        <p className="px-3 pb-2 text-sm leading-5 text-gray-600 lg:px-5">
+          Nenhum compromisso hoje.{' '}
+          {next
+            ? <Link to="/agenda" className="hover:text-primary">O próximo é {dayFormat.format(moment(next.start))}{next.start?.dateTime ? ` às ${timeFormat.format(moment(next.start))}` : ''}: {next.title}</Link>
+            : 'Nada marcado para os próximos dias.'}
+        </p>
       ))}
-    </div>
+    </section>
   );
 }

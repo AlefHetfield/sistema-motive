@@ -1,0 +1,166 @@
+/* Clientes ativos como prédios, sobre a faixa azul do Dashboard. A cor é a do andamento; a altura, o tempo na etapa. */
+.client-skyline {
+    --plot: 148px;
+    --top-room: 20px;
+    --names: 20px;
+    --bar-moving: #abceec;
+    --bar-stalled: #df7547;
+    --bar-quiet: #6aa4d6;
+}
+
+html[data-density="compact"] .client-skyline { --plot: 124px; }
+
+.client-skyline[data-crowded] { --names: 4px; }
+
+.skyline { position: relative; }
+
+.skyline-phases { display: flex; gap: 18px; padding-right: 52px; }
+.skyline-phase { flex: 1 1 0; min-width: min-content; }
+
+/* A linha do chão é uma por fase: ela junta os clientes da mesma etapa. */
+.skyline-plot {
+    position: relative;
+    display: flex;
+    align-items: flex-end;
+    height: calc(var(--plot) + var(--names));
+}
+
+.skyline-plot::after {
+    content: "";
+    position: absolute;
+    inset: auto 0 var(--names);
+    height: 1px;
+    background: rgb(255 255 255 / .32);
+}
+
+.skyline-slot {
+    container-type: inline-size;
+    display: flex;
+    flex: 1 1 0;
+    flex-direction: column;
+    justify-content: flex-end;
+    min-width: 0;
+    max-width: 84px;
+    height: 100%;
+    color: #fff;
+}
+
+.skyline-slot:focus-visible { border-radius: 4px; outline: 2px solid #fff; outline-offset: 2px; }
+
+.skyline-days { display: none; font-size: 13px; font-weight: 600; line-height: 18px; font-variant-numeric: tabular-nums; }
+
+/* Telhado com a inclinação do logo; a ponta de cima é o valor. */
+.skyline-bar {
+    --rise: min(14px, 42cqw, 60%);
+    display: block;
+    width: min(32px, 100cqw - 2px);
+    min-height: 6px;
+    height: calc((var(--plot) - var(--top-room)) * var(--share));
+    clip-path: polygon(0 var(--rise), 100% 0, 100% 100%, 0 100%);
+    animation: skyline-rise .55s cubic-bezier(.2, .8, .3, 1) backwards;
+}
+
+.skyline-bar, .skyline-swatch { background: var(--bar-moving); }
+.skyline-bar[data-state="stalled"], .skyline-swatch[data-state="stalled"] { background: var(--bar-stalled); }
+.skyline-bar[data-state="waiting"], .skyline-swatch[data-state="waiting"] {
+    background: repeating-linear-gradient(114deg, var(--bar-moving) 0 2px, transparent 2px 5px);
+}
+.skyline-bar[data-state="undated"], .skyline-swatch[data-state="undated"] { background: var(--bar-quiet); }
+
+a.skyline-slot:hover .skyline-bar, a.skyline-slot:focus-visible .skyline-bar { background-color: #fff; }
+
+
+.skyline-name {
+    display: block;
+    height: var(--names);
+    padding: 3px 6px 0 0;
+    overflow: hidden;
+    color: transparent;
+    font-size: 12px;
+    line-height: 16px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* O número entra quando cabe em cima da barra (apertado, só o dos parados); o nome, quando dá para ler. */
+@container (min-width: 17px) { .skyline-days[data-key] { display: block; } }
+@container (min-width: 25px) { .skyline-days { display: block; } }
+@container (min-width: 46px) { .skyline-name { color: #d2e6f8; } }
+
+.skyline-limit {
+    position: absolute;
+    top: calc(var(--top-room) + (var(--plot) - var(--top-room)) * (1 - var(--limit)));
+    right: 0;
+    left: 0;
+    display: flex;
+    align-items: center;
+    height: 0;
+    color: #d2e6f8;
+    font-size: 12px;
+    white-space: nowrap;
+    pointer-events: none;
+}
+
+.skyline-limit::before {
+    content: "";
+    flex: 1;
+    height: 1.5px;
+    margin-right: 8px;
+    background: repeating-linear-gradient(90deg, rgb(210 230 248 / .55) 0 6px, transparent 6px 10px);
+}
+
+.skyline-phase-link {
+    display: inline-block;
+    margin: 2px 0 0 -6px;
+    padding: 4px 6px;
+    border-radius: 4px;
+    color: #d2e6f8;
+    font-size: 14px;
+    line-height: 20px;
+    white-space: nowrap;
+}
+
+.skyline-phase-link strong { margin-left: 2px; color: #fff; font-weight: 600; font-variant-numeric: tabular-nums; }
+.skyline-phase-link:hover { background: rgb(255 255 255 / .12); }
+.skyline-phase-link:focus-visible { outline: 2px solid #fff; }
+.skyline-phase-short { display: none; }
+
+/* Logo acima do número dos dias. A altura vem da mesma conta da barra: medir na tela pegaria a barra ainda subindo. */
+.skyline-tip {
+    position: absolute;
+    top: calc((var(--plot) - var(--top-room)) * (1 - var(--share)) - 4px);
+    transform: translateY(-100%);
+    z-index: 20;
+    padding: 10px 12px;
+    border-radius: 6px;
+    color: var(--color-text-primary);
+    font-size: 13px;
+    line-height: 18px;
+    pointer-events: none;
+}
+
+.skyline-tip strong, .skyline-tip span { display: block; }
+.skyline-tip strong { font-weight: 600; }
+
+.skyline-legend { display: flex; flex-wrap: wrap; gap: 4px 20px; margin-top: 10px; color: #d2e6f8; font-size: 13px; line-height: 20px; }
+.skyline-legend strong { color: #fff; font-weight: 600; font-variant-numeric: tabular-nums; }
+.skyline-swatch { display: inline-block; width: 9px; height: 13px; margin-right: 7px; vertical-align: -2px; clip-path: polygon(0 4px, 100% 0, 100% 100%, 0 100%); }
+
+@media (max-width: 1023px) {
+    .client-skyline, .client-skyline[data-crowded] { --plot: 96px; --names: 0px; }
+    .skyline-phases { gap: 8px; padding-right: 0; }
+    .skyline-phase { position: relative; }
+    .skyline-name { display: none; }
+    .skyline-phase-link { margin-left: 0; padding: 8px 0; font-size: 12px; line-height: 16px; }
+    .skyline-phase-link:hover { background: none; }
+    .skyline-phase-link strong { display: block; margin: 0; font-size: 15px; line-height: 20px; }
+    /* A fase inteira é a área de toque. */
+    .skyline-phase-link::after { content: ""; position: absolute; inset: 0; }
+    .skyline-phase-full { display: none; }
+    .skyline-phase-short { display: inline; }
+    .skyline-limit { font-size: 11px; }
+    .skyline-limit::before { margin-right: 5px; }
+}
+
+@keyframes skyline-rise { from { height: 0; min-height: 0; } }
+@media (prefers-reduced-motion: reduce) { .skyline-bar { animation: none; } }

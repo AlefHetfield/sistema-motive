@@ -242,6 +242,18 @@ test('abrir um imóvel por link mostra o imóvel mesmo com filtro guardado', asy
   assert.match(sheet().textContent, /Parque Hortênsias/, 'O link abre a ficha');
 });
 
+test('link do Dashboard: só os disponíveis para confirmar, no lugar do filtro guardado', async () => {
+  const [first, second, third, fourth] = server.properties;
+  server.properties = [{ ...first, lastAvailabilityCheck: new Date().toISOString() }, second, { ...third, status: 'Indisponível' }, fourth];
+  await mount();
+  await type('aurora');
+  await mount('/properties-map?situacao=Dispon%C3%ADvel&pendencia=disponibilidade');
+  await settle();
+  assert.deepEqual(listed().sort(), [2, 4]);
+  assert.equal(document.querySelector('input[role="combobox"]').value, '');
+  assert.match(text(), /Confirmar disponibilidade|para confirmar/);
+});
+
 test('um campo só: a busca ignora acento e acha por bairro, cidade, código e proprietário', () => {
   const property = { code: 'SO0040', title: 'Sobrado novo', neighborhood: 'Jardim Orquídeas', city: 'Sumaré', ownerName: 'José Lima', ownerWhatsapp: '(19) 98888-0040' };
   for (const query of ['', 'orquideas', 'sumare sobrado', 'so0040', 'jose', '98888']) assert.equal(matchesPropertySearch(property, query), true, query);

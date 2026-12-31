@@ -24,15 +24,15 @@ const change = ({ action, statusAntes, statusDepois, etapaAntes, etapaDepois }) 
   return null;
 };
 
-export default function RecentActivity({ activities }) {
+export default function RecentActivity({ activities, className = '' }) {
   return (
-    <section aria-labelledby="activity-title" className="app-card rounded-2xl border bg-white">
-      <h2 id="activity-title" className="px-4 pb-1 pt-4 text-base font-semibold text-gray-900">Atividade recente</h2>
+    <section aria-labelledby="activity-title" className={className}>
+      <h2 id="activity-title" className="font-display text-lg font-semibold leading-7 text-gray-900">Atividade recente</h2>
       {activities?.length > 0 ? (
-        <ul className="grid gap-x-4 px-2 pb-3 md:grid-cols-2 xl:grid-cols-3">
+        <ul className="-mx-2 mt-1 grid gap-x-4 md:grid-cols-2 xl:grid-cols-1">
           {activities.map(activity => (
             <li key={activity.id} className="min-w-0">
-              <Link to={`/clients?client=${activity.clientId}`} className="block rounded-lg px-2 py-2.5 transition-colors hover:bg-gray-50">
+              <Link to={`/clients?client=${activity.clientId}`} className="block rounded-lg px-2 py-2 transition-colors hover:bg-white">
                 <span className="block text-sm text-gray-600"><span className="font-semibold text-gray-900">{activity.userName}</span> {ACTION_LABELS[activity.action] || 'atualizou'} <span className="font-semibold text-gray-900">{activity.clientNome}</span></span>
                 {change(activity) && <span className="mt-0.5 block truncate text-xs text-gray-600" title={change(activity)}>{change(activity)}</span>}
                 <span className="mt-0.5 block text-xs text-gray-500">{formatRelativeTime(activity.createdAt)}</span>
@@ -40,7 +40,7 @@ export default function RecentActivity({ activities }) {
             </li>
           ))}
         </ul>
-      ) : <p className="px-4 py-6 text-sm text-gray-500">{activities ? 'Nenhuma atividade recente.' : 'Não foi possível carregar as atividades agora.'}</p>}
+      ) : <p className="py-2 text-sm text-gray-600">{activities ? 'Nenhuma atividade recente.' : 'Não foi possível carregar as atividades agora.'}</p>}
     </section>
   );
 }

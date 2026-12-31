@@ -56,21 +56,18 @@ export default function MyTasks({ data, onChange }) {
   ];
 
   return (
-    <section aria-labelledby="my-tasks-title" className="app-card overflow-hidden rounded-2xl border bg-white">
-      <div className="flex items-start justify-between gap-3 border-b border-gray-100 px-4 pb-3 pt-4">
-        <div>
-          <h2 id="my-tasks-title" className="text-base font-semibold text-gray-900">Minhas tarefas</h2>
-          <p className="mt-0.5 text-[13px] text-gray-600">{data.total} {data.total === 1 ? 'pendente' : 'pendentes'}{data.unread > 0 && `, ${data.unread} ${data.unread === 1 ? 'nova' : 'novas'}`}</p>
-        </div>
-        <Link to="/tasks" aria-label="Ver todas as tarefas" className="-mr-2 shrink-0 rounded-lg px-2 py-1 text-sm font-semibold text-primary hover:bg-primary/5">Ver todas</Link>
+    <section aria-labelledby="my-tasks-title">
+      <div className="flex min-h-9 items-center justify-between gap-3 px-3 lg:px-5">
+        <h3 id="my-tasks-title" className="text-sm font-semibold text-gray-900">Tarefas <span className="font-normal text-gray-600">{data.total} {data.total === 1 ? 'pendente' : 'pendentes'}{data.unread > 0 && `, ${data.unread} ${data.unread === 1 ? 'nova' : 'novas'}`}</span></h3>
+        <Link to="/tasks" aria-label="Ver todas as tarefas" className="-mr-2 shrink-0 rounded-lg px-2 py-1 text-[13px] font-semibold text-primary hover:bg-primary/5">Ver todas</Link>
       </div>
-      {data.tasks.length > 0 ? (
-        <ul className="divide-y divide-gray-100">{data.tasks.slice(0, VISIBLE).map(task => <TaskRow key={task.id} task={task} busy={busyId === task.id} onComplete={complete} />)}</ul>
-      ) : <p className="px-5 py-8 text-center text-sm text-slate-600">Nenhuma tarefa pendente.</p>}
-      <div className="flex border-t border-gray-100">
+      {data.tasks.length > 0
+        ? <ul className="lg:px-1">{data.tasks.slice(0, VISIBLE).map(task => <TaskRow key={task.id} task={task} busy={busyId === task.id} onComplete={complete} />)}</ul>
+        : <p className="px-3 pb-2 text-sm text-gray-600 lg:px-5">Nenhuma tarefa pendente.</p>}
+      <div className="mt-1 flex flex-wrap gap-x-1 px-1 lg:px-3">
         {totals.map(({ label, count, to, alert }) => (
-          <Link key={label} to={to} className="flex min-h-11 flex-1 items-center justify-center gap-1.5 text-[13px] text-slate-600 transition-colors hover:bg-gray-50">
-            {label} <strong className={`font-semibold tabular-nums ${alert ? 'text-amber-700' : 'text-slate-900'}`}>{count}</strong>
+          <Link key={label} to={to} className="flex min-h-10 items-center gap-1.5 rounded-lg px-2 text-[13px] text-gray-600 transition-colors hover:bg-gray-50">
+            {label} <strong className={`font-semibold tabular-nums ${alert ? 'text-amber-700' : 'text-gray-900'}`}>{count}</strong>
           </Link>
         ))}
       </div>

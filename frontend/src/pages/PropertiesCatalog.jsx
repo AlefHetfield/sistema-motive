@@ -23,7 +23,7 @@ import PropertySheet from '../components/properties/PropertySheet';
 import RefreshListingsModal from '../components/properties/RefreshListingsModal';
 import ResultsBar from '../components/properties/ResultsBar';
 import { PROPERTY_CITY_PRIORITY, propertyCityColor } from '../components/properties/propertyConstants';
-import { hasCoordinates, initialFilters, loadCatalogView, needsConfirmation, PRICE_BANDS, priceBandOf, priceBandsLabel, priceFilterNumber, propertiesInArea, propertyFilter, propertyGaps, saveCatalogView, setFilter, sortProperties, togglePriceBand } from '../utils/propertyMapView';
+import { hasCoordinates, initialFilters, loadCatalogView, needsConfirmation, PRICE_BANDS, priceBandOf, priceBandsLabel, priceFilterNumber, propertiesInArea, propertyFilter, propertyGaps, readPropertiesLink, saveCatalogView, setFilter, sortProperties, togglePriceBand, withoutPropertiesLink } from '../utils/propertyMapView';
 import { geocodePropertyPlace } from '../services/api';
 
 const currency = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 });
@@ -157,6 +157,16 @@ export default function PropertiesCatalog({ active = true, onOpenEngineering, on
     nextParams.delete('property');
     setSearchParams(nextParams, { replace: true });
   }, [active, isLoading, properties, searchParams, setSearchParams]);
+
+  // Link do Dashboard com filtro (imóveis para confirmar): ele vale no lugar do que estava guardado, e o mapa não limita a lista.
+  useEffect(() => {
+    if (!active) return;
+    const requested = readPropertiesLink(searchParams);
+    if (!requested) return;
+    setFilters(requested);
+    setFollowMap(false);
+    setSearchParams(withoutPropertiesLink(searchParams), { replace: true });
+  }, [active, searchParams, setSearchParams]);
 
   // Ponto escolhido no mapa: a foto dele aparece na parede ao lado.
   useEffect(() => {

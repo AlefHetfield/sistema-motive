@@ -1,4 +1,5 @@
 // O que a página de imóveis mostra: busca, filtros, ordenação, área visível no mapa e o que fica guardado ao sair da tela.
+import { PROPERTY_STATUSES } from '../components/properties/propertyConstants.js';
 import { propertyLandConfiguration } from './landConfiguration.js';
 import { hasPropertyPhoto } from './propertyCover.js';
 import { accentless, informed, propertyAvailability } from './propertyDisplay.js';
@@ -175,4 +176,28 @@ export function loadCatalogView(storage, userId) {
 
 export function saveCatalogView(storage, userId, view) {
   try { storage.setItem(storageKey(userId), JSON.stringify(view)); } catch { /* A tela funciona sem guardar. */ }
+}
+
+const PENDING_PARAMS = { availability: 'disponibilidade', incomplete: 'cadastro' };
+
+// Endereço da tela de Imóveis já filtrada por situação e pendência (Dashboard).
+export function propertiesLink({ status, pending } = {}) {
+  const params = new URLSearchParams();
+  if (status) params.set('situacao', status);
+  if (pending) params.set('pendencia', PENDING_PARAMS[pending]);
+  const query = params.toString();
+  return query ? `/properties-map?${query}` : '/properties-map';
+}
+
+// O caminho de volta: os filtros que o endereço pede, ou null quando não pede nada válido.
+export function readPropertiesLink(params) {
+  const status = PROPERTY_STATUSES.find(item => item === params.get('situacao')) || '';
+  const pending = Object.keys(PENDING_PARAMS).find(key => PENDING_PARAMS[key] === params.get('pendencia')) || '';
+  return status || pending ? { ...initialFilters, status, pending } : null;
+}
+
+export function withoutPropertiesLink(params) {
+  const next = new URLSearchParams(params);
+  ['situacao', 'pendencia'].forEach(name => next.delete(name));
+  return next;
 }

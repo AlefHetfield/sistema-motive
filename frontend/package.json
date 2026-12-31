@@ -10,6 +10,7 @@
     "lint": "eslint .",
     "test:simulator": "node scripts/verify-housing-simulator.mjs",
     "test:simulator:pdf": "node scripts/verify-housing-simulation-pdf.mjs",
+    "test:dashboard": "node --test scripts/verify-dashboard-ui.mjs",
     "test:palette": "node --test scripts/verify-palette.mjs",
     "test:navigation": "node --test scripts/verify-navigation.mjs",
     "test:process-track": "node --test scripts/verify-process-track.mjs",

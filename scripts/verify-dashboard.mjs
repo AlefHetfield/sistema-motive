@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { clientsLink, readClientsLink, withoutClientsLink } from '../frontend/src/utils/clientLinks.js';
-import { clientPriorities, propertiesToReview, summarizeClients } from '../frontend/src/utils/dashboard.js';
+import { clientPriorities, clientSkyline, dashboardHeadline, propertyReviews, summarizeClients } from '../frontend/src/utils/dashboard.js';
+import { propertiesLink, propertyFilter, readPropertiesLink, withoutPropertiesLink } from '../frontend/src/utils/propertyMapView.js';
 
 const now = new Date('2027-01-05T15:00:00Z');
 const ago = days => new Date(now.getTime() - days * 86400000).toISOString();
@@ -33,6 +34,7 @@ test('assinados no mês usam só a data de assinatura, inclusive no dia 1º e na
   ], now);
   assert.deepEqual([summary.month, summary.lastMonth], ['2027-01', '2026-12']);
   assert.deepEqual([summary.signedThisMonth, summary.signedLastMonth, summary.signedWithoutDate], [1, 2, 1]);
+  assert.deepEqual(summary.signedMonths.map(item => [item.month, item.count]), [['2026-08', 0], ['2026-09', 0], ['2026-10', 0], ['2026-11', 0], ['2026-12', 2], ['2027-01', 1]]);
 });
 
 test('comissões somam só vendas não pagas e separam as já assinadas', () => {
@@ -57,13 +59,76 @@ test('prioridades: mais antigo primeiro, assinados com pendência entram, sem da
   assert.deepEqual(list.map(item => [item.client.nome, item.days]), [['Parada', 20], ['Exigência', 5], ['Inconforme nova', 1], ['Sem data', null]]);
 });
 
-test('imóveis para revisar: a confirmar, nunca revisados e vencidos, sem limite', () => {
-  const property = (id, status, days) => ({ id, status, lastAvailabilityCheck: days === null ? null : ago(days) });
-  const list = propertiesToReview([
-    property(1, 'Disponível', 15), property(2, 'Disponível', 14), property(3, 'Disponível', null), property(4, 'Disponível', 90),
-    property(5, 'Confirmando disponibilidade', 1), property(6, 'Vendido', 200),
+test('barras: uma por cliente ativo, na fase dele, da mais antiga para a mais nova', () => {
+  const { phases, counts } = clientSkyline([
+    client({ nome: 'Nova', status: 'Inconforme', statusSince: ago(2) }),
+    client({ nome: 'Antiga', status: 'Aguardando Reserva', statusSince: ago(90) }),
+    client({ nome: 'Em espera', status: 'Inconforme', statusSince: ago(30), emEspera: true }),
+    client({ nome: 'Sem data', status: 'Inconforme', statusSince: null }),
+    client({ nome: 'Cadastro', statusSince: ago(7) }),
+    client({ status: 'Assinado-Movido' }), client({ status: 'Arquivado' }),
   ], now);
-  assert.deepEqual(list.map(item => item.property.id), [5, 3, 4, 1]);
+  assert.deepEqual(phases.map(phase => phase.label), ['Cadastro', 'Engenharia', 'FGTS e fichas', 'Conformidade', 'Contrato']);
+  assert.deepEqual(phases.map(phase => phase.bars.map(bar => [bar.client.nome, bar.days, bar.state])), [
+    [['Cadastro', 7, 'stalled']], [], [],
+    [['Antiga', 90, 'stalled'], ['Em espera', 30, 'waiting'], ['Nova', 2, 'moving'], ['Sem data', null, 'undated']], [],
+  ]);
+  assert.deepEqual(counts, { moving: 1, stalled: 2, waiting: 1, undated: 1 });
+});
+
+test('altura das barras: a mais antiga é a maior, e só quem chegou a 7 dias alcança a linha', () => {
+  const read = days => {
+    const { phases, limit } = clientSkyline(days.map(value => client({ statusSince: ago(value) })), now);
+    return { shares: phases[0].bars.map(bar => bar.share), limit };
+  };
+  const old = read([120, 8, 7, 6, 0]);
+  assert.equal(old.shares[0], 1);
+  assert.equal(old.shares[2], old.limit);
+  assert.ok(old.shares[1] > old.limit && old.shares[3] < old.limit);
+  assert.equal(old.shares[4], 0);
+  // Com todos em dia, a escala não estica: 3 dias continuam abaixo da linha.
+  const fresh = read([3, 1]);
+  assert.ok(fresh.shares[0] < fresh.limit && fresh.limit < 1);
+});
+
+test('a frase do topo diz quantos estão parados e por quem começar', () => {
+  const read = clients => {
+    const summary = summarizeClients(clients, now);
+    const { lead, first } = dashboardHeadline(summary, clientPriorities(clients, now));
+    return [lead, first && `${first.client.nome}, ${first.where}`];
+  };
+  assert.deepEqual(read([client({ nome: 'Ana', status: 'Inconforme', statusSince: ago(12) }), client({ statusSince: ago(9) }), client()]), ['2 clientes parados.', 'Ana, há 12 dias em Inconforme']);
+  assert.deepEqual(read([client({ nome: 'Bia', statusSince: ago(8) })]), ['1 cliente parado.', 'Bia, há 8 dias em Aprovado']);
+  assert.deepEqual(read([client({ nome: 'Caio', status: 'Inconforme', statusSince: ago(1) })]), ['1 cliente esperando por você.', 'Caio, há 1 dia em Inconforme']);
+  assert.deepEqual(read([client({ nome: 'Davi', status: 'Inconforme', statusSince: ago(0) })]), ['1 cliente esperando por você.', 'Davi, desde hoje em Inconforme']);
+  assert.deepEqual(read([client({ nome: 'Eva', status: 'Inconforme', statusSince: null })]), ['1 cliente esperando por você.', 'Eva, em Inconforme']);
+  assert.deepEqual(read([client({ nome: 'Fio', status: 'Assinado', etapaPosAssinatura: 'Exigência', etapaPosAssinaturaEm: ago(5) })]), ['1 cliente esperando por você.', 'Fio, há 5 dias em Exigência']);
+  assert.deepEqual(read([client(), client({ emEspera: true, statusSince: ago(50) })]), ['Nenhum cliente parado.', null]);
+  assert.deepEqual(read([client({ status: 'Arquivado' })]), ['Nenhum cliente em andamento.', null]);
+});
+
+test('imóveis para confirmar: o número é o mesmo que a tela de Imóveis mostra ao abrir o link', () => {
+  const daysAgo = days => new Date(Date.now() - days * 86400000).toISOString();
+  const property = (id, status, days) => ({ id, status, lastAvailabilityCheck: days === null ? null : daysAgo(days) });
+  const list = [
+    property(1, 'Disponível', 20), property(2, 'Disponível', 3), property(3, 'Disponível', null), property(4, 'Indisponível', 90),
+    property(5, 'Confirmando disponibilidade', 1), property(6, 'Em negociação', null),
+  ];
+  const reviews = propertyReviews(list);
+  assert.deepEqual(reviews.map(item => [item.key, item.count]), [['stale', 2], ['confirming', 1]]);
+  for (const { count, to } of reviews) {
+    const filters = readPropertiesLink(new URLSearchParams(to.split('?')[1]));
+    assert.equal(list.filter(propertyFilter(filters)).length, count);
+  }
+  assert.deepEqual(propertyReviews([property(2, 'Disponível', 3)]), []);
+});
+
+test('o endereço de Imóveis ignora filtros inválidos e não mexe no resto do link', () => {
+  assert.equal(propertiesLink(), '/properties-map');
+  assert.equal(readPropertiesLink(new URLSearchParams('property=4')), null);
+  assert.equal(readPropertiesLink(new URLSearchParams('situacao=Qualquer&pendencia=x')), null);
+  assert.equal(readPropertiesLink(new URLSearchParams('pendencia=cadastro')).pending, 'incomplete');
+  assert.equal(withoutPropertiesLink(new URLSearchParams('situacao=x&pendencia=cadastro&property=4')).toString(), 'property=4');
 });
 
 test('o endereço de Clientes vai e volta com os mesmos filtros e ignora valores inválidos', () => {

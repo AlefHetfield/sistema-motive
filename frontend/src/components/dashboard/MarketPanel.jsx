@@ -36,7 +36,7 @@ function NewsItem({ news }) {
   const [imageFailed, setImageFailed] = useState(false);
   return (
     <li className="min-w-0">
-      <a href={news.url} target="_blank" rel="noopener noreferrer" className="group flex items-start gap-3 rounded-lg px-2 py-2.5 transition-colors hover:bg-gray-50">
+      <a href={news.url} target="_blank" rel="noopener noreferrer" className="group flex items-start gap-3 rounded-lg px-2 py-2.5 transition-colors hover:bg-white">
         <span className="min-w-0 flex-1">
           <span className="line-clamp-3 text-sm font-semibold leading-5 text-gray-900 group-hover:text-primary">{news.title}</span>
           <span className="mt-1 block text-xs text-gray-500">{news.source}{news.via && ` via ${news.via}`}, {formatRelativeTime(news.publishedAt)}</span>
@@ -53,9 +53,9 @@ function NewsItem({ news }) {
 // As que têm foto vêm antes; dentro de cada grupo, continua da mais nova para a mais antiga.
 const featuredNews = news => [...news].sort((a, b) => Number(Boolean(b.image)) - Number(Boolean(a.image))).slice(0, VISIBLE_NEWS);
 
-// Quadro "Mercado": indicadores do Banco Central e manchetes sobre crédito imobiliário. O servidor busca e
+// Mercado: indicadores do Banco Central e manchetes sobre crédito imobiliário. O servidor busca e
 // guarda tudo por uma hora (api/marketOverview.js); aqui só aparece o resumo. Carrega depois do resto do painel.
-export default function MarketPanel() {
+export default function MarketPanel({ className = '' }) {
   const [market, setMarket] = useState({ status: 'loading', indicators: [], news: [], updatedAt: null });
   const [attempt, setAttempt] = useState(0);
 
@@ -78,36 +78,36 @@ export default function MarketPanel() {
   };
 
   return (
-    <section className="app-card overflow-hidden rounded-2xl border bg-white" aria-labelledby="market-title">
-      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-4 pt-4">
-        <h2 id="market-title" className="text-base font-semibold text-gray-900">Mercado</h2>
+    <section className={className} aria-labelledby="market-title">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+        <h2 id="market-title" className="font-display text-lg font-semibold leading-7 text-gray-900">Mercado</h2>
         <p className="text-xs text-gray-500">Banco Central, Abecip, Google Notícias e Agência Brasil{market.updatedAt && `, atualizado às ${clock.format(new Date(market.updatedAt))}`}</p>
       </div>
 
       {market.status === 'loading' && (
-        <div className="space-y-4 p-4" aria-busy="true">
-          <div className="h-12 animate-pulse rounded-lg bg-gray-100" />
-          <div className="h-14 animate-pulse rounded-lg bg-gray-100" />
+        <div className="space-y-4 py-4" aria-busy="true">
+          <div className="h-12 animate-pulse rounded-lg bg-gray-200" />
+          <div className="h-14 animate-pulse rounded-lg bg-gray-200" />
         </div>
       )}
 
       {market.status === 'empty' && (
-        <div className="px-5 py-8 text-center text-sm text-gray-500">
+        <div className="py-4 text-sm text-gray-600">
           Não foi possível carregar os dados do mercado agora.
-          <button type="button" onClick={retry} className="mx-auto mt-2 flex items-center gap-1.5 text-xs font-semibold text-primary hover:underline"><RefreshCw size={13} />Tentar novamente</button>
+          <button type="button" onClick={retry} className="mt-1 flex min-h-9 items-center gap-1.5 text-[13px] font-semibold text-primary hover:underline"><RefreshCw size={14} aria-hidden="true" />Tentar novamente</button>
         </div>
       )}
 
       {market.status === 'ready' && (
         <>
           {market.indicators.length > 0 && (
-            <dl className="grid grid-cols-2 gap-x-4 gap-y-4 px-4 py-4 sm:grid-cols-3 lg:grid-cols-5">
+            <dl className="grid grid-cols-2 gap-x-4 gap-y-4 py-4 sm:grid-cols-3 lg:grid-cols-5">
               {market.indicators.map(indicator => <Indicator key={indicator.id} indicator={indicator} />)}
             </dl>
           )}
           {market.news.length > 0
-            ? <ul className="mx-2 grid gap-x-4 border-t border-gray-100 py-2 lg:grid-cols-3">{featuredNews(market.news).map(news => <NewsItem key={news.url} news={news} />)}</ul>
-            : <p className="mx-4 border-t border-gray-100 py-4 text-sm text-gray-500">Nenhuma notícia de crédito imobiliário nos últimos dias.</p>}
+            ? <ul className="-mx-2 grid gap-x-4 lg:grid-cols-3">{featuredNews(market.news).map(news => <NewsItem key={news.url} news={news} />)}</ul>
+            : <p className="text-sm text-gray-600">Nenhuma notícia de crédito imobiliário nos últimos dias.</p>}
         </>
       )}
     </section>
