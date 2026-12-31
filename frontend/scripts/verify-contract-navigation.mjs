@@ -25,9 +25,9 @@ try {
       builder.onResolve({ filter: /^react(?:\/.*)?$/ }, args => ({ path: args.path, external: true }));
       builder.onResolve({ filter: /(?:\/api|\/AuthContext|\/useContractDraft|\/ContractLivePreview|\/FancySelect)$|^react-router-dom$|^sonner$/ }, args => ({ path: args.path, namespace: 'fixture' }));
       builder.onLoad({ filter: /.*/, namespace: 'fixture' }, ({ path }) => {
-        if (path === 'react-router-dom') return { contents: 'export const useLocation=()=>({state:null});' };
+        if (path === 'react-router-dom') return { contents: 'export const Link=()=>null;export const useLocation=()=>({state:null});' };
         if (path === 'sonner') return { contents: 'export const toast={error(){},success(){}};' };
-        if (path.endsWith('/AuthContext')) return { contents: 'export const useAuth=()=>({user:{id:1}});' };
+        if (path.endsWith('/AuthContext')) return { contents: 'export const useAuth=()=>({user:{id:1,role:"ADM"},canAccessClients:()=>true});' };
         if (path.endsWith('/useContractDraft')) return { contents: 'export const useContractDraft=()=>"Rascunho de teste";' };
         if (path.endsWith('/ContractLivePreview')) return { contents: 'export default()=>null;' };
         if (path.endsWith('/FancySelect')) return { contents: 'import React from "react";export default function Select({options=[],value,onChange,ariaLabel}){return React.createElement("select",{value,onChange:event=>onChange(event.target.value),"aria-label":ariaLabel},options.map(item=>React.createElement("option",{key:item.value,value:item.value},item.label)));}' };

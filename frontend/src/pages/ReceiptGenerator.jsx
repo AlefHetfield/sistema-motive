@@ -6,13 +6,12 @@ import {
     formatarMoeda,
     getTaxParamsForYear
 } from '../utils/taxCalculations';
-import { Building, Building2, User, Calendar, Download, CircleDollarSign, Percent, FileDown, TrendingDown, Wallet, Edit, Search, MapPin, AlertCircle } from 'lucide-react';
-import LoadingSpinner from '../components/LoadingSpinner';
+import { Building, Building2, User, Calendar, ChevronDown, FileDown, Search, MapPin, AlertCircle } from 'lucide-react';
 import ReceiptPreview from '../components/ReceiptPreview';
 import { ModernInput } from '../components/ModernInput';
 import { useToast } from '../hooks/useToast';
 import Button from '../components/ui/Button';
-import { surfaceClass } from '../components/ui/styles';
+import FormSection from '../components/ui/FormSection';
 import { fetchReceiptCompany } from '../services/api';
 
 
@@ -290,168 +289,81 @@ const ReceiptGenerator = () => {
     const progressPercentage = (filledFields / totalFields) * 100;
 
     return (
-        <div id="receipt-view" className="fade-in p-3 sm:p-6">
-            <div className="max-w-screen-2xl mx-auto">
-                <header className="mb-6">
-                    {/* Indicador de Progresso */}
-                    {filledFields < totalFields && (
-                        <div className={`${surfaceClass} animate-fade-in p-5`}>
-                            <div className="flex items-center justify-between mb-3">
-                                <span className="text-sm font-medium text-gray-700">Progresso do Formulário</span>
-                                <span className="text-sm font-semibold text-primary">{filledFields}/{totalFields} campos</span>
-                            </div>
-                            <div className="w-full bg-gray-200 rounded-full h-2.5">
-                                <div 
-                                    className="bg-primary h-2.5 rounded-full transition-all duration-500"
-                                    style={{ width: `${progressPercentage}%` }}
-                                />
-                            </div>
-                        </div>
-                    )}
-                </header>
-
-                <div className="grid grid-cols-1 gap-5 lg:grid-cols-3 lg:gap-8"> {/* Main layout: form (2) + preview (1) */}
+        <div id="receipt-view" className="mx-auto max-w-[1600px] px-3 pb-6 pt-3 lg:px-7 lg:pb-7 lg:pt-4 compact:px-4 compact:pt-3">
+                <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1.7fr)_minmax(20rem,1fr)]">
                     {/* Coluna Principal - Inputs e Resultados */}
-                    <main className="lg:col-span-2 space-y-6">
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                            {/* Input Card */}
-                            <div className={`${surfaceClass} animate-fade-in p-4 transition-shadow duration-200 hover:shadow-md sm:p-6`}>
-                                <div className="space-y-6">
-                                    <div className="flex items-center gap-3">
-                                        <div className="p-2 bg-primary/10 rounded-lg">
-                                            <CircleDollarSign size={20} className="text-primary"/>
-                                        </div>
-                                        <div>
-                                            <h2 className="text-lg font-semibold text-gray-800">Entrada</h2>
-                                            <p className="text-xs text-gray-500">Valor bruto do pró-labore</p>
-                                        </div>
+                    <main className="min-w-0 overflow-hidden rounded-xl bg-white">
+                        <FormSection title="Entrada" description="Valor bruto do pró-labore" columns={1}>
+                            <div>
+                                <label htmlFor="prolabore-bruto" className="mb-1.5 block text-[13px] font-medium text-slate-700">Pró-labore Bruto</label>
+                                <div className="relative max-w-md">
+                                    <span className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-4 text-xl text-slate-500">R$</span>
+                                    <input
+                                        type="number"
+                                        step="0.01"
+                                        id="prolabore-bruto"
+                                        ref={prolaboreInputRef}
+                                        className={`app-control block w-full rounded-lg border bg-white py-3 pl-14 pr-4 text-3xl font-semibold tabular-nums text-slate-900 outline-none transition ${inputError ? 'border-red-400 focus:ring-2 focus:ring-red-200' : 'border-slate-300 focus:border-primary focus:ring-2 focus:ring-primary/20'}`}
+                                        value={prolaboreBruto}
+                                        onChange={handleProlaboreChange}
+                                        placeholder="3000.00"
+                                    />
+                                </div>
+                                {inputError && (
+                                    <div className="mt-2 flex items-center gap-2 text-sm text-red-700">
+                                        <AlertCircle size={14} aria-hidden="true" />
+                                        <p>{inputError}</p>
                                     </div>
+                                )}
+                            </div>
+                            <div>
+                                <p className="mb-1.5 text-[13px] font-medium text-slate-700">Sugestões Rápidas</p>
+                                <div className="flex flex-wrap gap-2">
+                                    {suggestions.map(s => <Button key={s.label} size="sm" variant="secondary" onClick={() => handleSuggestionClick(s.value)}>{s.label}</Button>)}
+                                </div>
+                            </div>
+                        </FormSection>
 
-                                    <div>
-                                        <p className="text-xs text-gray-600 mb-2 font-medium">Sugestões Rápidas</p>
-                                        <div className="flex flex-wrap gap-2">
-                                            {suggestions.map(s => (
-                                                <button 
-                                                    key={s.label}
-                                                    onClick={() => handleSuggestionClick(s.value)}
-                                                    className="bg-gray-50 text-gray-700 hover:bg-primary/10 hover:text-primary text-xs font-medium px-4 py-2 rounded-full transition-all duration-300 border border-gray-200 hover:border-primary/30"
-                                                >
-                                                    {s.label}
-                                                </button>
-                                            ))}
-                                        </div>
-                                    </div>
+                        <FormSection title="Cálculos" description="Resultado líquido" columns={1}>
+                            <div>
+                                <p className="text-sm text-slate-600">Líquido a Receber</p>
+                                <p className="mt-0.5 break-words text-4xl font-semibold tabular-nums tracking-[-0.02em] text-primary font-wide">R$ {formatarMoeda(liquidoValue)}</p>
 
-                                    <div>
-                                        <label htmlFor="prolabore-bruto" className="block text-xs text-gray-600 mb-2 font-medium">Pró-labore Bruto</label>
-                                        <div className="relative">
-                                            <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
-                                                <span className="text-2xl text-gray-400 font-semibold">R$</span>
-                                            </div>
-                                            <input
-                                                type="number"
-                                                step="0.01"
-                                                id="prolabore-bruto"
-                                                ref={prolaboreInputRef}
-                                                className={`block w-full rounded-2xl text-3xl font-bold p-4 pl-16 border-2 bg-gray-50 focus:bg-white transition-all duration-300 ${inputError ? 'border-red-400 focus:ring-red-200' : 'border-gray-200 focus:border-primary focus:ring-2 focus:ring-primary/20'} outline-none`}
-                                                value={prolaboreBruto}
-                                                onChange={handleProlaboreChange}
-                                                placeholder="3000.00"
-                                            />
-                                        </div>
-                                        {inputError && (
-                                            <div className="flex items-center gap-2 mt-2 text-red-600 text-sm animate-fade-in">
-                                                <AlertCircle size={14} />
-                                                <p>{inputError}</p>
-                                            </div>
-                                        )}
-                                    </div>
-
-                                    <div className="mt-2">
-                                        <Button
-                                            id="generate-pdf-btn" 
-                                            onClick={handleGeneratePdf}
-                                            disabled={!isFormValid}
-                                            size="lg"
-                                            className="group w-full"
-                                        >
-                                            <FileDown size={18} className="group-hover:animate-bounce" />
-                                            Gerar Recibo em PDF
-                                        </Button>
-                                    </div>
+                                {/* Barra: impostos e líquido */}
+                                <div className="mt-4 flex h-2 gap-0.5 overflow-hidden rounded bg-slate-100">
+                                    <div className="h-full bg-primary transition-all duration-300" style={{ width: `${percentualLiquido}%` }} />
+                                    <div className="h-full bg-slate-400 transition-all duration-300" style={{ width: `${percentualDescontos}%` }} />
+                                </div>
+                                <div className="mt-2 flex justify-between text-xs tabular-nums text-slate-600">
+                                    <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-sm bg-primary" /> Líquido {percentualLiquido.toFixed(1)}%</span>
+                                    <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-sm bg-slate-400" /> Impostos {percentualDescontos.toFixed(1)}%</span>
                                 </div>
                             </div>
 
-                            {/* Results Card */}
-                            <div className={`${surfaceClass} flex flex-col justify-between p-4 transition-shadow duration-200 hover:shadow-md animate-fade-in sm:p-6`} style={{ animationDelay: '100ms' }}>
-                                <div className="space-y-6">
-                                    <div className="flex items-center gap-3">
-                                        <div className="p-2 bg-green-50 rounded-lg">
-                                            <Wallet size={18} className="text-green-600"/>
-                                        </div>
-                                        <div>
-                                            <h3 className="text-lg font-semibold text-gray-800">Cálculos</h3>
-                                            <p className="text-xs text-gray-500">Resultado líquido</p>
-                                        </div>
-                                    </div>
+                            {brutoValue > 0 && !inputError && (
+                                <dl className="divide-y divide-slate-100 text-sm">
+                                    {[[`INSS (${calculatedTaxes.inss.aliquotaEfetiva.toFixed(2)}%)`, calculatedTaxes.inss.valor], [`IRRF (${calculatedTaxes.ir.aliquota.toFixed(2)}%)`, calculatedTaxes.ir.valor]].map(([label, value]) => (
+                                        <div key={label} className="flex justify-between gap-4 py-2"><dt className="text-slate-600">{label}</dt><dd className="tabular-nums text-slate-900">{formatarMoeda(value)}</dd></div>
+                                    ))}
+                                    <div className="flex justify-between gap-4 py-2 font-semibold text-slate-900"><dt>Total de Descontos</dt><dd className="tabular-nums">{formatarMoeda(totalDescontos)}</dd></div>
+                                </dl>
+                            )}
+                        </FormSection>
 
-                                    <div className="rounded-2xl border border-green-100 bg-gradient-to-br from-green-50 to-emerald-50 p-4 text-center sm:p-6">
-                                        <p className="text-xs font-medium text-gray-600 uppercase tracking-wide mb-2">Líquido a Receber</p>
-                                        <p className="break-words text-3xl font-bold tracking-tight text-green-600 sm:text-4xl">R$ {formatarMoeda(liquidoValue)}</p>
-
-                                        {/* Barra de Progresso: Impostos vs Líquido */}
-                                        <div className="mx-auto w-full max-w-md mt-4">
-                                            <div className="h-3 bg-gray-200 rounded-full overflow-hidden flex">
-                                                <div className="h-full bg-green-500 transition-all duration-300" style={{ width: `${percentualLiquido}%` }} />
-                                                <div className="h-full bg-red-400 transition-all duration-300" style={{ width: `${percentualDescontos}%` }} />
-                                            </div>
-                                            <div className="flex justify-between text-xs text-gray-500 mt-2">
-                                                <span className="flex items-center gap-1"><span className="w-2 h-2 bg-green-500 rounded-full" /> Líquido {percentualLiquido.toFixed(1)}%</span>
-                                                <span className="flex items-center gap-1"><span className="w-2 h-2 bg-red-400 rounded-full" /> Impostos {percentualDescontos.toFixed(1)}%</span>
-                                            </div>
-                                        </div>
-                                    </div>
-
-                                    {brutoValue > 0 && !inputError && (
-                                        <div className="space-y-3 text-sm border-t border-gray-200 pt-4">
-                                            <div className="flex justify-between items-center">
-                                                <p className="text-gray-600 flex items-center gap-2"><TrendingDown size={14} /> Total de Descontos</p>
-                                                <p className="font-semibold text-red-600">{formatarMoeda(totalDescontos)}</p>
-                                            </div>
-                                            <div className="flex justify-between items-center pl-4 border-l-2 border-gray-200">
-                                                <p className="text-gray-500">INSS ({calculatedTaxes.inss.aliquotaEfetiva.toFixed(2)}%)</p>
-                                                <p className="font-medium text-gray-700">{formatarMoeda(calculatedTaxes.inss.valor)}</p>
-                                            </div>
-                                            <div className="flex justify-between items-center pl-4 border-l-2 border-gray-200">
-                                                <p className="text-gray-500">IRRF ({calculatedTaxes.ir.aliquota.toFixed(2)}%)</p>
-                                                <p className="font-medium text-gray-700">{formatarMoeda(calculatedTaxes.ir.valor)}</p>
-                                            </div>
-                                        </div>
-                                    )}
-                                </div>
-                            </div>
-                        </div>
-
-                        {/* Card de Dados Adicionais */}
-                        <div className={`${surfaceClass} transition-shadow duration-200 hover:shadow-md animate-fade-in`} style={{ animationDelay: '200ms' }}>
-                             <details open={isEditingEmitter} onToggle={(e) => setIsEditingEmitter(e.currentTarget.open)}>
-                                <summary className="p-6 text-lg font-semibold text-gray-800 cursor-pointer flex justify-between items-center hover:text-primary transition-colors">
-                                    <span className="flex items-center gap-3">
-                                        <div className="p-2 bg-primary/10 rounded-lg">
-                                            <Edit size={18} className="text-primary"/>
-                                        </div>
-                                        Dados do Emissor e Sócio
-                                    </span>
-                                    <span className="text-sm text-primary font-medium">{isEditingEmitter ? 'Fechar' : 'Editar'}</span>
+                        {/* Dados adicionais */}
+                        <details open={isEditingEmitter} onToggle={(e) => setIsEditingEmitter(e.currentTarget.open)} className="group border-t border-slate-100">
+                                <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-3 px-4 text-base font-semibold text-slate-900 font-wide focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/40 sm:px-6 [&::-webkit-details-marker]:hidden">
+                                    Dados do Emissor e Sócio
+                                    <span className="flex items-center gap-1.5 text-sm text-primary [font-stretch:100%]">{isEditingEmitter ? 'Fechar' : 'Editar'}<ChevronDown size={16} aria-hidden="true" className="transition-transform group-open:rotate-180" /></span>
                                 </summary>
-                                <div className="px-6 pb-6 border-t border-gray-100">
-                                        <div className="mt-6 space-y-5">
-                                        <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                                <div className="px-4 pb-6 pt-2 sm:px-6">
+                                        <div>
+                                        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                                             <div className="md:col-span-2">
                                                 <ModernInput id="empresa-nome" label="Nome da Empresa" Icon={Building} value={empresaNome} onChange={handleEmpresaNomeChange} placeholder="Razão Social" />
                                             </div>
                                             <div>
-                                                <label htmlFor="empresa-cnpj" className="block text-xs text-gray-600 mb-1 font-medium">CNPJ</label>
+                                                <label htmlFor="empresa-cnpj" className="mb-1.5 block text-[13px] font-medium text-slate-700">CNPJ</label>
                                                 <div className="flex gap-2">
                                                     <ModernInput id="empresa-cnpj" Icon={Building} value={empresaCnpj} onChange={handleEmpresaCnpjChange} placeholder="00.000.000/0000-00" disabled={isCnpjLoading} maxLength={24}
                                                         aria-describedby={cnpjSearchError ? 'empresa-cnpj-erro' : undefined} className="min-w-0 flex-1" />
@@ -461,6 +373,7 @@ const ReceiptGenerator = () => {
                                                         loadingLabel="Buscando…"
                                                         aria-label="Buscar CNPJ"
                                                         variant="primarySoft"
+                                                        className="h-11"
                                                     >
                                                         <Search size={16} aria-hidden="true" /> Buscar
                                                     </Button>
@@ -478,33 +391,46 @@ const ReceiptGenerator = () => {
                                             </div>
                                             <div className="md:col-span-2">
                                                 <ModernInput id="empresa-endereco" label="Endereço" Icon={MapPin} value={empresaEndereco} onChange={handleEmpresaEnderecoChange} disabled={Boolean(foundAddress?.endereco)} placeholder="Rua, número" />
-                                                {foundAddress?.endereco && <p className="text-xs text-gray-400 mt-1 flex items-center gap-1"><AlertCircle size={12} /> Preenchido automaticamente</p>}
+                                                {foundAddress?.endereco && <p className="mt-1 text-xs text-slate-500">Preenchido automaticamente</p>}
                                             </div>
                                             <div>
                                                 <ModernInput id="empresa-cep" label="CEP" Icon={MapPin} value={empresaCep} onChange={handleEmpresaCepChange} disabled={Boolean(foundAddress?.cep)} placeholder="00000-000" />
-                                                {foundAddress?.cep && <p className="text-xs text-gray-400 mt-1 flex items-center gap-1"><AlertCircle size={12} /> Preenchido automaticamente</p>}
+                                                {foundAddress?.cep && <p className="mt-1 text-xs text-slate-500">Preenchido automaticamente</p>}
                                             </div>
                                             <div>
                                                 <ModernInput id="empresa-cidade" label="Cidade/UF" Icon={Building2} value={empresaCidade} onChange={handleEmpresaCidadeChange} disabled={Boolean(foundAddress?.cidade)} placeholder="São Paulo / SP" />
-                                                {foundAddress?.cidade && <p className="text-xs text-gray-400 mt-1 flex items-center gap-1"><AlertCircle size={12} /> Preenchido automaticamente</p>}
+                                                {foundAddress?.cidade && <p className="mt-1 text-xs text-slate-500">Preenchido automaticamente</p>}
                                             </div>
                                         </div>
                                     </div>
                                 </div>
-                            </details>
-                        </div>
+                        </details>
+
+                        <footer className="flex flex-col gap-4 border-t border-slate-100 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+                            {/* Quanto falta para liberar o recibo */}
+                            {filledFields < totalFields ? (
+                                <div className="min-w-0 flex-1 sm:max-w-sm">
+                                    <div className="mb-1.5 flex items-center justify-between text-xs text-slate-600">
+                                        <span>Progresso do Formulário</span>
+                                        <span className="font-semibold tabular-nums text-slate-900">{filledFields}/{totalFields} campos</span>
+                                    </div>
+                                    <div className="h-1.5 w-full overflow-hidden rounded bg-slate-200">
+                                        <div className="h-full bg-primary transition-all duration-500" style={{ width: `${progressPercentage}%` }} />
+                                    </div>
+                                </div>
+                            ) : <p className="text-sm text-slate-600">Todos os campos preenchidos.</p>}
+                            <Button id="generate-pdf-btn" onClick={handleGeneratePdf} disabled={!isFormValid} size="lg">
+                                <FileDown size={18} aria-hidden="true" />
+                                Gerar Recibo em PDF
+                            </Button>
+                        </footer>
                     </main>
 
-                    {/* Coluna Lateral - Live Preview (apenas se houver dados) */}
-                    {filledFields >= 3 && (
-                        <aside className="lg:col-span-1 flex justify-center animate-fade-in" style={{ animationDelay: '300ms' }}>
-                            <div className="sticky top-6">
-                                <div className="mb-4 text-center">
-                                    <p className="text-xs font-medium text-gray-500 bg-white rounded-full px-4 py-2 inline-flex items-center gap-2 shadow-sm border border-gray-100">
-                                        <span className="w-2 h-2 bg-green-500 rounded-full animate-pulse"></span>
-                                        Atualizado em tempo real
-                                    </p>
-                                </div>
+                    {/* Prévia: aparece quando já há dados para mostrar */}
+                    <aside className="min-w-0 lg:sticky lg:top-4" aria-label="Prévia do recibo">
+                        {filledFields >= 3 ? (
+                            <div>
+                                <p className="mb-2 text-xs text-slate-600">Atualizado em tempo real</p>
                                 <ReceiptPreview
                                     empresaNome={empresaNome}
                                     empresaCnpj={empresaCnpj}
@@ -518,10 +444,11 @@ const ReceiptGenerator = () => {
                                     prolaboreBruto={prolaboreBruto}
                                 />
                             </div>
-                        </aside>
-                    )}
+                        ) : (
+                            <p className="rounded-xl border border-dashed border-slate-300 px-6 py-10 text-center text-sm leading-6 text-slate-600">A prévia do recibo aparece aqui conforme você preenche os dados do emissor e do sócio.</p>
+                        )}
+                    </aside>
                 </div>
-            </div>
         </div>
     );
 };

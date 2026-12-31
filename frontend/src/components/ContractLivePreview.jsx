@@ -96,7 +96,7 @@ function PdfPages({ blob, zoom, onError, currentStep }) {
   }, [pdf, width, zoom, onError, pageNumber]);
   const currentPage = pdf ? Math.min(pageNumber, pdf.numPages) : pageNumber;
   return <div ref={hostRef} className="min-h-full p-4" aria-label="Páginas do contrato">
-    {pdf && <nav aria-label="Navegar pelas páginas" className="sticky top-0 z-10 mb-3 flex items-center justify-center gap-3 rounded-lg bg-white/95 p-2 text-xs shadow-sm">
+    {pdf && <nav aria-label="Navegar pelas páginas" className="sticky top-0 z-10 mb-3 flex items-center justify-center gap-3 rounded-lg bg-white p-1.5 text-xs text-slate-700">
       <button type="button" disabled={currentPage <= 1} onClick={() => setPageNumber(currentPage - 1)} className="rounded px-2 py-1 hover:bg-slate-100 disabled:opacity-30">Anterior</button>
       <span>Página {currentPage} de {pdf.numPages}</span>
       <button type="button" disabled={currentPage >= pdf.numPages} onClick={() => setPageNumber(currentPage + 1)} className="rounded px-2 py-1 hover:bg-slate-100 disabled:opacity-30">Próxima</button>
@@ -139,9 +139,9 @@ export default function ContractLivePreview({ data, currentStep = 0, draftStatus
     }, 1400);
     return () => { active = false; clearTimeout(timer); };
   }, [data, revision]);
-  const panel = <section aria-label="Prévia visual do contrato" className={expanded ? 'fixed inset-3 z-[9800] flex flex-col overflow-hidden rounded-2xl border bg-white shadow-2xl sm:inset-6' : 'overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm'}>
-    <header className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 p-3">
-      <div><h2 className="text-sm font-bold text-slate-800">Prévia do contrato</h2><p role="status" className="mt-1 flex items-center gap-1 text-[11px] text-slate-500">{loading ? <><Loader2 size={12} className="animate-spin" />Preparando páginas…</> : error ? 'Prévia indisponível ou desatualizada' : `Atualizada · ${draftStatus || 'rascunho em edição'}`}</p></div>
+  const panel = <section aria-label="Prévia visual do contrato" className={expanded ? 'fixed inset-3 z-[9800] flex flex-col overflow-hidden rounded-2xl bg-white shadow-xl sm:inset-6' : 'overflow-hidden rounded-xl bg-white'}>
+    <header className="flex flex-wrap items-center justify-between gap-2 py-2.5 pl-4 pr-2 sm:pl-5">
+      <div><h2 className="text-base font-semibold text-slate-900 font-wide">Prévia do contrato</h2><p role="status" className="mt-0.5 flex items-center gap-1 text-xs text-slate-500">{loading ? <><Loader2 size={12} className="animate-spin" />Preparando páginas…</> : error ? 'Prévia indisponível ou desatualizada' : `Atualizada · ${draftStatus || 'rascunho em edição'}`}</p></div>
       <div className="flex items-center gap-1">
         <button type="button" aria-label="Diminuir zoom" disabled={zoom <= 0.75} onClick={() => setZoom(value => Math.max(0.75, value - 0.25))} className="rounded-lg p-2 hover:bg-slate-100 disabled:opacity-30"><Minus size={16} /></button>
         <button type="button" onClick={() => setZoom(1)} className="text-xs text-slate-600" title="Ajustar à largura">{Math.round(zoom * 100)}%</button>
@@ -149,7 +149,7 @@ export default function ContractLivePreview({ data, currentStep = 0, draftStatus
         <button type="button" aria-label={expanded ? 'Fechar ampliação' : 'Ampliar prévia'} onClick={() => setExpanded(value => !value)} className="rounded-lg p-2 hover:bg-slate-100">{expanded ? <X size={16} /> : <Expand size={16} />}</button>
       </div>
     </header>
-    <p className="border-b px-3 py-2 text-[11px] leading-4 text-slate-500">Páginas renderizadas do modelo original. Atualiza após uma pausa na digitação; o download continua em Word.</p>
+    <p className="px-4 pb-3 text-xs leading-5 text-slate-500 sm:px-5">Páginas renderizadas do modelo original. Atualiza após uma pausa na digitação; o download continua em Word.</p>
     {error && <div role="alert" className="flex items-center justify-between gap-2 bg-rose-50 p-3 text-xs text-rose-700"><span>{error}</span><button type="button" onClick={() => setRevision(value => value + 1)} className="shrink-0 rounded-lg p-2" aria-label="Tentar atualizar prévia"><RefreshCw size={16} /></button></div>}
     <div className={`overflow-auto bg-slate-200/70 ${expanded ? 'min-h-0 flex-1' : 'h-[65dvh] xl:h-[72dvh]'}`}>
       {!blob && <p className="p-8 text-center text-sm text-slate-500">{loading ? 'Convertendo o contrato para conferência visual…' : 'A prévia aparecerá aqui.'}</p>}
