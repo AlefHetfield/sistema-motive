@@ -50,6 +50,7 @@ model Client {
   contratos              Contract[]
   tasks                  Task[]
   property               Property?           @relation(fields: [propertyId], references: [id], onDelete: SetNull)
+  leads                  Lead[]
 
   @@index([propertyId])
   @@map("clients")
@@ -85,6 +86,7 @@ model User {
   noteLabels NoteLabel[]
   releaseReceipts UserReleaseReceipt[]
   propertyProspects PropertyProspect[]
+  leads Lead[]
 
   @@map("users")
 }
@@ -205,6 +207,7 @@ model Property {
   postCover PropertyPostCover?
   photoEdits PropertyPhotoEdit[]
   photoSelection PropertyPhotoSelection?
+  leads Lead[]
 
   @@index([status])
   @@index([city])
@@ -293,6 +296,64 @@ model PropertyProspect {
   @@index([stage, createdAt(sort: Desc), id])
   @@index([city])
   @@map("property_prospects")
+}
+
+enum LeadStage {
+  NEW
+  TALKING
+  VISITING
+  CLOSING
+  WON
+  LOST
+}
+
+// Interessado: quem procura imóvel, antes de virar cliente. Só `owner` e os administradores veem.
+model Lead {
+  id            Int         @id @default(autoincrement())
+  ownerId       Int
+  name          String      @db.VarChar(160)
+  phone         String?     @db.VarChar(11)
+  source        String?     @db.VarChar(40)
+  propertyTypes String[]    @default([]) @db.VarChar(40)
+  cities        String[]    @default([]) @db.VarChar(120)
+  bedrooms      Int?
+  maxPrice      Decimal?    @db.Decimal(12, 2)
+  details       String?     @db.VarChar(2000)
+  income        Decimal?    @db.Decimal(12, 2)
+  downPayment   Decimal?    @db.Decimal(12, 2)
+  propertyId    Int?
+  stage         LeadStage   @default(NEW)
+  lostReason    String?     @db.VarChar(60)
+  nextContactAt DateTime?   @db.Date
+  lastContactAt DateTime?
+  closedAt      DateTime?
+  clientId      Int?
+  createdByName String      @db.VarChar(160)
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+  owner         User        @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  property      Property?   @relation(fields: [propertyId], references: [id], onDelete: SetNull)
+  client        Client?     @relation(fields: [clientId], references: [id], onDelete: SetNull)
+  events        LeadEvent[]
+
+  @@index([ownerId, stage, nextContactAt])
+  @@index([propertyId])
+  @@index([clientId])
+  @@map("leads")
+}
+
+model LeadEvent {
+  id        Int        @id @default(autoincrement())
+  leadId    Int
+  kind      String     @db.VarChar(20)
+  text      String?    @db.VarChar(1000)
+  stage     LeadStage?
+  userName  String     @db.VarChar(160)
+  createdAt DateTime   @default(now())
+  lead      Lead       @relation(fields: [leadId], references: [id], onDelete: Cascade)
+
+  @@index([leadId, createdAt(sort: Desc)])
+  @@map("lead_events")
 }
 
 model PropertyListingRefresh {

@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { NAV_ITEMS, groupItems, navItemsFor, splitDesktop, splitMobile } from '../src/utils/navigation.js';
 
 const paths = items => items.map(item => item.to);
-const everyone = ['/tasks', '/properties-map', '/simulador', '/receipt-generator', '/contract-generator', '/capa-post', '/editor-fotos', '/pdf-editor', '/matriculas', '/settings'];
+const everyone = ['/interessados', '/tasks', '/properties-map', '/simulador', '/receipt-generator', '/contract-generator', '/capa-post', '/editor-fotos', '/pdf-editor', '/matriculas', '/settings'];
 const EXPECTED = {
   ADM: ['/dashboard', '/clients', '/agenda', ...everyone],
   ASSISTENTE: ['/clients', '/agenda', ...everyone],
@@ -46,7 +46,7 @@ test('o celular mostra primeiro o que cada perfil mais usa', () => {
   const tabs = role => paths(splitMobile(navItemsFor(role, { notes: true })).tabs);
   assert.deepEqual(tabs('ADM'), ['/dashboard', '/clients', '/properties-map', '/tasks']);
   assert.deepEqual(tabs('ASSISTENTE'), ['/clients', '/properties-map', '/tasks', '/agenda']);
-  assert.deepEqual(tabs('CORRETOR'), ['/properties-map', '/tasks', '/simulador', '/contract-generator']);
+  assert.deepEqual(tabs('CORRETOR'), ['/properties-map', '/tasks', '/interessados', '/simulador']);
 });
 
 test('grupos mantêm a ordem e não ficam vazios', () => {

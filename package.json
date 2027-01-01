@@ -18,6 +18,7 @@
     "test:client-commissions": "node --test scripts/verify-client-commissions.mjs",
     "test:engineerings": "node --test scripts/verify-engineerings.mjs",
     "test:prospects": "node --test scripts/verify-prospects.mjs",
+    "test:leads": "node --test scripts/verify-leads.mjs",
     "test:releases": "node --test scripts/verify-releases.mjs",
     "test:property-availability": "node --test scripts/verify-property-availability.mjs",
     "test:post-cover": "node --test scripts/verify-post-cover-settings.mjs",

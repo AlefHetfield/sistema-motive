@@ -663,6 +663,23 @@ export async function deleteClient(clientId) {
  * Busca todos os usuários do backend.
  * @returns {Promise<Array>} Uma promessa que resolve para a lista de usuários.
  */
+// Interessados: a API só devolve os que a pessoa pode ver.
+async function leadRequest(path = '', method = 'GET', body) {
+    const response = await fetch(`${API_BASE_URL}/api/leads${path}`, {
+        method,
+        credentials: 'include',
+        ...(body === undefined ? {} : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
+    });
+    if (!response.ok) throw await apiError(response, 'Não foi possível falar com o servidor. Tente novamente.');
+    return response.status === 204 ? null : response.json();
+}
+export const fetchLeads = () => leadRequest();
+export const fetchLeadEvents = id => leadRequest(`/${id}/events`);
+/** Cria (sem `id`) ou grava só o que mudou. */
+export const saveLead = (id, data) => leadRequest(id ? `/${id}` : '', id ? 'PATCH' : 'POST', data);
+export const registerLeadContact = (id, contact) => leadRequest(`/${id}/contacts`, 'POST', contact);
+export const deleteLead = id => leadRequest(`/${id}`, 'DELETE');
+
 export async function fetchUsers() {
     const response = await fetch(`${API_BASE_URL}/api/users`, {
         credentials: 'include',

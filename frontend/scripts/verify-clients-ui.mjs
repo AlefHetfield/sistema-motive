@@ -254,6 +254,19 @@ test('documentos e histórico ficam nas abas da ficha', async () => {
   } finally { await page.close(); }
 });
 
+run('quem vem de Interessados começa com os dados preenchidos e encerra o interessado ao salvar', { url: '/clients?new=1', state: { lead: { leadId: 12, nome: 'Rui Exemplo', corretor: 'Bia', cidade: 'Sumaré', observacoes: 'WhatsApp: (19) 99999-0001' } } }, async page => {
+  const form = page.drawer('client-form');
+  assert.match(form.textContent, /Os dados vieram de Interessados\. Ao salvar, Rui Exemplo passa para Viraram clientes\./);
+  assert.equal(form.querySelector('#nome').value, 'Rui Exemplo');
+  await page.submit(form);
+  const { leadId, nome, corretor, cidade, observacoes, status } = page.writes[0];
+  assert.deepEqual({ leadId, nome, corretor, cidade, observacoes, status }, { leadId: 12, nome: 'Rui Exemplo', corretor: 'Bia', cidade: 'Sumaré', observacoes: 'WhatsApp: (19) 99999-0001', status: 'Documentação Recebida' });
+  await page.click('Novo cliente');
+  assert.equal(page.drawer('client-form').querySelector('#nome').value, '', 'o próximo cadastro começa vazio');
+  await page.type(page.drawer('client-form').querySelector('#nome'), 'Sara Exemplo');
+  assert.ok(!page.drawer('client-form').textContent.includes('Interessados'));
+});
+
 run('cadastrar avisa do CPF repetido e guarda o que foi digitado se der erro', { url: '/clients?new=1' }, async page => {
   const field = id => document.getElementById(id);
   const form = page.drawer('client-form');

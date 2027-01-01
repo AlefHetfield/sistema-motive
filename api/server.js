@@ -18,6 +18,7 @@ import { createNoteRouter, createNoteLabelRouter } from './noteRoutes.js';
 import { createCalendarRouter } from './calendarRoutes.js';
 import { createEngineeringRouter } from './engineeringRoutes.js';
 import { createReleaseRouter } from './releaseRoutes.js';
+import { closeLeadAsClient, createLeadRouter } from './leadRoutes.js';
 import { createMarketRouter } from './marketOverview.js';
 import { createWeatherRouter } from './weather.js';
 import { lookupReceiptCompany } from './receiptCompany.js';
@@ -68,6 +69,8 @@ app.use('/api/properties', createPropertyRouter(prisma, requireAuth));
 app.use('/api/matriculas', createMatriculaRouter(requireAuth));
 app.use('/api/property-prospects', createProspectRouter(prisma, requireAuth));
 app.use('/api/tasks', createTaskRouter(prisma, requireAuth));
+// Interessados: cada pessoa vê só os que atende; administradores veem todos.
+app.use('/api/leads', createLeadRouter(prisma, requireAuth));
 app.use('/api/notes', createNoteRouter(prisma, requireAuth));
 app.use('/api/note-labels', createNoteLabelRouter(prisma, requireAuth));
 // Agenda da equipe: corretores não acessam.
@@ -861,7 +864,9 @@ app.get('/api/clients/:id', async (req, res) => {
 
 // [CREATE] Criar um novo cliente
 app.post('/api/clients', async (req, res) => {
-  const { nome, corretor } = req.body;
+  const { nome, corretor, leadId } = req.body;
+  // `leadId` é o interessado que virou este cliente, não um campo do cadastro.
+  delete req.body.leadId;
 
   // Validação básica no backend
   if (!nome || !corretor) {
@@ -879,6 +884,7 @@ app.post('/api/clients', async (req, res) => {
           ultimoUsuarioAlteracao: req.user.nome
         },
       });
+      if (leadId !== undefined) await closeLeadAsClient(tx, req.user, leadId, created.id);
       await tx.activityLog.create({
         data: {
           clientId: created.id,
@@ -1233,6 +1239,10 @@ app.delete('/api/users/:id', requireRole('ADM'), async (req, res) => {
     }
     if (await prisma.task.count({ where: { assigneeId: userId } })) {
       return res.status(409).json({ error: 'Este usuário possui tarefas. Desative o usuário para preservar o histórico ou transfira suas tarefas antes de excluí-lo.' });
+    }
+
+    if (await prisma.lead.count({ where: { ownerId: userId } })) {
+      return res.status(409).json({ error: 'Este usuário atende interessados. Passe os interessados para outra pessoa antes de excluí-lo, ou desative o usuário.' });
     }
 
     await prisma.user.delete({

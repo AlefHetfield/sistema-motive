@@ -54,8 +54,8 @@ const pageBundle = () => {
 
 const rect = (left, top, width, height) => ({ left, top, width, height, right: left + width, bottom: top + height, x: left, y: top });
 
-/** `now`: a hora do relógio da página. `held`: as gravações esperam por `release()`. */
-export async function openClients({ clients = [], url = '/clients', now, mobile = false, role = 'ADM', properties = [], activities = {}, contracts = {}, simulations = {}, failure = '', view = '' }) {
+/** `now`: a hora do relógio da página. `state`: o que a página anterior mandou. `held`: as gravações esperam por `release()`. */
+export async function openClients({ clients = [], url = '/clients', state = null, now, mobile = false, role = 'ADM', properties = [], activities = {}, contracts = {}, simulations = {}, failure = '', view = '' }) {
   const dom = new JSDOM('<!doctype html><html><body><div id="root"></div></body></html>', { url: `http://localhost:5173${url}`, pretendToBeVisual: true });
   const descriptors = new Map();
   const define = (name, value) => {
@@ -124,7 +124,7 @@ export async function openClients({ clients = [], url = '/clients', now, mobile 
     const { MemoryRouter, useLocation } = await import('react-router-dom');
     const Where = () => { page.location = useLocation(); return null; };
     root = createRoot(document.getElementById('root'));
-    await perform(() => root.render(React.createElement(MemoryRouter, { initialEntries: [url] }, React.createElement(Clients), React.createElement(Where))));
+    await perform(() => root.render(React.createElement(MemoryRouter, { initialEntries: [{ pathname: url.split('?')[0], search: url.includes('?') ? url.slice(url.indexOf('?')) : '', state }] }, React.createElement(Clients), React.createElement(Where))));
   } catch (problem) { await close(); throw problem; }
 
   const missing = what => { throw new Error(`Não encontrei na tela: ${what}`); };

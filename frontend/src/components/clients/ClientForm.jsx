@@ -36,11 +36,14 @@ const Field = ({ id, label, children, className = '' }) => <div className={`min-
 const Part = ({ title, children }) => <fieldset className="border-t border-slate-200 px-5 py-5 first:border-t-0 first:pt-1"><legend className="sr-only">{title}</legend><p aria-hidden="true" className="font-wide mb-3 text-[15px] font-semibold text-slate-900">{title}</p><div className="grid gap-4 sm:grid-cols-2">{children}</div></fieldset>;
 const Suggestions = ({ id, names }) => <datalist id={id}>{names.map(name => <option key={name} value={name} />)}</datalist>;
 
-/** Cadastro do cliente, para criar ou editar. `onSave` devolve erro (com mensagem) quando não grava, e o que foi digitado fica. */
-export default function ClientForm({ client = null, clients = [], onSave, onClose, onOpenClient }) {
+/**
+ * Cadastro do cliente, para criar ou editar. `onSave` devolve erro (com mensagem) quando não grava, e o que foi digitado fica.
+ * `draft`: o começo do cadastro de quem vem de Interessados; ao salvar, o interessado (`leadId`) é encerrado junto.
+ */
+export default function ClientForm({ client = null, draft = null, clients = [], onSave, onClose, onOpenClient }) {
   const { user } = useAuth();
   const isAdmin = user?.role === 'ADM';
-  const [form, setForm] = useState(() => startingForm(client, isAdmin));
+  const [form, setForm] = useState(() => startingForm(client || draft, isAdmin));
   const [byMap, setByMap] = useState(!client || Boolean(client.propertyId));
   const [properties, setProperties] = useState({ list: null, failed: false });
   const [errors, setErrors] = useState({});
@@ -103,7 +106,7 @@ export default function ClientForm({ client = null, clients = [], onSave, onClos
     const amount = parseMoney(form.valorFinanciado);
     try {
       await onSave({
-        ...(client ? { id: client.id } : { status: 'Documentação Recebida' }),
+        ...(client ? { id: client.id } : { status: 'Documentação Recebida', ...(draft ? { leadId: draft.leadId } : {}) }),
         ...fields,
         nome: clientName(form.nome),
         corretor: form.corretor.trim(),
@@ -122,6 +125,7 @@ export default function ClientForm({ client = null, clients = [], onSave, onClos
 
   return <Drawer id="client-form" title={client ? `Editar ${client.nome || 'cliente'}` : 'Novo cliente'} onClose={onClose} form={submit} busy={saving} escape="pristine" dismissible={false} width="max-w-[38rem]"
     footer={<>{failure && <p role="alert" className="w-full rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{failure}</p>}<div className="ml-auto flex gap-2 max-lg:w-full"><Button variant="ghost" className="max-lg:h-11 max-lg:flex-1" disabled={saving} onClick={onClose}>Cancelar</Button><Button type="submit" className="max-lg:h-11 max-lg:flex-1" disabled={review} loading={saving} loadingLabel="Salvando…">{client ? 'Salvar cliente' : 'Cadastrar cliente'}</Button></div></>}>
+    {draft && <p className="mx-5 mb-4 rounded-lg bg-slate-100 px-3.5 py-2.5 text-[13px] leading-5 text-slate-800">Os dados vieram de Interessados. Ao salvar, {draft.nome} passa para Viraram clientes.</p>}
     <Part title="Cliente">
       <Field id="nome" label="Nome" className="sm:col-span-2"><input {...input('nome', { onBlur: () => { if (clientName(form.nome) !== form.nome) change({ nome: clientName(form.nome) }); } })} required autoCapitalize="words" maxLength={160} autoFocus={!client} /></Field>
       <Field id="cpf" label="CPF"><input {...input('cpf', { onChange: event => change({ cpf: formatCPF(event.target.value) }) })} inputMode="numeric" placeholder="000.000.000-00" aria-describedby={repeated || wrongCpf ? `${base}-cpf` : undefined} /></Field>

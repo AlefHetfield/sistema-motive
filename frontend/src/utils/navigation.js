@@ -1,5 +1,5 @@
 // Páginas do sistema e a divisão delas entre os menus do computador e do celular.
-import { CalendarDays, FileSearch, FileSignature, FileText, ImagePlus, Landmark, LayoutDashboard, ListTodo, MapPinned, Receipt, Settings, StickyNote, Users, WandSparkles } from 'lucide-react';
+import { CalendarDays, FileSearch, FileSignature, FileText, ImagePlus, Landmark, LayoutDashboard, ListTodo, MapPinned, Receipt, Settings, StickyNote, UserRoundSearch, Users, WandSparkles } from 'lucide-react';
 import { SIMULATOR_BRADESCO_ENABLED } from '../config/features.js';
 
 // `label` é o título da página; `menuLabel`, quando existe, é o nome curto no menu. `roles` limita a página a
@@ -7,6 +7,7 @@ import { SIMULATOR_BRADESCO_ENABLED } from '../config/features.js';
 // `mobileOrder` é a prioridade na barra de baixo do celular, onde cabem quatro páginas.
 export const NAV_ITEMS = [
   { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard, group: 'Operação', roles: ['ADM'], mobileOrder: 1, ownHeader: true, description: 'Acompanhe os principais indicadores e atividades da operação.' },
+  { to: '/interessados', label: 'Interessados', icon: UserRoundSearch, group: 'Operação', mobileOrder: 5.5, ownHeader: true, description: 'Quem está procurando imóvel e com quem falar hoje.' },
   { to: '/clients', label: 'Clientes', icon: Users, group: 'Operação', roles: ['ADM', 'ASSISTENTE'], mobileOrder: 2, ownHeader: true, description: 'Visualize e gerencie o progresso dos financiamentos em tempo real.' },
   { to: '/tasks', label: 'Tarefas', icon: ListTodo, group: 'Operação', mobileOrder: 4, ownHeader: true, description: 'Organize tarefas, responsáveis e pendências dos clientes.' },
   { to: '/notes', label: 'Notas', icon: StickyNote, group: 'Operação', ownHeader: true, description: 'Guarde ideias, organize anotações e compartilhe com sua equipe.' },

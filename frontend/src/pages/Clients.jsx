@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useLocation, useSearchParams } from 'react-router-dom';
 import { Columns3, Plus, Route, SearchX, Trash2, UserRoundPlus } from 'lucide-react';
 import { toast } from 'sonner';
 import copyText from '../components/agenda/copyText';
@@ -53,6 +53,7 @@ export default function Clients() {
   const { user } = useAuth();
   const mobile = useMobileLayout();
   const [params, setParams] = useSearchParams();
+  const location = useLocation();
   const { logActivity } = useActivityLog();
   const { clients, error, reload, change, save, settle } = useClients();
   const isAdmin = user?.role === 'ADM';
@@ -67,7 +68,7 @@ export default function Clients() {
   const [phase, setPhase] = useState(null);
   const [sorts, setSorts] = useState({ active: 'progress', signed: 'signature', archived: 'signature' });
   const [openId, setOpenId] = useState(null);
-  // Cadastro aberto: { client } edita, { client: null } cria.
+  // Cadastro aberto: { client } edita, { client: null } cria. `draft`: o que já se sabe de quem veio de Interessados.
   const [form, setForm] = useState(null);
   // Janela por cima: { kind: 'finish' | 'pause' | 'confirm' | 'trash' | 'report', … }.
   const [dialog, setDialog] = useState(null);
@@ -101,7 +102,7 @@ export default function Clients() {
   const missing = loaded && !wantsNew && wantedId !== null && !list.some(client => client.id === wantedId);
   if (loaded && seen.request !== address) {
     setSeen(current => ({ ...current, request: address }));
-    if (wantsNew) setForm({ client: null });
+    if (wantsNew) setForm({ client: null, draft: location.state?.lead });
     else if (wantedId && !missing) setOpenId(wantedId);
   }
   useEffect(() => {
@@ -233,7 +234,7 @@ export default function Clients() {
     {loaded && order.length > 0 && <><div className="flex-1" /><ClientTotals shown={order.length} total={shown.total} totals={totals} commission={commission} onReport={report} onPending={filters.venda === NEEDS_COMMISSION ? undefined : () => { settle(); setFilters(current => ({ ...current, venda: NEEDS_COMMISSION })); }} /></>}
 
     {openClient && <ClientSheet client={openClient} place={place} showMoney={showMoney} isAdmin={isAdmin} actions={actions} onClose={() => { settle(); setOpenId(null); }} />}
-    {form && <ClientForm key={form.client?.id || 'new'} client={form.client} clients={list} onSave={submit} onClose={() => setForm(null)} onOpenClient={client => { setForm(null); setTab(clientTab(client)); setOpenId(client.id); }} />}
+    {form && <ClientForm key={form.client?.id || 'new'} client={form.client} draft={form.draft} clients={list} onSave={submit} onClose={() => setForm(null)} onOpenClient={client => { setForm(null); setTab(clientTab(client)); setOpenId(client.id); }} />}
     {dialog?.kind === 'finish' && <CompleteProcessModal client={dialog.client} onClose={() => setDialog(null)} onConfirm={finish} />}
     {dialog?.kind === 'pause' && <PauseClientModal client={dialog.client} onClose={() => setDialog(null)} onConfirm={pause} />}
     {dialog?.kind === 'trash' && <ClientTrashModal canPurge={isAdmin} onClose={() => setDialog(null)} onChange={reload} />}
