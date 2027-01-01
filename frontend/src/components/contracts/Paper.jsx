@@ -1,6 +1,6 @@
 import { useContext } from 'react';
 import { PERSON_LABELS, PROPERTY_LABELS, dateLine, paymentLines, personTitle, reserveLine } from '../../utils/contractForm';
-import { moneyToWords, personParts, propertyParts } from '../../utils/contractText';
+import { hasAmount, moneyToWords, personParts, propertyParts } from '../../utils/contractText';
 import { ContractFormContext } from './formState';
 
 const SHORT = { orgaoEmissor: 'órgão', ufRg: 'UF', matricula: 'matrícula', endereco: 'endereço', categoria: 'tipo' };
@@ -23,7 +23,7 @@ export const TitlePaper = () => <p className="deed-title">CONTRATO DE COMPROMISS
 
 export function PeoplePaper({ group, people }) {
   return <>
-    <Heading>{group === 'vendedores' ? 'VENDEDOR(ES)' : 'COMPRADOR(A)'}</Heading>
+    <Heading>{group === 'vendedores' ? 'VENDEDOR(ES)' : 'COMPRADOR(ES)'}</Heading>
     <p>{people.map((person, index) => <span key={index}><Line parts={personParts(person, index === people.length - 1)} prefix={`${group}.${index}.`} labels={PERSON_LABELS} /></span>)}</p>
   </>;
 }
@@ -38,12 +38,14 @@ export function PropertyPaper({ property }) {
 
 export function PaymentPaper({ valores, onOpenPages }) {
   const total = valores.valorImovel > 0;
+  const lines = paymentLines(valores);
   return <>
     <Heading>VALOR E FORMA DE PAGAMENTO</Heading>
     <p>…pelo preço fixo, certo e ajustado no valor descrito abaixo:</p>
     <p><Slot field="valores.valorImovel" text={total ? `${new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(valores.valorImovel)} (${moneyToWords(valores.valorImovel)})` : ''} label="valor do imóvel" /></p>
-    {paymentLines(valores).map((line, index) => <p key={index}><Line parts={line} prefix="valores." labels={{ banco: 'banco', prazoDias: 'prazo' }} /></p>)}
-    <p><Line parts={reserveLine(valores)} prefix="valores." />…</p>
+    {total && !lines.length && <p><Slot field="valores.soma" text="" label="forma de pagamento" /></p>}
+    {lines.map((line, index) => <p key={index}><Line parts={line} prefix="valores." labels={{ banco: 'banco', prazoDias: 'prazo' }} /></p>)}
+    {hasAmount(valores.reservaDocumentacao) && <p><Line parts={reserveLine(valores)} prefix="valores." />…</p>}
     <div className="deed-fold">
       <span>As outras cláusulas são texto fixo do modelo.</span>
       <button type="button" onClick={onOpenPages}>Ver todas as páginas</button>

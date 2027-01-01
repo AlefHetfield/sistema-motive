@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import Docxtemplater from 'docxtemplater';
 import PizZip from 'pizzip';
 import { emphasizeContract } from './contractEmphasis.js';
-import { currency, integerToWords, longDate, moneyToWords, partsText, personParts, propertyParts } from '../frontend/src/utils/contractText.js';
+import { currency, hasAmount, integerToWords, longDate, moneyToWords, partsText, personParts, propertyParts } from '../frontend/src/utils/contractText.js';
 
 const moduleDir = path.dirname(fileURLToPath(import.meta.url));
 const TEMPLATE_PATH = path.resolve(moduleDir, '../assets/templates/contrato-motive-v1.docx');
@@ -78,7 +78,7 @@ export function normalizeAndValidateContractData(payload, { preview = false } = 
     financiamento: numberValue(payload?.valores?.financiamento),
     reservaDocumentacao: numberValue(payload?.valores?.reservaDocumentacao),
     banco: cleanText(payload?.valores?.banco, 100),
-    prazoDias: Number(payload?.valores?.prazoDias),
+    prazoDias: Number(payload?.valores?.prazoDias) || 0,
   };
   const contrato = {
     cidade: cleanText(payload?.contrato?.cidade, 120),
@@ -106,8 +106,9 @@ export function normalizeAndValidateContractData(payload, { preview = false } = 
   if (!(valores.valorImovel > 0)) errors.push('O valor do imóvel deve ser maior que zero.');
   const composition = valores.sinal + valores.fgts + valores.recursosProprios + valores.financiamento;
   if (Math.abs(composition - valores.valorImovel) > 0.01) errors.push('A composição do pagamento deve ser igual ao valor do imóvel.');
-  if (!valores.banco) errors.push('Informe o banco responsável pelo financiamento.');
-  if (!Number.isInteger(valores.prazoDias) || valores.prazoDias < 1 || valores.prazoDias > 730) errors.push('Informe um prazo entre 1 e 730 dias.');
+  const financed = hasAmount(valores.financiamento);
+  if (financed && !valores.banco) errors.push('Informe o banco responsável pelo financiamento.');
+  if (financed && (!Number.isInteger(valores.prazoDias) || valores.prazoDias < 1 || valores.prazoDias > 730)) errors.push('Informe um prazo entre 1 e 730 dias.');
   if (!contrato.cidade) errors.push('Informe a cidade do contrato.');
   if (!isValidIsoDate(contrato.data)) errors.push('Informe uma data válida para o contrato.');
 
@@ -121,7 +122,17 @@ export function normalizeAndValidateContractData(payload, { preview = false } = 
 
 const peopleQualification = (people) => people.map((person, index) => partsText(personParts(person, index === people.length - 1))).join('');
 
+// TEM_*: o que o modelo só mostra quando existe ({#TEM_SINAL} ... {/TEM_SINAL}).
 const templateData = (data) => ({
+  TEM_SINAL: hasAmount(data.valores.sinal),
+  TEM_FGTS: hasAmount(data.valores.fgts),
+  TEM_RECURSOS: hasAmount(data.valores.recursosProprios),
+  TEM_FINANCIAMENTO: hasAmount(data.valores.financiamento),
+  TEM_RESERVA: hasAmount(data.valores.reservaDocumentacao),
+  TEM_SEGUNDO_VENDEDOR: data.vendedores.length > 1,
+  TEM_SEGUNDO_COMPRADOR: data.compradores.length > 1,
+  // Com três ou quatro pessoas, a assinatura da imobiliária não cabe inteira na mesma página.
+  IMOBILIARIA_EM_OUTRA_PAGINA: data.vendedores.length + data.compradores.length > 2,
   PARAGRAFO_VENDEDOR: peopleQualification(data.vendedores),
   PARAGRAFO_COMPRADOR: peopleQualification(data.compradores),
   PARAGRAFO_IMOVEL: partsText(propertyParts(data.imovel)),

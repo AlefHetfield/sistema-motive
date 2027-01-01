@@ -104,6 +104,25 @@ test('imóvel: outro tipo e a descrição da matrícula no lugar do texto pronto
   assert.deepEqual(page.all('[role="option"]').map(item => item.textContent), ['Cartório Um', 'Cartório Dois'], 'sugere os cartórios dos contratos já gerados');
 });
 
+test('pagamento: só entra na folha o que tem valor', async () => {
+  const page = await open();
+  assert.doesNotMatch(page.sheet('valores'), /R\$|reservado/);
+  assert.equal(page.all('[data-field="valores.banco"], [data-field="valores.prazoDias"]').length, 0, 'banco e prazo são do financiamento');
+  await page.type('valores.valorImovel', '24000000');
+  assert.deepEqual(page.blanks('valores'), ['forma de pagamento']);
+  await page.type('valores.sinal', '500000');
+  assert.deepEqual(page.blanks('valores'), []);
+  assert.match(page.sheet('valores'), /R\$ 5\.000,00 \(cinco mil reais\), pagos ao vendedor como sinal;/);
+  assert.doesNotMatch(page.sheet('valores'), /FGTS|recursos próprios|financiamento|reservado|zero reais/);
+  await page.type('valores.financiamento', '23500000');
+  assert.equal(page.value('valores.banco'), 'Caixa Econômica Federal');
+  assert.match(page.sheet('valores'), /instituição financeira Caixa Econômica Federal ou outro/);
+  await page.type('valores.reservaDocumentacao', '900000');
+  assert.match(page.sheet('valores'), /será reservado o valor de R\$ 9\.000,00 \(nove mil reais\) do comprador/);
+  await page.type('valores.sinal', '');
+  assert.doesNotMatch(page.sheet('valores'), /como sinal/);
+});
+
 test('pagamento: mostra a diferença e fecha a conta em um clique', async () => {
   const page = await open({ draft: { data: full() } });
   assert.match(page.box('valores.soma').textContent, /A soma fecha/);

@@ -1,6 +1,7 @@
 import { Check } from 'lucide-react';
 import { SOURCES, paymentGap } from '../../utils/contractForm';
 import { closeGap } from '../../utils/contractFill';
+import { hasAmount } from '../../utils/contractText';
 import { money } from '../../utils/clientFormat';
 import Button from '../ui/Button';
 import { MoneyField, MoneyInput, SuggestField, TextField } from './fields';
@@ -47,13 +48,13 @@ export default function PaymentFields({ valores, onChange }) {
       </div>
       <div data-field="valores.soma" aria-live="polite" className="mt-3 min-h-9"><Gap valores={valores} gap={gap} onChange={onChange} /></div>
     </div>
-    <div className="grid gap-x-3 gap-y-4 sm:grid-cols-[minmax(0,1fr)_7rem]">
+    {hasAmount(valores.financiamento) && <div className="grid gap-x-3 gap-y-4 sm:grid-cols-[minmax(0,1fr)_7rem]">
       <SuggestField field="valores.banco" label="Banco do financiamento" value={valores.banco} onChange={set('banco')} options={BANKS} maxLength={100} />
       <TextField field="valores.prazoDias" label="Prazo (dias)" inputMode="numeric" maxLength={3} value={valores.prazoDias ? String(valores.prazoDias) : ''} onChange={value => onChange({ prazoDias: Number(value.replace(/\D/g, '')) })} />
-    </div>
+    </div>}
     <div className="sm:max-w-[16rem]">
       <MoneyField field="valores.reservaDocumentacao" label="Reserva para documentação" value={valores.reservaDocumentacao} onChange={set('reservaDocumentacao')} />
     </div>
-    <p className="!mt-1.5 text-[13px] leading-5 text-slate-600">ITBI e registro. Fica fora da soma do pagamento.</p>
+    <p className="!mt-1.5 text-[13px] leading-5 text-slate-600">ITBI e registro. Fica fora da soma do pagamento. Sem valor, não aparece no contrato.</p>
   </div>;
 }

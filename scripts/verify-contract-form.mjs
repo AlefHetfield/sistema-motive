@@ -38,6 +38,14 @@ test('sem pendências na tela, o servidor nunca recusa', () => {
   }
 });
 
+test('sem financiamento, banco e prazo não são pedidos', () => {
+  const data = edited(item => { Object.assign(item.valores, { financiamento: 0, recursosProprios: 360000, banco: '', prazoDias: 0 }); });
+  assert.deepEqual(contractProblems(data), []);
+  assert.ok(server(data));
+  delete data.valores.prazoDias;
+  assert.equal(normalizeAndValidateContractData(data).valores.prazoDias, 0, 'guarda um número, que a página sabe abrir de novo');
+});
+
 test('cada pendência diz de quem é e se falta ou está errada', () => {
   const data = edited(item => { item.vendedores.push(person('', { cpf: '111.111.111-11', ufRg: 'S1' })); });
   assert.deepEqual(contractProblems(data).map(({ field, owner, missing }) => [field, owner, missing]), [

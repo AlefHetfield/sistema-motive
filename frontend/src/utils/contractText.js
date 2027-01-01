@@ -62,6 +62,9 @@ export const currency = (value) => new Intl.NumberFormat('pt-BR', {
   minimumFractionDigits: 2,
 }).format(value).replace(/\u00a0/g, ' ');
 
+/** O contrato só cita o que tem valor: item do pagamento ou reserva zerada não aparece. */
+export const hasAmount = (value) => Math.round(Number(value) * 100) > 0;
+
 export const longDate = (isoDate, city) => {
   const [year, month, day] = isoDate.split('-').map(Number);
   return `${city}, ${day} de ${MONTHS[month - 1]} de ${year}.`;

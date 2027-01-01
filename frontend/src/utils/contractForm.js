@@ -1,5 +1,5 @@
 // As partes do contrato, o que falta em cada uma e o rascunho guardado no navegador.
-import { currency, integerToWords, longDate, moneyToWords } from './contractText.js';
+import { currency, hasAmount, integerToWords, longDate, moneyToWords } from './contractText.js';
 
 export const PARTS = [
   { id: 'vendedores', label: 'Vendedores', short: 'Vend.' },
@@ -76,8 +76,9 @@ export function contractProblems(data) {
   if (valores.valorImovel > 0 && Math.abs(gap) > 0.01) {
     add('valores', 'valores.soma', gap > 0 ? `${currency(gap)} no pagamento` : 'a soma do pagamento', gap > 0 ? `Faltam ${currency(gap)} para dar o valor do imóvel.` : `A soma passa ${currency(-gap)} do valor do imóvel.`, { missing: gap > 0 });
   }
-  if (empty(valores.banco)) add('valores', 'valores.banco', 'banco', 'Falta o banco.');
-  if (!Number.isInteger(valores.prazoDias) || valores.prazoDias < 1 || valores.prazoDias > 730) add('valores', 'valores.prazoDias', 'prazo do financiamento', 'Informe de 1 a 730 dias.', wrong);
+  const financed = hasAmount(valores.financiamento);
+  if (financed && empty(valores.banco)) add('valores', 'valores.banco', 'banco', 'Falta o banco.');
+  if (financed && (!Number.isInteger(valores.prazoDias) || valores.prazoDias < 1 || valores.prazoDias > 730)) add('valores', 'valores.prazoDias', 'prazo do financiamento', 'Informe de 1 a 730 dias.', wrong);
 
   if (empty(data.contrato.cidade)) add('contrato', 'contrato.cidade', 'cidade do contrato', 'Falta a cidade.');
   if (!validDate(data.contrato.data)) add('contrato', 'contrato.data', 'data do contrato', 'Informe uma data válida.', { missing: empty(data.contrato.data) });
@@ -119,7 +120,7 @@ export const paymentLines = valores => [
   [amount('fgts', valores), ', pagos através do FGTS;'],
   [amount('recursosProprios', valores), ', pagos através de recursos próprios;'],
   [amount('financiamento', valores), ', pagos através de financiamento bancário a ser obtido junto a instituição financeira ', { field: 'banco', text: valores.banco }, ' ou outro agente financeiro livremente escolhido pelos COMPRADOR(ES), com vencimento máximo em até ', { field: 'prazoDias', text: valores.prazoDias ? `${valores.prazoDias} (${integerToWords(valores.prazoDias)})` : '' }, ' dias a contar da assinatura do presente instrumento;'],
-];
+].filter(([{ field }]) => hasAmount(valores[field]));
 export const reserveLine = valores => ['A caráter de informação, será reservado o valor de ', amount('reservaDocumentacao', valores), ' do comprador para as despesas necessárias para registro e documentação do imóvel'];
 export const dateLine = contrato => (validDate(contrato.data) && contrato.cidade.trim() ? longDate(contrato.data, contrato.cidade.trim()) : '');
 
