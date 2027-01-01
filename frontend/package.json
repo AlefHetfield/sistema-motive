@@ -8,7 +8,7 @@
     "build": "vite build",
     "vercel-build": "vite build",
     "lint": "eslint .",
-    "test:simulator": "node scripts/verify-housing-simulator.mjs && node --test scripts/verify-simulator-page-rules.mjs scripts/verify-simulator-navigation.mjs",
+    "test:simulator": "node scripts/verify-housing-simulator.mjs && node --test scripts/verify-simulator-page-rules.mjs scripts/verify-simulator-navigation.mjs scripts/verify-simulator-city.mjs",
     "test:simulator:pdf": "node scripts/verify-housing-simulation-pdf.mjs",
     "test:dashboard": "node --test scripts/verify-dashboard-ui.mjs",
     "test:palette": "node --test scripts/verify-palette.mjs",

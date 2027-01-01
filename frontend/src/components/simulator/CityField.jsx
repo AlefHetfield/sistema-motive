@@ -1,4 +1,4 @@
-import { useId, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { MUNICIPAL_LIMITS } from '../../data/municipalLimits';
 import { wholeMoney } from '../../utils/simulatorForm';
 import { PROPERTY_CITY_PRIORITY } from '../properties/propertyConstants';
@@ -27,30 +27,52 @@ function findCities(query) {
     .slice(0, VISIBLE);
 }
 
-/** O município em um campo só: digitar parte do nome já encontra, com o teto do Minha Casa, Minha Vida ao lado. */
+/**
+ * O município em um campo só: digitar parte do nome já encontra, com o teto do Minha Casa, Minha Vida ao lado.
+ * Aberto, o campo fica vazio para a busca e a cidade escolhida aparece como dica. A lista não depende do foco: no celular ele
+ * se perde ao fechar o teclado ou ao tocar na lista, então ela só fecha ao escolher, ao tocar fora ou ao ir para outro campo.
+ */
 export default function CityField({ id, city, onChange, className, invalid, describedBy }) {
   const listId = useId();
+  const boxRef = useRef(null);
   const inputRef = useRef(null);
   // null: fechado, mostrando a cidade escolhida.
   const [query, setQuery] = useState(null);
   const [active, setActive] = useState(0);
   const open = query !== null;
-  // Ao entrar no campo a lista mostra as cidades da região, mesmo com uma cidade já escolhida.
-  const options = useMemo(() => (open ? findCities(query === cityText(city) ? '' : query) : []), [open, query, city]);
+  const options = useMemo(() => (open ? findCities(query) : []), [open, query]);
 
+  const show = () => { setQuery(''); setActive(0); };
   const close = () => { setQuery(null); setActive(0); };
+  const clear = () => { if (city) onChange({ uf: '', municipality: '' }); };
+  const type = value => {
+    // Fechado, o campo mostra a cidade: apagar o nome dela tira a cidade.
+    if (!open && !value.trim()) clear();
+    setQuery(value);
+    setActive(0);
+  };
   const choose = option => {
     onChange({ uf: option.uf, municipality: option.name });
     close();
   };
-  const type = value => {
-    setQuery(value);
-    setActive(0);
-    if (!value.trim() && city) onChange({ uf: '', municipality: '' });
+  const pick = option => {
+    // Sair do campo primeiro: fecha o teclado do celular, que senão ainda escreveria a palavra em andamento por cima.
+    inputRef.current.blur();
+    choose(option);
   };
+  useEffect(() => {
+    if (!open) {
+      // Fechou com o foco no campo (Enter ou Esc): digitar de novo troca o nome, não emenda nele.
+      if (document.activeElement === inputRef.current) inputRef.current.select();
+      return undefined;
+    }
+    const outside = event => { if (!boxRef.current.contains(event.target)) close(); };
+    document.addEventListener('pointerdown', outside, true);
+    return () => document.removeEventListener('pointerdown', outside, true);
+  }, [open]);
   const keydown = event => {
     if (!open) {
-      if (event.key === 'ArrowDown') { event.preventDefault(); setQuery(cityText(city)); }
+      if (event.key === 'ArrowDown') { event.preventDefault(); show(); }
       return;
     }
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
@@ -62,18 +84,19 @@ export default function CityField({ id, city, onChange, className, invalid, desc
     } else if (event.key === 'Escape') {
       event.preventDefault();
       close();
-    }
+    } else if ((event.key === 'Backspace' || event.key === 'Delete') && !query) clear();
   };
 
-  return <div className="relative">
+  return <div ref={boxRef} className="relative">
     <input ref={inputRef} id={id} type="text" role="combobox" autoComplete="off" spellCheck={false} aria-expanded={open} aria-controls={listId} aria-autocomplete="list" aria-invalid={invalid || undefined} aria-describedby={describedBy}
       aria-activedescendant={open && options[active] ? `${listId}-${active}` : undefined}
-      placeholder="Digite a cidade" value={open ? query : cityText(city)} className={className}
-      onFocus={event => { setQuery(cityText(city)); event.target.select(); }} onBlur={close} onChange={event => type(event.target.value)} onKeyDown={keydown} />
+      placeholder={cityText(city) || 'Digite a cidade'} value={open ? query : cityText(city)} className={className}
+      onFocus={show} onClick={() => { if (!open) show(); }} onBlur={event => { if (event.relatedTarget && !boxRef.current.contains(event.relatedTarget)) close(); }}
+      onChange={event => type(event.target.value)} onKeyDown={keydown} />
     {open && <ul id={listId} role="listbox" aria-label="Municípios" className="app-floating absolute left-0 top-full z-[70] mt-1.5 max-h-[21rem] w-80 max-w-[calc(100vw-1.5rem)] overflow-y-auto rounded-xl p-1.5 text-sm">
       {options.map((option, index) => <li key={`${option.uf}-${option.name}`} id={`${listId}-${index}`} role="option" aria-selected={index === active}
-        // O clique não pode tirar o foco do campo antes de escolher.
-        onPointerDown={event => event.preventDefault()} onClick={() => choose(option)} onPointerMove={() => setActive(index)}
+        // Rolar a lista com o dedo não fecha o teclado.
+        onPointerDown={event => event.preventDefault()} onClick={() => pick(option)} onPointerMove={event => { if (event.pointerType === 'mouse') setActive(index); }}
         className={`flex min-h-10 cursor-pointer items-center justify-between gap-3 rounded-lg px-2.5 py-1.5 ${index === active ? 'bg-primary/10' : ''}`}>
         <span className="min-w-0 font-medium text-slate-900">{option.name}, {option.uf}</span>
         <span className="shrink-0 text-xs tabular-nums text-slate-500">teto {wholeMoney(option.limit)}</span>
