@@ -21,7 +21,7 @@
     "test:prospects": "node scripts/verify-prospects-ui.mjs",
     "test:properties-workspace": "node scripts/verify-properties-workspace.mjs",
     "test:photo-download": "node --test scripts/verify-photo-download.mjs",
-    "test:photo-editor": "node --test scripts/verify-photo-enhance.mjs scripts/verify-photo-edit-store.mjs scripts/verify-watermark.mjs scripts/verify-photo-source.mjs scripts/verify-photo-selection.mjs scripts/verify-photo-geometry.mjs scripts/verify-photo-tools.mjs",
+    "test:photo-editor": "node --test scripts/verify-photo-enhance.mjs scripts/verify-photo-edit-store.mjs scripts/verify-watermark.mjs scripts/verify-photo-source.mjs scripts/verify-photo-selection.mjs scripts/verify-photo-geometry.mjs scripts/verify-photo-tools.mjs scripts/verify-photo-retouch.mjs scripts/verify-photo-desk.mjs scripts/verify-photo-page.mjs",
     "test:post-cover": "node --test scripts/verify-post-cover.mjs scripts/verify-cover-photos.mjs scripts/verify-post-covers-page.mjs",
     "test:property-listing-refresh": "node scripts/verify-property-listing-refresh-ui.mjs",
     "test:releases": "node scripts/verify-release-announcements.mjs",

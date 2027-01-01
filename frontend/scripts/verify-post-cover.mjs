@@ -340,6 +340,10 @@ test('trocar fotos, enquadrar e montar o carrossel', () => {
   assert.deepEqual(design.pages.slice(0, 3).map(page => page.key), ['b', 'd', 'c']);
   assert.equal(framePage(design, 'd', image, frame => ({ ...frame, z: 2 })).pages[1].frame.z, 2);
   assert.ok(!togglePage(design, 'd').pages.some(page => page.key === 'd'));
+
+  const named = startCarousel({ ...start, format: 'ca' }, files.map(file => (file.id === 'c' ? { ...file, room: 'Cozinha' } : file)));
+  assert.deepEqual(named.pages.slice(0, 3).map(page => page.label), ['', 'Cozinha', ''], 'o cômodo marcado no editor de fotos já vem na página');
+  assert.equal(togglePage(named, 'g', 'Sala').pages.at(-1).label, 'Sala');
 });
 
 test('capa avulsa volta com os textos deste navegador; rascunho estragado não atrapalha', () => {

@@ -5,7 +5,7 @@ import { INVALID_PHOTO_SOURCE, fetchPropertyPhoto, isGooglePhotosAlbumUrl, listP
 import { createPropertyListingRefresh } from './propertyListingRefresh.js';
 import { LAND_CONFIGURATION_TYPES, landConfigurationFromArea, withLandConfiguration } from './landConfiguration.js';
 import { postCoverResponse, postCoverSummary, sanitizePostCoverSettings } from './postCoverSettings.js';
-import { MAX_PHOTO_EDITS, analysisVersion, photoEditResponse, photoEditRow } from './propertyPhotoEdits.js';
+import { MAX_PHOTO_EDITS, analysisVersion, photoDeskSummaries, photoEditResponse, photoEditRow } from './propertyPhotoEdits.js';
 import { photoSelectionResponse, sanitizePhotoSelection } from './propertyPhotoSelection.js';
 
 const validPropertyId = value => /^[1-9]\d*$/.test(value) && Number.isSafeInteger(Number(value));
@@ -595,6 +595,26 @@ export function createPropertyRouter(prisma, requireAuth, { listingRefreshOption
   const photoEditList = async propertyId => (await prisma.propertyPhotoEdit.findMany({ where: { propertyId }, orderBy: { driveFileId: 'asc' } }))
     .map(photoEditResponse).filter(Boolean);
 
+  // Como estão as fotos de cada imóvel, para a entrada do editor.
+  router.get('/photo-desks', async (_req, res) => {
+    res.setHeader('Cache-Control', 'private, no-store');
+    try {
+      const [grades, redo, edited, selections] = await Promise.all([
+        prisma.propertyPhotoEdit.groupBy({ by: ['propertyId', 'grade'], _count: { _all: true } }),
+        prisma.propertyPhotoEdit.findMany({ where: { grade: 'redo' }, select: { propertyId: true, driveFileId: true } }),
+        prisma.propertyPhotoEdit.groupBy({ by: ['propertyId'], where: { settings: { not: Prisma.DbNull } }, _count: { _all: true }, _max: { updatedAt: true } }),
+        prisma.propertyPhotoSelection.findMany({ select: { propertyId: true, photos: true } }),
+      ]);
+      res.json({ desks: photoDeskSummaries({
+        grades: grades.map(({ propertyId, grade, _count }) => ({ propertyId, grade, count: _count._all })), redo,
+        edited: edited.map(({ propertyId, _count, _max }) => ({ propertyId, count: _count._all, updatedAt: _max.updatedAt })), selections,
+      }) });
+    } catch (error) {
+      console.error('Erro ao buscar o resumo das fotos:', error);
+      res.status(500).json({ error: 'Não foi possível buscar como estão as fotos dos imóveis.' });
+    }
+  });
+
   router.get('/:id/photo-edits', async (req, res) => {
     res.setHeader('Cache-Control', 'private, no-store');
     if (!validPropertyId(req.params.id)) return res.status(400).json({ error: 'ID do imóvel inválido.' });
@@ -649,7 +669,8 @@ export function createPropertyRouter(prisma, requireAuth, { listingRefreshOption
     }
   });
 
-  // Ordem e escolha das fotos do anúncio. selection: { order, hidden } ou null (volta à ordem da pasta).
+  // Ordem e escolha das fotos do anúncio. selection: { order, hidden, rooms? } ou null (volta à ordem da pasta).
+  // Tela aberta antes dos cômodos existirem grava sem `rooms`: os que já estavam guardados ficam.
   router.put('/:id/photo-selection', async (req, res) => {
     if (!validPropertyId(req.params.id)) return res.status(400).json({ error: 'ID do imóvel inválido.' });
     const id = Number(req.params.id);
@@ -659,6 +680,10 @@ export function createPropertyRouter(prisma, requireAuth, { listingRefreshOption
     try {
       const property = await prisma.property.findUnique({ where: { id }, select: { id: true } });
       if (!property) return res.status(404).json({ error: 'Imóvel não encontrado.' });
+      if (photos && !Object.hasOwn(value, 'rooms')) {
+        const { rooms } = sanitizePhotoSelection((await prisma.propertyPhotoSelection.findUnique({ where: { propertyId: id } }))?.photos) || {};
+        if (rooms) photos.rooms = rooms;
+      }
       if (!photos) {
         await prisma.propertyPhotoSelection.deleteMany({ where: { propertyId: id } });
         return res.json({ selection: null });

@@ -4,6 +4,7 @@
 // A análise e os ajustes são números simples, guardados no imóvel (a API usa as mesmas regras para conferir).
 import { safeFileName } from './photoDownload.js';
 import { estimatePerspective, sanitizeBlurs, sanitizeCrop } from './photoGeometry.js';
+import { sanitizeHeals, sanitizeLights } from './photoRetouch.js';
 
 export { estimatePerspective, rotationFill } from './photoGeometry.js';
 
@@ -47,7 +48,7 @@ const FINISH = ['con', 'clar', 'vib', 'sharp'];
 
 // Tamanhos de saída. "Portais" fica leve para subir em ZAP, Viva Real e OLX; "Alta" é para impressão e site.
 export const EXPORT_PRESETS = Object.freeze([
-  { id: 'portal', label: 'Portais e redes', detail: '1920 px · arquivo leve', maxSide: 1920, quality: 0.86 },
+  { id: 'portal', label: 'Portais e redes', detail: '1920 px, arquivo leve', maxSide: 1920, quality: 0.86 },
   { id: 'high', label: 'Alta qualidade', detail: 'até 4096 px', maxSide: 4096, quality: 0.92 },
 ]);
 
@@ -491,7 +492,7 @@ export function enhancePixels(pixels, analysis, { steps, adjust }, sky = null) {
 // Giro automático: o que combina com a perspectiva quando ela está ligada; nenhum com o "Endireitar" desligado.
 const autoRotation = (steps, analysis) => (steps.straight ? (steps.persp ? analysis?.keystoneRotation : analysis?.rotation) || 0 : 0);
 
-// crop e blurs (corte e áreas borradas): ver photoGeometry.js.
+// crop e blurs (corte e áreas borradas): ver photoGeometry.js. heals e lights (apagar e clarear um canto): ver photoRetouch.js.
 export const defaultSettings = analysis => ({
   steps: { bright: true, win: true, wb: true, straight: true, persp: false, sky: false },
   adjust: {
@@ -500,6 +501,8 @@ export const defaultSettings = analysis => ({
   },
   crop: null,
   blurs: [],
+  heals: [],
+  lights: [],
 });
 
 // O céu e a perspectiva só ligam quando a análise achou o que corrigir.
@@ -521,17 +524,19 @@ export function toggleStep(settings, analysis, stepId) {
 
 export const changeAdjustment = (settings, id, value) => ({ ...settings, adjust: { ...settings.adjust, [id]: value } });
 
-// Luz, cor, giro e perspectiva estão no automático? (O corte e as áreas borradas não contam.)
+// Luz, cor, giro e perspectiva estão no automático? (O corte, as áreas borradas e os retoques não contam.)
 export function isAutomatic(settings, analysis) {
   const base = defaultSettings(analysis);
   return Object.keys(base.steps).every(id => settings.steps[id] === base.steps[id])
     && Object.keys(base.adjust).every(id => Math.abs(settings.adjust[id] - base.adjust[id]) < 1e-9);
 }
-export const hasFraming = settings => Boolean(settings?.crop || settings?.blurs?.length);
+export const hasFraming = settings => Boolean(settings?.crop || settings?.blurs?.length || settings?.heals?.length || settings?.lights?.length);
 export const isDefaultSettings = (settings, analysis) => !hasFraming(settings) && isAutomatic(settings, analysis);
 
-// "Voltar ao automático": o corte e as áreas borradas ficam (uma placa borrada não pode reaparecer sem querer).
-export const resetToAutomatic = (settings, analysis) => ({ ...defaultSettings(analysis), crop: settings.crop || null, blurs: settings.blurs || [] });
+// O que é de cada foto e não vem do automático nem de outra foto.
+const framingOf = settings => ({ crop: settings.crop || null, blurs: settings.blurs || [], heals: settings.heals || [], lights: settings.lights || [] });
+// "Voltar ao automático": o corte, as áreas borradas e os retoques ficam (uma placa borrada não pode reaparecer sem querer).
+export const resetToAutomatic = (settings, analysis) => ({ ...defaultSettings(analysis), ...framingOf(settings) });
 
 // Ajustes e análise que vieram de fora (guardados no navegador): só os campos conhecidos, dentro dos limites.
 const finite = value => typeof value === 'number' && Number.isFinite(value);
@@ -565,12 +570,12 @@ export function sanitizeSettings(value, analysis) {
   const steps = Object.fromEntries(Object.keys(base.steps).map(id => [id, typeof value.steps?.[id] === 'boolean' ? value.steps[id] : base.steps[id]]));
   if (!analysis?.skyFound) steps.sky = false;
   const adjust = Object.fromEntries(ADJUSTMENTS.map(item => [item.id, finite(value.adjust?.[item.id]) ? clamp(value.adjust[item.id], item.min, item.max) : base.adjust[item.id]]));
-  return { steps, adjust, crop: sanitizeCrop(value.crop), blurs: sanitizeBlurs(value.blurs) };
+  return { steps, adjust, crop: sanitizeCrop(value.crop), blurs: sanitizeBlurs(value.blurs), heals: sanitizeHeals(value.heals), lights: sanitizeLights(value.lights) };
 }
 
 // "Usar nas outras fotos": vai o que a pessoa mudou em relação ao automático (+0,3 EV continua +0,3 EV), somado
 // ao automático de cada foto, que tem a própria vibração e definição. Cada foto continua com a própria inclinação,
-// a perspectiva, o corte, as áreas borradas e o céu como estavam (o céu azul de uma fachada não pinta o teto das
+// a perspectiva, o corte, as áreas borradas, os retoques e o céu como estavam (o céu azul de uma fachada não pinta o teto das
 // fotos internas).
 export function copySettings(source, sourceAnalysis, target, analysis) {
   const sourceBase = defaultSettings(sourceAnalysis);
@@ -582,7 +587,7 @@ export function copySettings(source, sourceAnalysis, target, analysis) {
   }));
   return {
     steps, adjust: { ...adjust, rot: autoRotation(steps, analysis), persp: target.adjust.persp, skyAmt: target.adjust.skyAmt },
-    crop: target.crop || null, blurs: target.blurs || [],
+    ...framingOf(target),
   };
 }
 
@@ -658,10 +663,10 @@ export function redoReasonsText(reasons) {
 // Número na ordem da pasta (os portais sobem nessa ordem) e o nome original, sem acentos: "AP-123 - 03 - sala.jpg".
 const withoutExtension = name => String(name || '').replace(/\.[a-z0-9]{2,5}$/i, '');
 
-// Sem index (foto fora do anúncio), sai sem número.
-export function enhancedPhotoName({ index = null, name, code = '' }) {
+// Sem index (foto fora do anúncio), sai sem número. Com o cômodo marcado no editor, ele entra no lugar do nome original.
+export function enhancedPhotoName({ index = null, name, code = '', room = '' }) {
   const number = Number.isInteger(index) ? String(index + 1).padStart(2, '0') : '';
-  return `${[code ? safeFileName(code) : '', number, safeFileName(withoutExtension(name), 'foto')].filter(Boolean).join(' - ')}.jpg`;
+  return `${[code ? safeFileName(code) : '', number, safeFileName(room || withoutExtension(name), 'foto')].filter(Boolean).join(' - ')}.jpg`;
 }
 
 // O .zip diz como as fotos saíram: com marca d'água, originais (sem edição) ou editadas.

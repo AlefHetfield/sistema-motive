@@ -124,15 +124,16 @@ export const frameSlot = (design, index, image, change) => {
   return { ...design, frames: { ...design.frames, [layout.id]: design.frames[layout.id].map((frame, position) => (position === index ? clampFrame(layout.slots[index], image, change(frame)) : frame)) } };
 };
 
-/** O carrossel aberto pela primeira vez já vem com as próximas fotos do anúncio. */
+/** O carrossel aberto pela primeira vez já vem com as próximas fotos do anúncio, com o cômodo marcado no editor de fotos. */
 export const startCarousel = (design, files) => (design.pages ? design : {
-  ...design, pages: files.filter(file => file.id !== design.slots[0]).slice(0, CAROUSEL_START).map(file => ({ key: file.id, label: '', frame: emptyFrame() })),
+  ...design, pages: files.filter(file => file.id !== design.slots[0]).slice(0, CAROUSEL_START).map(file => ({ key: file.id, label: file.room || '', frame: emptyFrame() })),
 });
 
-export function togglePage(design, key) {
+/** Põe ou tira a foto do carrossel. `label`: o nome com que ela entra. */
+export function togglePage(design, key, label = '') {
   const pages = design.pages || [];
   if (pages.some(page => page.key === key)) return { ...design, pages: pages.filter(page => page.key !== key) };
-  return pages.length >= MAX_CAROUSEL_PHOTOS ? design : { ...design, pages: [...pages, { key, label: '', frame: emptyFrame() }] };
+  return pages.length >= MAX_CAROUSEL_PHOTOS ? design : { ...design, pages: [...pages, { key, label, frame: emptyFrame() }] };
 }
 export const editPage = (design, key, change) => ({ ...design, pages: design.pages.map(page => (page.key === key ? { ...page, ...change } : page)) });
 export const framePage = (design, key, image, change) => ({ ...design, pages: design.pages.map(page => (page.key === key ? { ...page, frame: clampFrame(PAGE_SLOT, image, change(page.frame)) } : page)) });

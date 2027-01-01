@@ -39,6 +39,12 @@ export const driveLongSide = file => {
   const side = Math.max(Number(width) || 0, Number(height) || 0);
   return side > 0 ? side : null;
 };
+// Largura ÷ altura, para a foto já entrar na tela no formato certo. O Drive dá as medidas antes de girar (rotation: quartos de volta).
+export const driveAspect = file => {
+  const { width, height, rotation } = file?.imageMediaMetadata || {};
+  if (!(Number(width) > 0) || !(Number(height) > 0)) return null;
+  return Number(rotation) % 2 ? height / width : width / height;
+};
 
 // ===== Aviso entre abas =====
 const CHANNEL = 'motive:editor-fotos';

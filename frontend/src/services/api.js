@@ -401,6 +401,13 @@ export async function fetchPropertyDrivePreview(driveFolderUrl) {
     return response.json();
 }
 
+// Como estão as fotos de cada imóvel: [{ propertyId, ok, fix, redo, edited, updatedAt }].
+export async function fetchPhotoDesks() {
+    const response = await fetch(`${API_BASE_URL}/api/properties/photo-desks`, { credentials: 'include' });
+    if (!response.ok) throw await apiError(response, 'Falha ao buscar como estão as fotos dos imóveis.');
+    return (await response.json()).desks;
+}
+
 // Todas as capas guardadas: [{ propertyId, settings (sem legenda nem carrossel), updatedAt, updatedByName }].
 export async function fetchPostCovers() {
     const response = await fetch(`${API_BASE_URL}/api/properties/post-covers`, { credentials: 'include' });
@@ -452,7 +459,8 @@ export async function savePropertyPhotoSelection(propertyId, selection, { keepal
         method: 'PUT',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ selection }),
+        // Os cômodos vão sempre, mesmo vazios: sem eles, a API entende que é uma tela antiga e mantém os guardados.
+        body: JSON.stringify({ selection: selection && { rooms: {}, ...selection } }),
         keepalive,
     });
     if (!response.ok) throw await apiError(response, 'Falha ao guardar a ordem das fotos.');

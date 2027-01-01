@@ -169,9 +169,10 @@ export default function CoverEditor({ property, photos: source, saved: savedCove
   const choosePhoto = key => {
     if (!carousel) { change(current => putPhoto(current, activeSlot, key)); return; }
     const inside = pages.some(item => item.key === key);
-    const next = togglePage(design, key);
+    const room = files.find(file => file.id === key)?.room || '';
+    const next = togglePage(design, key, room);
     if (next === design) { notify.info(`O carrossel já tem ${pages.length} fotos, o máximo. Tire uma para colocar outra.`); return; }
-    change(current => togglePage(current, key));
+    change(current => togglePage(current, key, room));
     setOpenPage(inside ? 'capa' : key);
   };
 

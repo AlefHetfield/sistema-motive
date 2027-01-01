@@ -42,6 +42,12 @@ test('API guarda, devolve e apaga a ordem das fotos', async () => {
     const list = await (await fetch(`${base}/7/drive-photos`)).json();
     assert.deepEqual(list.selection.order, ['b', 'a'], 'a lista de fotos já traz a ordem');
 
+    // Cômodos: ficam com a ordem; tela antiga (sem `rooms`) não os apaga, e mandar vazio apaga.
+    const rooms = async selection => (await (await save(7, { selection })).json()).selection.rooms;
+    assert.deepEqual(await rooms({ order: ['a', 'b'], hidden: [], rooms: { a: 'Sala', b: '' } }), { a: 'Sala' });
+    assert.deepEqual(await rooms({ order: ['b', 'a'], hidden: [] }), { a: 'Sala' });
+    assert.equal(await rooms({ order: ['b', 'a'], hidden: [], rooms: {} }), undefined);
+
     assert.deepEqual(await (await save(7, { selection: null })).json(), { selection: null });
     assert.equal(rows.size, 0, 'ordem da pasta: não guarda nada');
     assert.equal((await (await fetch(`${base}/7/drive-photos`)).json()).selection, null);

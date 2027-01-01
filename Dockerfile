@@ -21,6 +21,7 @@ COPY --chown=node:node frontend/src/utils/matriculaStreets.js ./frontend/src/uti
 COPY --chown=node:node frontend/src/utils/photoEnhance.js ./frontend/src/utils/photoEnhance.js
 COPY --chown=node:node frontend/src/utils/photoDownload.js ./frontend/src/utils/photoDownload.js
 COPY --chown=node:node frontend/src/utils/photoGeometry.js ./frontend/src/utils/photoGeometry.js
+COPY --chown=node:node frontend/src/utils/photoRetouch.js ./frontend/src/utils/photoRetouch.js
 COPY --chown=node:node frontend/src/utils/photoSelection.js ./frontend/src/utils/photoSelection.js
 COPY --chown=node:node assets ./assets
 COPY --chown=node:node scripts ./scripts

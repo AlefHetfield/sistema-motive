@@ -13,7 +13,7 @@ globalThis.BroadcastChannel = class {
   postMessage(data) { channels.forEach(channel => channel !== this && channel.name === this.name && channel.onmessage?.({ data: structuredClone(data) })); }
   close() { channels.delete(this); }
 };
-const { announcePhotoEdits, driveLongSide, editFor, handPhotoToCover, needsAnalysis, onPhotoEditsChange, photoEditMap, takeCoverHandoff } = await import('../src/utils/photoEditStore.js');
+const { announcePhotoEdits, driveAspect, driveLongSide, editFor, handPhotoToCover, needsAnalysis, onPhotoEditsChange, photoEditMap, takeCoverHandoff } = await import('../src/utils/photoEditStore.js');
 
 const ANALYSIS = Object.freeze({
   blackPoint: 0.02, whitePoint: 0.9, gamma: 0.8, gains: [1, 1.05, 1.2], highlightRecovery: 0.3,
@@ -156,4 +156,14 @@ test('"Criar capa com esta foto" vale uma vez e só para o mesmo imóvel', () =>
 
   handPhotoToCover({ propertyId: '', lead: { kind: 'local', name: 'sala.jpg' } });
   assert.equal(takeCoverHandoff(null).lead.name, 'sala.jpg', 'sem imóvel nos dois lados');
+});
+
+test('a foto entra na mesa já na proporção certa, com o giro que o Drive informa', () => {
+  const size = (width, height, rotation) => driveAspect({ imageMediaMetadata: { width, height, rotation } });
+  assert.equal(size(4000, 2000), 2);
+  assert.equal(size(4000, 2000, 1), 0.5, 'foto em pé guardada deitada');
+  assert.equal(size(4000, 2000, 2), 2, 'de cabeça para baixo continua deitada');
+  assert.equal(size(0, 2000), null);
+  assert.equal(driveAspect({}), null);
+  assert.equal(driveAspect(undefined), null);
 });

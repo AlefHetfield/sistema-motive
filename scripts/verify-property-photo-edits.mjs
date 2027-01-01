@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import express from 'express';
 import { Prisma } from '@prisma/client';
 import { createPropertyRouter } from '../api/propertyRoutes.js';
-import { photoEditResponse, photoEditRow } from '../api/propertyPhotoEdits.js';
+import { photoDeskSummaries, photoEditResponse, photoEditRow } from '../api/propertyPhotoEdits.js';
 import { ANALYSIS_VERSION } from '../frontend/src/utils/photoEnhance.js';
 
 const ANALYSIS = Object.freeze({
@@ -48,6 +48,15 @@ test('a resposta só diz quem ajustou quando há ajuste', () => {
   const withSettings = photoEditResponse({ driveFileId: 'f1', analysis: ANALYSIS, settings: EDITED, updatedAt: at, updatedByName: 'Ana' });
   assert.equal(withSettings.updatedByName, 'Ana');
   assert.equal(withSettings.settings.adjust.exp, 0.5);
+});
+
+test('resumo dos imóveis: foto fora do anúncio não conta como "para refazer"', () => {
+  const desks = photoDeskSummaries({
+    grades: [{ propertyId: 1, grade: 'ok', count: 4 }, { propertyId: 1, grade: 'fix', count: 2 }, { propertyId: 1, grade: 'redo', count: 2 }, { propertyId: 2, grade: 'redo', count: 1 }],
+    redo: [{ propertyId: 1, driveFileId: 'a' }, { propertyId: 1, driveFileId: 'b' }, { propertyId: 2, driveFileId: 'c' }],
+    edited: [{ propertyId: 1, count: 3, updatedAt: '2026-12-20' }], selections: [{ propertyId: 1, photos: { order: ['a'], hidden: ['b'] } }, { propertyId: 2, photos: { order: [], hidden: ['c'] } }, { propertyId: 3, photos: null }],
+  });
+  assert.deepEqual(desks, [{ propertyId: 1, ok: 4, fix: 2, redo: 1, edited: 3, updatedAt: '2026-12-20' }, { propertyId: 2, ok: 0, fix: 0, redo: 0, edited: 0, updatedAt: null }]);
 });
 
 test('API guarda e lê os ajustes das fotos', async () => {

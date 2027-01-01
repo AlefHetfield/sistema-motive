@@ -13,7 +13,7 @@ const isBox = value => Boolean(value) && typeof value === 'object' && ['x', 'y',
 
 export const CROP_RATIOS = Object.freeze([
   { id: 'free', label: 'Livre', hint: 'Qualquer formato', value: null },
-  { id: '4:3', label: '4:3', hint: 'Portais (foto deitada)', value: 4 / 3 },
+  { id: '4:3', label: '4:3', hint: 'Padrão dos portais', value: 4 / 3 },
   { id: '16:9', label: '16:9', hint: 'Capa larga e vídeo', value: 16 / 9 },
   { id: '1:1', label: '1:1', hint: 'Quadrada', value: 1 },
   { id: '4:5', label: '4:5', hint: 'Feed do Instagram', value: 4 / 5 },

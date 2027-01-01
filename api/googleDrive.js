@@ -82,7 +82,7 @@ export const listDriveFolderImages = async folderUrl => {
   do {
     const response = await driveRequest('files', {
       q: `'${folderId}' in parents and trashed = false and mimeType contains 'image/'`,
-      fields: 'nextPageToken,files(id,name,mimeType,size,thumbnailLink,imageMediaMetadata(width,height))',
+      fields: 'nextPageToken,files(id,name,mimeType,size,thumbnailLink,imageMediaMetadata(width,height,rotation))',
       orderBy: 'name_natural',
       pageSize: '1000',
       supportsAllDrives: 'true',

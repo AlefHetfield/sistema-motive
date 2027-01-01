@@ -3,10 +3,13 @@
 // Mensagens: { id, type, payload } → { id, ok, result } ou { id, ok: false, error, code }.
 import { ANALYSIS_SIZE, SKY_MASK_SIZE, analyzePixels, defaultSettings, downscalePixels, enhancePixels, fitSize, skyMaskPixels } from '../utils/photoEnhance.js';
 import { blurPixels, blurRect, cropRect, geometryMatrix, renderSourceSide, rotationFill, warpPixels } from '../utils/photoGeometry.js';
+import { photoSignature } from '../utils/photoDesk.js';
+import { findHealSource, healBounds, healPhoto, lightBounds, lightPhoto } from '../utils/photoRetouch.js';
 import { watermarkRect } from '../utils/watermark.js';
 
 const PREVIEW_SIZE = 1600;
-const THUMB_SIZE = 320;
+const THUMB_SIZE = 400; // o mesmo da miniatura do Drive
+const HEAL_SEARCH_SIZE = 640; // foto em que se procura de onde copiar para apagar um objeto
 const KEEP_PREVIEWS = 3; // prévias abertas guardadas (cada uma tem uns 8 MB)
 const previews = new Map();
 let detail = null; // { key, canvas }: a foto aberta em resolução maior, para conferir de perto
@@ -50,6 +53,22 @@ function withBlurs(source, blurs) {
   return canvas;
 }
 
+// Apagar e clarear um canto, depois do borrado: o que está escondido não tem como ser copiado para outro lugar. `photo` só
+// é copiada se ainda não foi.
+function withRetouch(photo, settings) {
+  const blurred = withBlurs(photo, settings.blurs);
+  const { heals = [], lights = [] } = settings;
+  if (!heals.length && !lights.length) return blurred;
+  const { width: W, height: H } = photo;
+  const canvas = blurred === photo ? new OffscreenCanvas(W, H) : blurred;
+  const context = context2d(canvas);
+  if (blurred === photo) context.drawImage(photo, 0, 0);
+  const change = ({ x, y, width, height }, apply) => context.putImageData(apply(context.getImageData(x, y, width, height), { x, y, W, H }), x, y);
+  heals.forEach(heal => change(healBounds(W, H, heal), (pixels, region) => healPhoto(pixels, [heal], region)));
+  lights.forEach(light => change(lightBounds(W, H, light), (pixels, region) => lightPhoto(pixels, [light], region)));
+  return canvas;
+}
+
 function cropCanvas(canvas, crop) {
   if (!crop) return canvas;
   const { x, y, width, height } = cropRect(canvas.width, canvas.height, crop);
@@ -60,7 +79,7 @@ function cropCanvas(canvas, crop) {
 
 function renderCanvas(photo, analysis, settings) {
   const { width, height } = photo;
-  const source = withBlurs(photo, settings.blurs);
+  const source = withRetouch(photo, settings);
   const canvas = new OffscreenCanvas(width, height);
   const context = context2d(canvas);
   context.imageSmoothingQuality = 'high';
@@ -151,6 +170,33 @@ const handlers = {
     if (!preview) throw failure('A prévia desta foto foi fechada.', 'closed');
     const after = await createImageBitmap(original ? withBlurs(preview, settings.blurs) : renderCanvas(preview, analysis, settings));
     return { result: { after }, transfer: [after] };
+  },
+
+  // A foto da mesa de luz, a partir da miniatura: o resultado em JPG e o resumo que acha as fotos parecidas.
+  async thumb({ blob, analysis, settings, original = false }) {
+    const bitmap = await decode(blob);
+    const small = scaledCanvas(bitmap, THUMB_SIZE);
+    bitmap.close();
+    const signature = photoSignature(context2d(small).getImageData(0, 0, small.width, small.height));
+    const output = original ? withBlurs(small, settings.blurs) : renderCanvas(small, analysis, settings);
+    return { result: { blob: await output.convertToBlob({ type: 'image/jpeg', quality: 0.85 }), signature } };
+  },
+
+  // A foto aberta em cada estilo, bem pequena: [settings] → [ImageBitmap].
+  async styles({ key, analysis, options, size }) {
+    const preview = previews.get(key);
+    if (!preview) throw failure('A prévia desta foto foi fechada.', 'closed');
+    const small = scaledCanvas(preview, size);
+    const pictures = await Promise.all(options.map(settings => createImageBitmap(renderCanvas(small, analysis, settings))));
+    return { result: { pictures }, transfer: pictures };
+  },
+
+  // De onde copiar para apagar a área `box`, já com o borrado e o que foi apagado antes.
+  async healSource({ key, box, settings }) {
+    const preview = previews.get(key);
+    if (!preview) throw failure('A prévia desta foto foi fechada.', 'closed');
+    const small = withRetouch(scaledCanvas(preview, HEAL_SEARCH_SIZE), { blurs: settings.blurs, heals: settings.heals });
+    return { result: findHealSource(context2d(small).getImageData(0, 0, small.width, small.height), box) };
   },
 
   // Sem `analysis`, a foto é analisada aqui; sem `settings`, vai a correção automática (é o caso da capa de post).

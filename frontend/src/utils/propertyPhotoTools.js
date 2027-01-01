@@ -116,7 +116,7 @@ export async function downloadEnhancedPhotosZip({ property, files, edits, preset
       upcoming?.catch(() => {});
       try {
         const blob = await render(file, await current);
-        entries.push({ name: enhancedPhotoName({ index, name: file.name }), data: new Uint8Array(await blob.arrayBuffer()) });
+        entries.push({ name: enhancedPhotoName({ index, name: file.name, room: file.room }), data: new Uint8Array(await blob.arrayBuffer()) });
       } catch (error) {
         if (error?.name === 'AbortError' || error?.code === 'crashed') throw error;
         failed += 1;
