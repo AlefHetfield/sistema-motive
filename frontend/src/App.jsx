@@ -21,7 +21,7 @@ const MatriculaSearch = lazy(() => import('./pages/MatriculaSearch'));
 const Settings = lazy(() => import('./pages/Settings'));
 const HousingSimulator = lazy(() => import('./pages/HousingSimulator'));
 const Contracts = lazy(() => import('./pages/Contracts'));
-const PostCoverGenerator = lazy(() => import('./pages/PostCoverGenerator'));
+const PostCovers = lazy(() => import('./pages/PostCovers'));
 const PhotoEditor = lazy(() => import('./pages/PhotoEditor'));
 const PropertiesWorkspace = lazy(() => import('./pages/PropertiesWorkspace'));
 const Tasks = lazy(() => import('./pages/Tasks'));
@@ -56,7 +56,7 @@ const router = createBrowserRouter(createRoutesFromElements(
       <Route path="pdf-editor" element={<PdfEditor />} />
       <Route path="receipt-generator" element={<ReceiptGenerator />} />
       <Route path="contract-generator" element={<Contracts />} />
-      <Route path="capa-post" element={<PostCoverGenerator />} />
+      <Route path="capa-post" element={<PostCovers />} />
       <Route path="editor-fotos" element={<PhotoEditor />} />
       <Route path="properties-map" element={<PropertiesWorkspace />} />
       <Route path="simulador" element={<HousingSimulator />} />

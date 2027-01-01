@@ -4,7 +4,7 @@ import { parsePropertyImport } from './propertyImporter.js';
 import { INVALID_PHOTO_SOURCE, fetchPropertyPhoto, isGooglePhotosAlbumUrl, listPropertyPhotos, normalizePhotoSourceUrl, readPropertyPhotos } from './propertyPhotoSource.js';
 import { createPropertyListingRefresh } from './propertyListingRefresh.js';
 import { LAND_CONFIGURATION_TYPES, landConfigurationFromArea, withLandConfiguration } from './landConfiguration.js';
-import { postCoverResponse, sanitizePostCoverSettings } from './postCoverSettings.js';
+import { postCoverResponse, postCoverSummary, sanitizePostCoverSettings } from './postCoverSettings.js';
 import { MAX_PHOTO_EDITS, analysisVersion, photoEditResponse, photoEditRow } from './propertyPhotoEdits.js';
 import { photoSelectionResponse, sanitizePhotoSelection } from './propertyPhotoSelection.js';
 
@@ -683,6 +683,18 @@ export function createPropertyRouter(prisma, requireAuth, { listingRefreshOption
       return null;
     }
   };
+
+  // Todas as capas guardadas, para o mural de capas.
+  router.get('/post-covers', async (_req, res) => {
+    res.setHeader('Cache-Control', 'private, no-store');
+    try {
+      const records = await prisma.propertyPostCover.findMany({ orderBy: { updatedAt: 'desc' } });
+      res.json({ covers: records.map(postCoverSummary) });
+    } catch (error) {
+      console.error('Erro ao buscar as capas de post:', error);
+      res.status(500).json({ error: 'Não foi possível buscar as capas guardadas.' });
+    }
+  });
 
   // Última capa de post do imóvel: quem abrir a capa de novo continua de onde parou.
   router.get('/:id/post-cover', async (req, res) => {

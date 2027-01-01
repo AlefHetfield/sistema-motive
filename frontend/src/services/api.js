@@ -401,6 +401,13 @@ export async function fetchPropertyDrivePreview(driveFolderUrl) {
     return response.json();
 }
 
+// Todas as capas guardadas: [{ propertyId, settings (sem legenda nem carrossel), updatedAt, updatedByName }].
+export async function fetchPostCovers() {
+    const response = await fetch(`${API_BASE_URL}/api/properties/post-covers`, { credentials: 'include' });
+    if (!response.ok) throw await apiError(response, 'Falha ao buscar as capas guardadas.');
+    return (await response.json()).covers;
+}
+
 // Última capa de post montada para o imóvel ({ settings, updatedAt, updatedByName } ou null).
 export async function fetchPropertyPostCover(propertyId, { signal } = {}) {
     const response = await fetch(`${API_BASE_URL}/api/properties/${encodeURIComponent(propertyId)}/post-cover`, { credentials: 'include', signal });

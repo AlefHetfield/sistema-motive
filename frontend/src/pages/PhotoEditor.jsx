@@ -653,7 +653,7 @@ export default function PhotoEditor() {
       lead: current.source === 'drive' ? { kind: 'drive', driveId: current.driveId }
         : { kind: 'local', blob: current.file, name: current.name, edit: { analysis: current.analysis, settings: current.settings } },
     });
-    navigate(property ? `/capa-post?imovel=${property.id}` : '/capa-post');
+    navigate(property ? `/capa-post?imovel=${property.id}` : '/capa-post?avulsa=1');
   };
 
   // O ajuste da foto aberta vai para as outras já analisadas (como diferença do automático de cada uma). Desfazer
