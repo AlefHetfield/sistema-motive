@@ -11,5 +11,5 @@ export function formatPhone(value) {
 /** O número como vai sendo digitado ou colado: "+55 19…" perde o 55. */
 export const typePhone = value => formatPhone(phoneDigits(value) || value);
 
-/** A conversa com o número, já com o texto escrito. Sem número, o WhatsApp abre e a pessoa escolhe a conversa. */
-export const whatsappUrl = (phone, text = '') => `https://wa.me/${phone ? `55${phone}` : ''}${text ? `?text=${encodeURIComponent(text)}` : ''}`;
+/** A conversa com o número. */
+export const whatsappUrl = phone => `https://wa.me/55${phone}`;

@@ -6,7 +6,7 @@ const FOCUSABLE = 'button:not([disabled]), input:not([disabled]), select:not([di
 
 /**
  * Painel pequeno preso a um botão (`anchorRef`), por cima de tudo: não é cortado por colunas que rolam. Fecha com Esc
- * (devolvendo o foco), clique fora ou rolagem da página.
+ * (só ele, devolvendo o foco), clique fora ou rolagem da página.
  */
 export default function Popover({ anchorRef, label, onClose, align = 'left', className = 'w-72', children }) {
   const panelRef = useRef(null);
@@ -30,12 +30,13 @@ export default function Popover({ anchorRef, label, onClose, align = 'left', cla
   useEffect(() => {
     const anchor = anchorRef.current;
     const panel = panelRef.current;
-    (panel.querySelector('[data-autofocus]') || panel.querySelector(FOCUSABLE))?.focus({ preventScroll: true });
+    // No toque o foco fica onde está, para o teclado do celular não abrir nem fechar sozinho.
+    if (!window.matchMedia?.('(pointer: coarse)').matches) (panel.querySelector('[data-autofocus]') || panel.querySelector(FOCUSABLE))?.focus({ preventScroll: true });
     const close = () => closeRef.current();
     const outside = event => { if (!panel.contains(event.target) && !anchor?.contains(event.target)) close(); };
     const scrolled = event => { if (!panel.contains(event.target)) close(); };
     const keydown = event => {
-      if (event.key === 'Escape') {
+      if (event.key === 'Escape' && !event.defaultPrevented) {
         event.preventDefault();
         event.stopPropagation();
         close();
@@ -51,16 +52,18 @@ export default function Popover({ anchorRef, label, onClose, align = 'left', cla
     document.addEventListener('pointerdown', outside, true);
     window.addEventListener('scroll', scrolled, true);
     window.addEventListener('resize', close);
-    panel.addEventListener('keydown', keydown);
+    // No documento: o foco pode ter ficado no botão ou fora de tudo, e o Esc não pode chegar à janela de baixo.
+    document.addEventListener('keydown', keydown);
     return () => {
       document.removeEventListener('pointerdown', outside, true);
       window.removeEventListener('scroll', scrolled, true);
       window.removeEventListener('resize', close);
-      panel.removeEventListener('keydown', keydown);
+      document.removeEventListener('keydown', keydown);
     };
   }, [anchorRef]);
 
-  return createPortal(<div ref={panelRef} role="dialog" aria-label={label} data-popover className={`app-floating fixed z-[95] max-h-[calc(100dvh-1rem)] max-w-[calc(100vw-1rem)] overflow-y-auto rounded-xl ${className}`} style={{ left: place.left, top: place.top, visibility: place.ready ? 'visible' : 'hidden' }}>
+  // Até ter lugar, o painel fica transparente, e não invisível: o navegador não põe o foco no que está invisível.
+  return createPortal(<div ref={panelRef} role="dialog" aria-label={label} data-popover className={`app-floating fixed z-[95] max-h-[calc(100dvh-1rem)] max-w-[calc(100vw-1rem)] overflow-y-auto rounded-xl ${className}`} style={{ left: place.left, top: place.top, opacity: place.ready ? undefined : 0 }}>
     {children}
   </div>, document.body);
 }

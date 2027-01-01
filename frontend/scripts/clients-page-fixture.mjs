@@ -103,9 +103,10 @@ export async function openClients({ clients = [], url = '/clients', state = null
   })) define(name, value);
   if (view) localStorage.setItem('motive-clients-view', view);
   Object.entries(saved).forEach(([key, value]) => sessionStorage.setItem(key, value));
-  const copied = [];
-  Object.defineProperty(window.navigator, 'clipboard', { configurable: true, value: { writeText: async text => { copied.push(text); } } });
   window.HTMLElement.prototype.scrollIntoView = () => {};
+  // Como no navegador de verdade: o que está invisível não recebe o foco.
+  const { focus } = window.HTMLElement.prototype;
+  window.HTMLElement.prototype.focus = function focusVisible(options) { if (getComputedStyle(this).visibility !== 'hidden') focus.call(this, options); };
   const all = (selector, root = document) => [...root.querySelectorAll(selector)];
   // Medidas de mentira para arrastar: cada etapa da barra tem 100 px de largura; no quadro, cada etapa tem 100 px de altura.
   window.Element.prototype.getBoundingClientRect = function measure() {
@@ -148,7 +149,7 @@ export async function openClients({ clients = [], url = '/clients', state = null
   const row = name => all('[data-client-list] [data-client], [data-stage] [data-client]').find(element => element.textContent.includes(name));
   const tip = name => row(name).querySelector('button.lane-tip');
   return {
-    page, all, perform, close, button, labelled, click, copied, row, tip,
+    page, all, perform, close, button, labelled, click, row, tip,
     toasts: page.toasts, writes: page.writes,
     place: () => `${page.location.pathname}${page.location.search}`,
     // O "voltar" do celular, e a ida para outra tela pelo menu.

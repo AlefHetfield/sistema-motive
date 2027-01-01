@@ -34,7 +34,7 @@ Este é um CRM imobiliário full-stack com:
 4. Cria `ActivityLog` automático (action: `created`/`updated`/`status_changed`)
 5. A lista muda na hora e volta atrás se o servidor recusar ([useClients.js](frontend/src/hooks/useClients.js))
 
-**WhatsApp do cliente:** `telefone`, só os números com DDD (`phoneDigits`, em [leadOptions.js](frontend/src/utils/leadOptions.js)); o servidor recusa número sem DDD. Quem vem de Interessados já chega com ele. "Mandar andamento" tem dois textos: o do cliente ([clientMessage.js](frontend/src/utils/clientMessage.js), sem nomes internos de etapa, dias parados nem motivo da espera) e o do corretor (`progressText`, em [clientPath.js](frontend/src/utils/clientPath.js)). Etapa nova precisa de uma frase em `clientMessage.js`.
+**WhatsApp do cliente:** `telefone`, só os números com DDD (`phoneDigits`, em [leadOptions.js](frontend/src/utils/leadOptions.js)); o servidor recusa número sem DDD. Quem vem de Interessados já chega com ele. Na ficha, tocar no número abre a conversa.
 
 **Voltar do celular:** em Clientes, Interessados, Imóveis (com Engenharias e Captação), Tarefas e Agenda, tudo o que abre por cima da página é uma camada no histórico do navegador ([useLayers.js](frontend/src/hooks/useLayers.js)). "Voltar" fecha só a de cima, e quem sai da página e volta encontra a ficha aberta.
 - Abra e feche sempre pelo `useLayers`, nunca com um `useState` à parte. Um hook por tela: o navegador só faz uma pergunta de descarte por vez. As três abas de Imóveis recebem o mesmo `layers` de [PropertiesWorkspace.jsx](frontend/src/pages/PropertiesWorkspace.jsx).

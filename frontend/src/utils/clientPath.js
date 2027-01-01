@@ -111,21 +111,6 @@ export function resumeLabel(client, today) {
   return day === today ? { text: 'Retomar hoje', due: true } : { text: `Retomar em ${dateBR(client.dataRetomada)}`, due: false };
 }
 
-/** Texto do andamento, para mandar ao corretor. Sem CPF, sem valores e sem observações. */
-export function progressText(client, now = new Date()) {
-  const next = nextStage(client);
-  const age = daysLabel(stageDays(client, now));
-  const place = [client.imovel, client.cidade].filter(Boolean).join(', ');
-  return [
-    `*${client.nome || 'Cliente'}*`,
-    place && `Imóvel: ${place}`,
-    `Etapa: ${stageName(client)}${age ? ` (${age})` : ''}`,
-    client.emEspera && `Em espera: ${client.motivoEspera || 'motivo não informado'}${client.dataRetomada ? `, retomada prevista para ${dateBR(client.dataRetomada)}` : ''}`,
-    next && `Próxima etapa: ${next.finish ? 'assinatura do contrato' : next.stage}`,
-    client.dataAssinaturaContrato && clientTab(client) !== 'active' && `Contrato assinado em ${dateBR(client.dataAssinaturaContrato)}`,
-  ].filter(Boolean).join('\n');
-}
-
 /** Quanto tempo o cliente ficou na etapa que cada mudança encerrou: Map do id da atividade para `{ days, stage }`. */
 export function stageStays(activities) {
   const moves = activities.filter(item => item.action === 'created' || (item.statusDepois && item.statusAntes !== item.statusDepois))

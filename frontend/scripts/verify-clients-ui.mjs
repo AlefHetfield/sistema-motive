@@ -201,16 +201,13 @@ run('arquivar e restaurar pedem confirmação', { url: '/clients?tab=signed' }, 
   assert.deepEqual(page.names(), ['Fred Exemplo']);
 });
 
-run('a ficha passa de um cliente a outro, copia o andamento e avança a etapa', {}, async page => {
+run('a ficha passa de um cliente a outro e avança a etapa', {}, async page => {
   await page.click(page.row('Bento').querySelector('.path-side'));
   const sheet = () => page.drawer('client-sheet');
   const title = () => document.querySelector('#client-sheet-title').textContent;
   assert.equal(title(), 'Bento Exemplo');
   assert.match(sheet().textContent, /2 de 4/);
   assert.match(sheet().textContent, /Comissão líquida estimada\s*R\$\s6\.000,00/);
-  await page.click(page.all('[aria-label="Ações de Bento Exemplo"]', sheet())[0]);
-  await page.click('Copiar andamento');
-  assert.equal(page.copied[0], '*Bento Exemplo*\nImóvel: CA0001\nEtapa: Aguardando Conformidade (há 18 dias)\nPróxima etapa: Conforme - Ag. Contrato');
   await page.click(page.button('Passar para Conforme - Ag. Contrato', sheet()));
   assert.equal(page.writes.at(-1).status, 'Conforme - Ag. Contrato');
   await page.click('Próximo cliente');
@@ -220,6 +217,43 @@ run('a ficha passa de um cliente a outro, copia o andamento e avança a etapa', 
   assert.equal(title(), 'Caio Exemplo');
   assert.ok(page.labelled('Cliente anterior').disabled);
   assert.ok(page.button('Concluir o processo', sheet()));
+});
+
+// O clique de verdade deixa o foco no botão; o do navegador simulado, não. A ficha recebe o foco no quadro seguinte ao que abre.
+const openMenu = async (page, label) => {
+  await page.perform(() => new Promise(resolve => window.requestAnimationFrame(resolve)));
+  const button = page.all('[aria-haspopup="dialog"]', page.drawer('client-sheet')).find(element => element.getAttribute('aria-label').startsWith(label));
+  button.focus();
+  await page.click(button);
+  return button;
+};
+const menu = () => document.querySelector('[data-popover]');
+
+run('Esc num menu da ficha fecha só o menu; outro Esc fecha a ficha', {}, async page => {
+  await page.click('Bento Exemplo');
+  for (const label of ['Ações de', 'Etapa']) {
+    const button = await openMenu(page, label);
+    assert.ok(menu().contains(document.activeElement), `${label}: o foco entra no menu`);
+    await page.key('Escape');
+    assert.equal(menu(), null);
+    assert.ok(page.drawer('client-sheet'), `${label}: a ficha continua aberta`);
+    assert.ok(document.activeElement === button, `${label}: o foco volta ao botão`);
+  }
+  await openMenu(page, 'Ações de');
+  document.activeElement.blur();
+  await page.key('Escape');
+  assert.ok(!menu() && page.drawer('client-sheet'), 'também depois de clicar num texto do menu');
+  await page.key('Escape');
+  assert.equal(page.drawer('client-sheet'), null);
+});
+
+run('no toque, abrir um menu não mexe no foco, para o teclado não abrir nem fechar sozinho', { mobile: true }, async page => {
+  window.matchMedia = query => ({ matches: query === '(pointer: coarse)', addEventListener() {}, removeEventListener() {} });
+  await page.click('Bento Exemplo');
+  const button = await openMenu(page, 'Ações de');
+  assert.ok(menu() && document.activeElement === button);
+  await page.key('Escape');
+  assert.ok(!menu() && page.drawer('client-sheet'));
 });
 
 run('as observações se escrevem na ficha', {}, async page => {
@@ -530,45 +564,6 @@ run('depois de cadastrar, "Abrir ficha" leva ao cliente novo, e voltar volta par
 });
 
 // WhatsApp, preencher na ficha e cadastro incompleto -----------------------------------
-const whatsapp = () => { const link = [...document.querySelectorAll('a')].find(element => element.textContent === 'Abrir no WhatsApp'); return new URL(link.href); };
-
-run('o andamento vai para o cliente em palavras simples e para o corretor com as etapas', { clients: [client('Bento Exemplo', 'Aguardando Conformidade', { statusSince: ago(18), telefone: '19999990001', imovel: 'CA0001' })] }, async page => {
-  await page.click('Bento Exemplo');
-  await page.click('Mandar andamento');
-  assert.equal(whatsapp().pathname, '/5519999990001');
-  const text = whatsapp().searchParams.get('text');
-  assert.match(text, /^Olá, Bento! Aqui é da Motive Imóveis\./);
-  assert.match(text, /\*O processo está na conferência final do banco\.\*\nPróximo passo: preparação do contrato pelo banco\./);
-  assert.doesNotMatch(text, /Conformidade|18 dias/);
-  await page.type(page.dialog().querySelector('textarea'), 'Oi, tudo certo?');
-  await page.click('Para o corretor');
-  assert.equal(whatsapp().pathname, '/', 'o corretor é escolhido no WhatsApp');
-  assert.match(whatsapp().searchParams.get('text'), /Etapa: Aguardando Conformidade \(há 18 dias\)/);
-  await page.click('Para o cliente');
-  assert.equal(whatsapp().searchParams.get('text'), 'Oi, tudo certo?', 'o que a pessoa mudou não se perde');
-  await page.click('Copiar');
-  assert.equal(page.copied.at(-1), 'Oi, tudo certo?');
-  assert.equal(page.writes.length, 0);
-});
-
-run('o WhatsApp que faltava é guardado ao abrir a conversa', {}, async page => {
-  await page.click('Ações de Ana Exemplo');
-  await page.click('Mandar andamento no WhatsApp');
-  const phone = () => page.dialog().querySelector('input[type="tel"]');
-  const open = () => page.click(page.all('a').find(element => element.textContent === 'Abrir no WhatsApp'));
-  assert.equal(whatsapp().pathname, '/');
-  await page.type(phone(), '99999-0001');
-  await open();
-  assert.match(page.dialog().textContent, /Complete o número com o DDD\./);
-  assert.equal(page.writes.length, 0);
-  await page.type(phone(), '+55 19 99999-0001');
-  assert.equal(phone().value, '(19) 99999-0001');
-  assert.equal(whatsapp().pathname, '/5519999990001');
-  await open();
-  assert.equal(page.writes.at(-1).telefone, '19999990001');
-  assert.equal(page.dialog(), undefined);
-});
-
 run('o que falta se preenche na própria ficha', {}, async page => {
   await page.click('Bento Exemplo');
   const sheet = () => page.drawer('client-sheet');

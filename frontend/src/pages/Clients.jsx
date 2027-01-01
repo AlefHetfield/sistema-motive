@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Columns3, Plus, Route, SearchX, Trash2, UserRoundPlus } from 'lucide-react';
 import { toast } from 'sonner';
-import copyText from '../components/agenda/copyText';
 import ClientBoard from '../components/clients/ClientBoard';
 import { FilterChips, FiltersButton, QuickFilters, SortButton } from '../components/clients/ClientFilters';
 import ClientForm from '../components/clients/ClientForm';
@@ -10,7 +9,6 @@ import ClientRows from '../components/clients/ClientRows';
 import ClientSheet from '../components/clients/ClientSheet';
 import ClientTotals from '../components/clients/ClientTotals';
 import PathHeader from '../components/clients/PathHeader';
-import ProgressDialog from '../components/clients/ProgressDialog';
 import ClientCommissionReport from '../components/ClientCommissionReport';
 import ClientTrashModal from '../components/ClientTrashModal';
 import CompleteProcessModal from '../components/CompleteProcessModal';
@@ -32,7 +30,7 @@ import { PAYMENTS } from '../utils/clientFormat';
 import { readClientsLink, withoutClientsLink } from '../utils/clientLinks';
 import { clientTotals, clientView, CLIENT_TABS, EMPTY_FILTERS, FILTER_LABELS, filterValueLabel, NEEDS_COMMISSION, sortsFor, tabCounts } from '../utils/clientList';
 import { loadListView, saveListView } from '../utils/clientListView';
-import { PATHS, progressText, stageFields, stagePatch } from '../utils/clientPath';
+import { PATHS, stageFields, stagePatch } from '../utils/clientPath';
 import { moveClientToTrash, trashConfirmation } from '../utils/clientTrash';
 import { NO_SIGNED_STAGE_LABEL } from '../utils/signedStage';
 import '../components/clients/path.css';
@@ -78,7 +76,7 @@ export default function Clients() {
   useEffect(() => saveListView(sessionStorage, user?.id, { tab, query, filters, quick, phase, sorts }), [user?.id, tab, query, filters, quick, phase, sorts]);
   // Quem acabou de ir para a lixeira não tem mais ficha, mesmo antes de a lista chegar de novo.
   const [trashed, setTrashed] = useState([]);
-  // Janela por cima: { kind: 'finish' | 'pause' | 'send' | 'property' | 'confirm' | 'trash' | 'report', … }.
+  // Janela por cima: { kind: 'finish' | 'pause' | 'property' | 'confirm' | 'trash' | 'report', … }.
   const { dialog, clientId, editId } = layers;
 
   const list = useMemo(() => clients || [], [clients]);
@@ -156,7 +154,6 @@ export default function Clients() {
   });
   // Um campo preenchido na ficha: o erro volta para o campo, que continua aberto.
   const fill = (client, patch) => change(client, patch, { quiet: true });
-  const savePhone = (client, telefone) => change(client, { telefone }, { message: `WhatsApp de ${named(client)} salvo.`, failure: 'O WhatsApp não foi salvo' });
   const notes = (client, text) => change(client, { observacoes: text }, { message: 'Observações salvas.', failure: 'As observações não foram salvas' });
   const finish = async (client, day) => {
     await change(client, { status: 'Assinado-Movido', dataAssinaturaContrato: utcDay(day) }, { quiet: true, message: `Contrato assinado. ${named(client)} passou para Assinados.` });
@@ -173,8 +170,6 @@ export default function Clients() {
   const actions = {
     open: client => layers.open(client.id),
     edit: client => layers.edit(client.id),
-    copy: client => copyText(progressText(client)),
-    send: client => layers.openDialog({ kind: 'send', client }),
     property: id => layers.openDialog({ kind: 'property', propertyId: id }),
     stage: moveTo, pay, notes, fill, resume,
     finish: client => layers.openDialog({ kind: 'finish', client }),
@@ -252,7 +247,6 @@ export default function Clients() {
     {loaded && (layers.isNew || editing) && <ClientForm key={editing?.id || 'new'} client={editing} draft={editing ? null : layers.lead} clients={list} onSave={submit} onClose={layers.closeForm} onUnsaved={layers.setUnsaved} onOpenClient={client => layers.formToClient(client.id)} />}
     {dialog?.kind === 'finish' && <CompleteProcessModal client={dialog.client} onClose={layers.closeDialog} onConfirm={finish} />}
     {dialog?.kind === 'pause' && <PauseClientModal client={dialog.client} onClose={layers.closeDialog} onConfirm={pause} />}
-    {dialog?.kind === 'send' && <ProgressDialog client={find(dialog.client.id) || dialog.client} onPhone={phone => savePhone(dialog.client, phone)} onClose={layers.closeDialog} />}
     {dialog?.kind === 'property' && <PropertyDetailsModal propertyId={dialog.propertyId} onClose={layers.closeDialog} />}
     {dialog?.kind === 'trash' && <ClientTrashModal canPurge={isAdmin} onClose={layers.closeDialog} onChange={reload} />}
     {dialog?.kind === 'report' && <ClientCommissionReport clients={dialog.clients} scope={dialog.scope} onClose={layers.closeDialog} />}

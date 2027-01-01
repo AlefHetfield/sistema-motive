@@ -1,44 +1,15 @@
-// WhatsApp do cliente, mensagem do andamento, nomes parecidos e o que a tela de Clientes guarda.
+// WhatsApp do cliente, nomes parecidos e o que a tela de Clientes guarda.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { missingFields, similarNames } from '../src/utils/clientList.js';
 import { cleanListView, loadListView, saveListView, START_VIEW } from '../src/utils/clientListView.js';
-import { clientProgressText } from '../src/utils/clientMessage.js';
-import { ACTIVE_CLIENT_STATUSES } from '../src/utils/clientStatus.js';
 import { formatPhone, typePhone, whatsappUrl } from '../src/utils/phone.js';
-import { SIGNED_STAGES } from '../src/utils/signedStage.js';
-
-const now = new Date('2027-01-01T15:00:00Z');
-const client = more => ({ id: 1, nome: 'Ana Paula Exemplo', status: 'Aprovado', imovel: 'CA0001', corretor: 'Bia', responsavel: 'Lia', cpf: '52998224725', valorFinanciado: 187654, observacoes: 'Anotação interna', ...more });
-const body = more => clientProgressText(client(more), now);
 
 test('o telefone aparece com DDD e vira endereço do WhatsApp', () => {
   assert.equal(formatPhone('19999990001'), '(19) 99999-0001');
   assert.equal(formatPhone(null), '');
   assert.equal(typePhone('+55 (19) 99999-0001'), '(19) 99999-0001');
   assert.equal(whatsappUrl('19999990001'), 'https://wa.me/5519999990001');
-  assert.equal(whatsappUrl('', 'Olá & até já'), 'https://wa.me/?text=Ol%C3%A1%20%26%20at%C3%A9%20j%C3%A1');
-});
-
-test('a mensagem do cliente', () => {
-  assert.equal(body(), 'Olá, Ana! Aqui é da Motive Imóveis.\n\nPassando para contar como está o seu financiamento:\n*O seu crédito foi aprovado.*\nPróximo passo: pedido de avaliação do imóvel ao banco.\n\nQualquer dúvida, é só responder esta mensagem.');
-  assert.match(body({ nome: '' }), /^Olá! Aqui/);
-  assert.match(body({ status: 'Assinando Contrato' }), /pronto para a assinatura\.\*\nPróximo passo: registro do contrato no cartório\./);
-  assert.match(body({ status: 'Assinado-Movido', dataAssinaturaContrato: '2026-12-20T00:00:00.000Z' }), /\*O seu contrato foi assinado em 20\/12\/2026\. Parabéns!\*\nPróximo passo: registro do contrato no cartório\./);
-  assert.doesNotMatch(body({ status: 'Assinado-Movido', etapaPosAssinatura: 'Garantia Conforme' }), /Próximo passo/);
-});
-
-test('toda etapa tem uma frase própria, sem os nomes internos nem dados do cadastro', () => {
-  const all = [...ACTIVE_CLIENT_STATUSES.map(status => body({ status })), ...SIGNED_STAGES.map(etapaPosAssinatura => body({ status: 'Assinado-Movido', etapaPosAssinatura }))];
-  assert.equal(new Set(all).size, all.length);
-  for (const text of all) assert.doesNotMatch(text, /nesta etapa:|undefined|null|onformidade|nconforme|Ag\.|Garantia|Exigência|Engenharia|187|529|Anotação|CA0001|Bia|Lia/);
-});
-
-test('em espera, diz que está em pausa, sem o motivo', () => {
-  const waiting = { emEspera: true, motivoEspera: 'Restrição no nome', observacaoEspera: 'Interno' };
-  assert.match(body({ ...waiting, dataRetomada: '2027-01-15T00:00:00.000Z' }), /\*O seu processo está em pausa, com retomada prevista para 15\/01\/2027\.\*/);
-  assert.match(body({ ...waiting, dataRetomada: '2026-12-15T00:00:00.000Z' }), /\*O seu processo está em pausa\.\*/, 'data que já passou não vai');
-  assert.doesNotMatch(body(waiting), /Restrição|Interno|Próximo/);
 });
 
 test('nomes parecidos', () => {

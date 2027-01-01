@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { ArrowRight, ChevronLeft, ChevronRight, FilePenLine, MessageCircle, PenLine, PlayCircle, X } from 'lucide-react';
+import { ArrowRight, ChevronLeft, ChevronRight, FilePenLine, PenLine, PlayCircle, X } from 'lucide-react';
 import useRemoteList from '../../hooks/useRemoteList';
 import { fetchClientActivities, fetchClientContracts, fetchClientSimulations } from '../../services/api';
 import { clientCreatedLabel } from '../../utils/clientAvatar';
@@ -69,11 +69,11 @@ export default function ClientSheet({ client, clients, place, tab, onTab, mobile
 
   const header = mobile ? <header className="process-band flex shrink-0 items-start gap-1 py-1.5 pl-5 pr-2">
     <h2 id="client-sheet-title" className="font-wide line-clamp-2 min-w-0 flex-1 self-center text-[17px] font-semibold leading-6 text-white [overflow-wrap:anywhere]">{client.nome || 'Cliente sem nome'}</h2>
-    <button type="button" className={iconButton} onClick={() => actions.send(client)} aria-label="Mandar andamento no WhatsApp"><MessageCircle size={20} aria-hidden="true" /></button><ClientMenu client={client} actions={actions} className={iconButton} />{close}
+    <ClientMenu client={client} actions={actions} className={iconButton} />{close}
   </header> : <header className="process-band shrink-0 px-5 pb-4 pt-2 sm:px-6">
     <div className="-mx-2 flex items-center justify-between gap-2">
       {place.total > 1 && place.index >= 0 ? <div className="flex items-center text-[13px] text-marca-200"><button type="button" className={iconButton} disabled={place.index === 0} onClick={place.previous} aria-label="Cliente anterior" title="Cliente anterior"><ChevronLeft size={20} aria-hidden="true" /></button><span className="tabular-nums">{place.index + 1} de {place.total}</span><button type="button" className={iconButton} disabled={place.index === place.total - 1} onClick={place.next} aria-label="Próximo cliente" title="Próximo cliente"><ChevronRight size={20} aria-hidden="true" /></button></div> : <span />}
-      <div className="flex items-center"><button type="button" className={`${iconButton} !w-auto gap-2 px-3 text-sm font-semibold`} onClick={() => actions.send(client)} title="Mandar andamento no WhatsApp"><MessageCircle size={18} aria-hidden="true" />Mandar andamento</button><button type="button" className={iconButton} onClick={() => actions.edit(client)} aria-label="Editar cadastro" title="Editar cadastro"><FilePenLine size={18} aria-hidden="true" /></button><ClientMenu client={client} actions={actions} showEdit={false} className={iconButton} />{close}</div>
+      <div className="flex items-center"><button type="button" className={iconButton} onClick={() => actions.edit(client)} aria-label="Editar cadastro" title="Editar cadastro"><FilePenLine size={18} aria-hidden="true" /></button><ClientMenu client={client} actions={actions} showEdit={false} className={iconButton} />{close}</div>
     </div>
     <h2 id="client-sheet-title" className="font-wide mt-1 text-xl font-semibold leading-7 text-white [overflow-wrap:anywhere]">{client.nome || 'Cliente sem nome'}</h2>
     {clientCreatedLabel(client.createdAt) && <p className="text-[13px] leading-5 text-marca-200">{clientCreatedLabel(client.createdAt).replace(' · ', ', em ')}</p>}

@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { ACTIVE_CLIENT_STATUSES } from '../src/utils/clientStatus.js';
 import { stalledCount } from '../src/utils/clientStatusAge.js';
 import { SIGNED_STAGES } from '../src/utils/signedStage.js';
-import { clientTab, daysLabel, doneSegments, nextStage, pathState, pathStep, phaseAt, progressText, resumeLabel, SCALES, stageDays, stageFields, stageName, stagePatch, stageStays } from '../src/utils/clientPath.js';
+import { clientTab, daysLabel, doneSegments, nextStage, pathState, pathStep, phaseAt, resumeLabel, SCALES, stageDays, stageFields, stageName, stagePatch, stageStays } from '../src/utils/clientPath.js';
 import { clientTotals, clientView, EMPTY_FILTERS, filterOptions, groupByMonth, NEEDS_COMMISSION, NO_STAGE, paymentText, sameCpf, sortClients, sortsFor, tabCounts } from '../src/utils/clientList.js';
 import { isValidCPF } from '../src/utils/cpf.js';
 import { maskMoney, moneyFromNumber, parseMoney } from '../src/utils/moneyInput.js';
@@ -90,13 +90,6 @@ test('a retomada avisa quando chega o dia', () => {
   assert.deepEqual(label('2026-12-31'), { text: 'Retomar hoje', due: true });
   assert.deepEqual(label('2026-12-20'), { text: 'Retomada atrasada, era 20/12/2026', due: true });
   assert.equal(label(null).due, false);
-});
-
-test('o andamento copiado não leva CPF, valores nem observações', () => {
-  const text = progressText(client('Aguardando Conformidade', { nome: 'Ana Exemplo', imovel: 'CA0001', cidade: 'Sumaré', cpf: '52998224725', valorFinanciado: 187654, comissaoEstimada: '4321', observacoes: 'Anotação interna', statusSince: ago(18) }), now);
-  assert.equal(text, '*Ana Exemplo*\nImóvel: CA0001, Sumaré\nEtapa: Aguardando Conformidade (há 18 dias)\nPróxima etapa: Conforme - Ag. Contrato');
-  assert.match(progressText(client('Assinando Contrato'), now), /Próxima etapa: assinatura do contrato/);
-  assert.match(progressText(client('Aprovado', { emEspera: true, motivoEspera: 'Viagem', dataRetomada: '2027-01-05T00:00:00.000Z' }), now), /Em espera: Viagem, retomada prevista para 05\/01\/2027$/);
 });
 
 test('o histórico diz quanto tempo o cliente ficou em cada etapa', () => {

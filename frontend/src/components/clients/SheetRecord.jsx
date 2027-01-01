@@ -86,7 +86,7 @@ export default function SheetRecord({ client, clients, mobile, showMoney, isAdmi
   return <div className="divide-y divide-slate-200">
     {client.emEspera && <div className="pb-5"><Waiting client={client} onResume={actions.resume} /></div>}
     <Notes client={client} onSave={actions.notes} />
-    <Section title="Contato" action={mobile && <Button variant="ghost" size="sm" className="-mr-3 max-lg:h-11" onClick={() => actions.send(client)}>Mandar andamento</Button>}>
+    <Section title="Contato">
       <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
         {fact('telefone', 'WhatsApp', { copy: phone, children: phone && <a href={whatsappUrl(client.telefone)} target="_blank" rel="noreferrer" title="Abrir a conversa" className="whitespace-nowrap rounded-sm text-primary underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">{phone}</a> })}
         {fact('cpf', 'CPF', { copy: cpf, notice: repeated, children: cpf })}
