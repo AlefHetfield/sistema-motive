@@ -1,13 +1,14 @@
 // src/utils/taxCalculations.js
 
 /**
- * Constantes de cálculo para o ano de 2025.
- * O ideal é que estes valores venham de uma configuração ou API no futuro.
+ * Valores de cada ano. Quando saírem o teto do INSS e a tabela de IR de 2027, entram aqui e em `getParametrosPorAno`.
  */
 export const SALARIO_MINIMO_2025 = 1518.00;
 export const TETO_INSS_2025 = 8157.41;
 export const SALARIO_MINIMO_2026 = 1621.00;
 export const TETO_INSS_2026 = 8475.55;
+// Decreto nº 13.219, de 23/12/2026.
+export const SALARIO_MINIMO_2027 = 1743.00;
 export const ALIQUOTA_INSS_PROLABORE = 0.11;
 
 export const TABELA_IRPF_2025 = [
@@ -26,18 +27,21 @@ export const TABELA_IRPF_2026 = [
     { max: Infinity, rate: 0.275, deduction: 908.73 }
 ];
 
+// `anoTabela`: de que ano são o teto do INSS e a tabela de IR usados.
 const getParametrosPorAno = (ano) => {
     if (ano >= 2026) {
         return {
-            salarioMinimo: SALARIO_MINIMO_2026,
+            salarioMinimo: ano >= 2027 ? SALARIO_MINIMO_2027 : SALARIO_MINIMO_2026,
             tetoInss: TETO_INSS_2026,
-            tabelaIr: TABELA_IRPF_2026
+            tabelaIr: TABELA_IRPF_2026,
+            anoTabela: 2026
         };
     }
     return {
         salarioMinimo: SALARIO_MINIMO_2025,
         tetoInss: TETO_INSS_2025,
-        tabelaIr: TABELA_IRPF_2025
+        tabelaIr: TABELA_IRPF_2025,
+        anoTabela: 2025
     };
 };
 
