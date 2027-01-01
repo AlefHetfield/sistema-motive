@@ -17,7 +17,8 @@
 .receipt-stub, .receipt-slip { position: relative; min-width: 0; }
 .receipt-stub { padding: 1.5rem 1rem 1.75rem; background: var(--stub); }
 .receipt-part + .receipt-part { margin-top: 1.75rem; }
-.receipt-gross input { height: 3.5rem; padding-left: 3rem !important; font-size: 1.625rem !important; letter-spacing: -.01em; }
+/* Mais forte que a regra geral do celular, que põe todo campo em 16px. */
+.receipt-book .receipt-stub .receipt-gross input { height: 3.5rem; padding-left: 3rem !important; font-size: 1.625rem !important; letter-spacing: -.01em; }
 .receipt-gross span > span { font-size: 1rem; }
 .receipt-piece { display: grid; grid-template-columns: 15px minmax(0, 1fr) auto; align-items: baseline; gap: 0 10px; color: var(--color-text-secondary); font-variant-numeric: tabular-nums; }
 .receipt-piece[data-main] { color: var(--color-text-primary); font-size: 1rem; font-weight: 600; }
