@@ -199,6 +199,8 @@ model Property {
   latitude              Float?
   longitude             Float?
   lastAvailabilityCheck DateTime?
+  previousPrice         Float?    // o preço antes de baixar; null quando não baixou
+  priceDroppedAt        DateTime?
   createdById           Int?
   createdByName         String?
   createdAt             DateTime @default(now())

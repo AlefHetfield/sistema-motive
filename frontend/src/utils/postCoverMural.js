@@ -1,7 +1,7 @@
 // O mural de capas: cada imóvel em um grupo, com o que mais precisa de atenção primeiro.
+import { OFFERED_STATUSES } from '../components/properties/propertyConstants.js';
 import { emptyFrame, formatCoverPrice, propertyCoverValues } from './postCover.js';
 
-const OFFERED = ['Disponível', 'Com engenharia'];
 const plain = value => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
 /** O valor do cadastro não é mais o da capa guardada. */
@@ -23,7 +23,7 @@ export function coverGroups(properties, covers, query = '') {
   for (const property of properties) {
     if (!matchesSearch(property, query)) continue;
     const cover = byId.get(property.id) || null;
-    const offered = OFFERED.includes(property.status);
+    const offered = OFFERED_STATUSES.includes(property.status);
     if (cover) groups[offered && priceChanged(property, cover) ? 'outdated' : 'ready'].push({ property, cover });
     else if (offered) groups.missing.push({ property, cover: null });
   }

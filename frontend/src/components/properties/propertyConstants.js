@@ -1,4 +1,6 @@
 export const PROPERTY_STATUSES = ['Disponível', 'Com engenharia', 'Em negociação', 'Indisponível', 'Confirmando disponibilidade'];
+// À venda: o que se oferece a um interessado, se publica e se fotografa.
+export const OFFERED_STATUSES = ['Disponível', 'Com engenharia'];
 
 // A partir desta idade (ou nunca confirmada) a disponibilidade precisa ser revisada.
 export const AVAILABILITY_REVIEW_DAYS = 15;

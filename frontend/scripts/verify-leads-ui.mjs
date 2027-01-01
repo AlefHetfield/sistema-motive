@@ -229,3 +229,77 @@ run('a ficha de quem não existe mais fecha sozinha', { url: '/interessados?lead
   assert.equal(page.place(), '/interessados');
   assert.equal(page.names().length, 4);
 });
+
+const forSale = (id, more = {}) => ({ ...house, id, code: `CA-${id}`, title: `Casa ${id}`, bedrooms: 3, parkingSpaces: 2, area: 90, status: 'Disponível', photoUrl: 'https://exemplo.test/foto.jpg', previousPrice: null, priceDroppedAt: null, createdAt: ago(60), ...more });
+const stock = [
+  forSale(1), forSale(2, { createdAt: ago(2) }), forSale(3, { price: 330000, previousPrice: 350000, priceDroppedAt: ago(1) }), forSale(4, { createdAt: ago(40) }), forSale(5, { createdAt: ago(50) }), forSale(6, { createdAt: ago(55) }),
+  forSale(7, { price: 365000 }), forSale(8, { bedrooms: 2 }), forSale(9, { city: 'Campinas' }), forSale(10, { status: 'Indisponível' }),
+];
+const offers = page => page.all('[data-offer]', page.drawer('lead-sheet')).map(item => page.plain(item));
+
+run('a lista diz quantos imóveis servem e quantos são novidade', { properties: stock }, async page => {
+  assert.match(page.plain(page.row('Ana Exemplo')), /6 imóveis servem2 novidades/);
+  assert.doesNotMatch(page.plain(page.row('Caio Exemplo')), /serve|novidade/, 'quem não disse o que procura não combina com tudo');
+});
+
+run('a ficha mostra os que servem, as novidades primeiro, e o que falta nos que quase servem', { properties: stock }, async page => {
+  await page.click('Ana Exemplo');
+  const shown = offers(page);
+  assert.equal(shown.length, 6, 'quatro que servem e os dois que quase servem');
+  assert.match(shown[0], /R\$ 340\.000.*Novo.*CA-2, Casa 2.*Jardim Exemplo, Sumaré/);
+  assert.match(shown[1], /R\$ 330\.000.*Baixou R\$ 20 mil.*CA-3, Casa 3/);
+  assert.match(shown[4], /CA-7.*R\$ 15 mil acima|CA-8.*1 quarto a menos/);
+  await page.click('Ver os outros 2');
+  assert.equal(offers(page).length, 8);
+  assert.ok(offers(page).some(text => /Chamou a atenção.*CA-1,/.test(text)));
+  const link = page.button('Mandar CA-2 para Ana Exemplo no WhatsApp');
+  assert.match(link.href, /^https:\/\/wa\.me\/5519999990001\?text=Ol%C3%A1%2C%20Ana!/);
+  assert.match(decodeURIComponent(link.href), /combina com o que você procura[\s\S]*Casa 2[\s\S]*Jardim Exemplo, Sumaré/);
+  assert.doesNotMatch(decodeURIComponent(link.href), /Rua Exemplo/);
+  assert.match(decodeURIComponent(page.button('Mandar CA-7 para Ana Exemplo no WhatsApp').href), /chega perto do que você procura/);
+  await page.click('Registrar contato');
+  await page.click('Em 3 dias');
+  await page.submit();
+  assert.doesNotMatch(page.plain(page.row('Ana Exemplo')), /novidade/, 'contato feito: não há mais novidade');
+});
+
+run('muitos imóveis aparecem de dez em dez', { properties: Array.from({ length: 20 }, (_, index) => forSale(index + 1)) }, async page => {
+  await page.click('Ana Exemplo');
+  assert.equal(offers(page).length, 4);
+  await page.click('Ver mais 10');
+  assert.equal(offers(page).length, 14);
+  await page.click('Ver os outros 6');
+  assert.equal(offers(page).length, 20);
+});
+
+run('sem saber o que a pessoa procura, a ficha pede para anotar', { properties: stock }, async page => {
+  await page.click('Caio Exemplo');
+  assert.equal(offers(page).length, 0);
+  await page.click('Anotar o que procura');
+  assert.ok(page.drawer('lead-form'));
+});
+
+run('a ficha diz o que falta para acertar mais, e quando nada serve', { properties: stock, leads: [lead(1, 'Ana Exemplo', { cities: ['Paulínia'] })] }, async page => {
+  await page.click('Ana Exemplo');
+  assert.match(page.plain(page.drawer('lead-sheet')), /Nenhum imóvel à venda serve agora/);
+  assert.match(page.plain(page.drawer('lead-sheet')), /anote também tipo e valor máximo/);
+});
+
+run('quem desistiu ainda vê o que serviria; quem virou cliente, não', { properties: stock, leads: [lead(1, 'Ana Exemplo', { cities: ['Campinas'], stage: 'LOST', lostReason: 'Não temos o que procura', closedAt: ago(1) }), lead(2, 'Eva Exemplo', { cities: ['Campinas'], stage: 'WON', clientId: 3, closedAt: ago(1) })] }, async page => {
+  await page.click(page.tab('Desistiram'));
+  await page.click('Ana Exemplo');
+  assert.equal(offers(page).length, 1);
+  await page.click('Fechar');
+  await page.click(page.tab('Viraram clientes'));
+  await page.click('Eva Exemplo');
+  assert.doesNotMatch(page.plain(page.drawer('lead-sheet')), /Imóveis que servem/);
+});
+
+run('se os imóveis não carregam, a lista continua e a ficha deixa tentar de novo', { properties: null }, async page => {
+  assert.equal(page.names().length, 4);
+  await page.click('Ana Exemplo');
+  assert.match(page.plain(page.drawer('lead-sheet')), /Os imóveis não carregaram/);
+  page.page.properties = stock;
+  await page.click('Tentar de novo');
+  assert.equal(offers(page).length, 6);
+});

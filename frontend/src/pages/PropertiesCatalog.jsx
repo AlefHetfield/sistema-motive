@@ -23,7 +23,8 @@ import RefreshListingsModal from '../components/properties/RefreshListingsModal'
 import ResultsBar from '../components/properties/ResultsBar';
 import { PROPERTY_CITY_PRIORITY, propertyCityColor } from '../components/properties/propertyConstants';
 import { hasCoordinates, initialFilters, loadCatalogView, needsConfirmation, PRICE_BANDS, priceBandOf, priceBandsLabel, priceFilterNumber, PROPERTIES_LINK_USED, propertiesInArea, propertyFilter, propertyGaps, readPropertiesLink, saveCatalogView, setFilter, sortProperties, togglePriceBand } from '../utils/propertyMapView';
-import { geocodePropertyPlace } from '../services/api';
+import { leadsFor, worthTelling } from '../utils/leadMatch';
+import { fetchLeads, geocodePropertyPlace } from '../services/api';
 
 const currency = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 });
 const plural = (count, singular, pluralForm) => `${count} ${Number(count) === 1 ? singular : pluralForm}`;
@@ -251,6 +252,16 @@ export default function PropertiesCatalog({ active = true, layers, onOpenEnginee
     }
   };
 
+  // O imóvel já está salvo: se os interessados não carregarem, só não há aviso. `inSheet`: a ficha dele está aberta, com os nomes.
+  const tellWhoWants = async (property, inSheet) => {
+    const { leads } = await fetchLeads().catch(() => ({ leads: [] }));
+    const count = leadsFor(property, leads).filter(item => !item.reason).length;
+    if (!count) return;
+    const message = `${count === 1 ? '1 interessado procura' : `${count} interessados procuram`} um imóvel assim.`;
+    if (inSheet) toast(`${message} Veja na ficha.`, { duration: 8000 });
+    else toast(message, { duration: 8000, action: { label: 'Ver quem', onClick: () => { if (layers.has('property')) replace({ property: property.id }); else openSheet(property); } } });
+  };
+
   const openForm = (location = null) => show({ kind: 'form', property: null, location }, ['filters', 'peek']);
   const createAtLocation = location => { setLocatedAddress(null); openForm(location); };
   const submitForm = async form => {
@@ -266,6 +277,7 @@ export default function PropertiesCatalog({ active = true, layers, onOpenEnginee
     // O cadastro novo dá lugar ao imóvel: voltar não reabre o formulário.
     if (editing) closeDialog(); else if (showsMap) swapDialog({ kind: 'peek', propertyId: saved.id }); else openSheet(saved);
     toast.success(editing ? 'Imóvel atualizado.' : hiddenByFilters ? 'Imóvel cadastrado. Os filtros foram limpos para mostrá-lo.' : 'Imóvel cadastrado.');
+    if (worthTelling(editing, saved)) void tellWhoWants(saved, Boolean(editing) || !showsMap);
   };
   const confirmDelete = async () => {
     const { property } = dialog;

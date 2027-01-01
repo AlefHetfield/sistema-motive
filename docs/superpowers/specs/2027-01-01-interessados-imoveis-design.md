@@ -12,6 +12,7 @@ passa a responder, nos dois sentidos: **o que eu ofereço a esta pessoa?** e **a
 - Lote e terreno são o mesmo tipo. Em terreno e comercial, quartos não contam. Cidade ignora acento, maiúsculas e "/SP".
 - **Quase serve**: uma única diferença, sempre dita: até 10% acima do valor, 1 quarto a menos, ou um dado que falta no cadastro
   do imóvel ("sem preço"). Tipo ou cidade diferente não entra.
+  Vêm do mais perto do pedido ao cadastro incompleto, e as listas longas abrem de 10 em 10.
 
 ## Onde aparece
 - **Ficha do interessado**, "Imóveis que servem": foto, preço, onde fica, e o WhatsApp já com os dados do imóvel. Depois, "Quase

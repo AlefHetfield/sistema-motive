@@ -11,6 +11,7 @@ import Button from '../ui/Button';
 import StatusBadge from '../ui/StatusBadge';
 import useDialog from '../ui/useDialog';
 import PhotoDownloadMenu from './PhotoDownloadMenu';
+import PropertyLeads from './PropertyLeads';
 import PropertyMetric from './PropertyMetric';
 import PropertyPhotoHealth from './PropertyPhotoHealth';
 import PropertyPhotoViewer from './PropertyPhotoViewer';
@@ -147,6 +148,7 @@ export default function PropertySheet({ property, active, picked, isFavoriteUpda
       </div>
     </div>
     <div className="mt-2 divide-y divide-slate-100 border-t border-slate-100">
+      <PropertyLeads property={property} showOwner={user?.role === 'ADM'} />
       {property.description && <Fold title="Descrição do anúncio" open><p className="whitespace-pre-wrap break-words">{property.description}</p></Fold>}
       {canManageEngineerings && <PropertyEngineeringSummary property={property} onOpen={onOpenEngineering} onCreate={onCreateEngineering} revision={engineeringRevision} active={active} />}
       {(land || property.captador) && <Fold title="Outros dados" open>

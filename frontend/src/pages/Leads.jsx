@@ -19,6 +19,7 @@ import useLayers from '../hooks/useLayers';
 import useLeads from '../hooks/useLeads';
 import useMobileLayout from '../hooks/useMobileLayout';
 import { clientDraft, contactDay, leadTab, leadView, LEAD_TABS, samePhone } from '../utils/leadList';
+import { isLooking, offersFor } from '../utils/leadMatch';
 import { OPEN_STAGES, STAGE_LABELS } from '../utils/leadOptions';
 import { loadView, savedChoice, savedText, saveView } from '../utils/savedView';
 import { taskToday } from '../utils/taskDates';
@@ -43,7 +44,7 @@ export default function Leads() {
   const { user, canAccessClients } = useAuth();
   const mobile = useMobileLayout();
   const navigate = useNavigate();
-  const { leads, owners, error, reload, save, contact, remove } = useLeads();
+  const { leads, owners, properties, error, reload, save, contact, remove } = useLeads();
   // A tela volta como a pessoa a deixou.
   const [start] = useState(() => loadView(sessionStorage, VIEW_KEY, user?.id, cleanView));
   const [tab, setTab] = useState(start.tab);
@@ -62,6 +63,7 @@ export default function Leads() {
   const isAdmin = user?.role === 'ADM';
   const view = useMemo(() => leadView(list, { tab, stage, owner, query, today }), [list, tab, stage, owner, query, today]);
   const twins = useMemo(() => samePhone(list), [list]);
+  const offers = useMemo(() => Object.fromEntries(properties.items ? list.filter(isLooking).map(lead => [lead.id, offersFor(lead, properties.items)]) : []), [list, properties.items]);
   const [openLead, editing] = [openId, editId].map(id => list.find(lead => lead.id === id) || null);
   const adding = params.get('new') === '1';
   // A ficha ou o cadastro de quem não está mais na lista: fecha.
@@ -130,12 +132,12 @@ export default function Leads() {
       ? <div role="alert" className="flex flex-wrap items-center justify-between gap-2 bg-red-50 px-4 py-2 text-sm text-red-700 lg:px-7">A lista pode estar desatualizada: {error}<Button size="sm" variant="secondary" onClick={reload}>Atualizar</Button></div>
       : <EmptyState icon={SearchX} title="Não foi possível abrir os interessados" description={error} action={<Button onClick={reload}>Tentar de novo</Button>} className="m-4 lg:mx-7 lg:my-6" />)}
     {!loaded && !error && <Skeleton />}
-    {loaded && view.total > 0 && <LeadRows groups={view.groups} today={today} showOwner={isAdmin} twins={twins} actions={actions} />}
+    {loaded && view.total > 0 && <LeadRows groups={view.groups} today={today} showOwner={isAdmin} twins={twins} offers={offers} actions={actions} />}
     {loaded && view.total === 0 && <EmptyState icon={filtering ? SearchX : UserRoundPlus} className="m-4 lg:mx-7 lg:my-6"
       title={filtering ? 'Ninguém com estes filtros' : EMPTY_TAB[tab].title} description={filtering ? 'Tire um filtro ou busque por outra palavra.' : EMPTY_TAB[tab].description}
       action={filtering ? <Button variant="secondary" onClick={clear}>Limpar tudo</Button> : tab === 'open' && <Button onClick={create}>Novo interessado</Button>} />}
 
-    {openLead && <LeadSheet key={`sheet-${openLead.id}`} lead={openLead} twin={twins[openLead.id]} owners={owners} canConvert={canAccessClients()} actions={actions} onClose={() => goBack({ lead: null })} />}
+    {openLead && <LeadSheet key={`sheet-${openLead.id}`} lead={openLead} twin={twins[openLead.id]} owners={owners} properties={properties} canConvert={canAccessClients()} actions={actions} onClose={() => goBack({ lead: null })} />}
     {loaded && (adding || editing) && <LeadForm key={`form-${editing?.id || 'new'}`} lead={editing} leads={list} owners={owners} userId={user.id} onSave={submit} onClose={closeForm} onUnsaved={layers.setUnsaved} onOpen={actions.open} />}
     {dialog?.kind === 'contact' && <ContactDialog lead={dialog.lead} onSave={fields => talked(dialog.lead, fields)} onUnsaved={layers.setUnsaved} onClose={closeDialog} />}
     {dialog?.kind === 'lost' && <LostDialog lead={dialog.lead} onSave={fields => lost(dialog.lead, fields)} onClose={closeDialog} />}

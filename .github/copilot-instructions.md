@@ -38,6 +38,8 @@ Este é um CRM imobiliário full-stack com:
 
 **WhatsApp do cliente:** `telefone`, só os números com DDD (`phoneDigits`, em [leadOptions.js](frontend/src/utils/leadOptions.js)); o servidor recusa número sem DDD. Quem vem de Interessados já chega com ele. Na ficha, tocar no número abre a conversa.
 
+**Interessados e Imóveis:** o que serve a quem é decidido só em [leadMatch.js](frontend/src/utils/leadMatch.js), na tela, com a lista de interessados que a API já limita por pessoa. Conta só o que a pessoa disse; "quase serve" é uma única diferença, sempre escrita. Novidade é o imóvel cadastrado, ou que baixou de preço, depois do último contato. A queda fica em `previousPrice` e `priceDroppedAt`: toda gravação nova de preço passa por `priceDrop` ([propertyPriceDrop.js](api/propertyPriceDrop.js)).
+
 **Voltar do celular:** em Clientes, Interessados, Imóveis (com Engenharias e Captação), Tarefas e Agenda, tudo o que abre por cima da página é uma camada no histórico do navegador ([useLayers.js](frontend/src/hooks/useLayers.js)). "Voltar" fecha só a de cima, e quem sai da página e volta encontra a ficha aberta.
 - Abra e feche sempre pelo `useLayers`, nunca com um `useState` à parte. Um hook por tela: o navegador só faz uma pergunta de descarte por vez. As três abas de Imóveis recebem o mesmo `layers` de [PropertiesWorkspace.jsx](frontend/src/pages/PropertiesWorkspace.jsx).
 - Ficha com endereço (`push`): `?client=`, `?lead=`, `?task=`, `?event=`, `?property=`. Janela sem endereço (`openDialog`): o `kind` de cada uma está no comentário da página. Uma janela que dá lugar a outra usa `swapDialog`, para "voltar" não passar por ela.

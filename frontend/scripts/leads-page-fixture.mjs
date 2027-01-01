@@ -18,7 +18,7 @@ const API = {
   saveLead: '(id,data)=>page().save(id,data)',
   registerLeadContact: '(id,contact)=>page().contact(id,contact)',
   deleteLead: 'id=>page().remove(id)',
-  fetchProperties: 'async()=>page().properties',
+  fetchProperties: 'async()=>{const list=page().properties;if(!list)throw Error("Sem imóveis");return list;}',
 };
 const STUBS = {
   FancySelect: 'import React from "react";export default function Select({options=[],value,onChange,ariaLabel}){return React.createElement("select",{value,onChange:event=>onChange(options.find(item=>String(item.value)===event.target.value).value),"aria-label":ariaLabel},options.map(item=>React.createElement("option",{key:item.value,value:item.value},item.label)));}',
@@ -48,7 +48,7 @@ const pageBundle = () => {
   return bundle;
 };
 
-/** `now`: a hora do relógio da página. `owners`: quem pode atender (só administradores recebem). `refusal`: o servidor recusa as gravações. */
+/** `now`: a hora do relógio da página. `owners`: quem pode atender (só administradores recebem). `refusal`: o servidor recusa as gravações. `properties: null`: os imóveis não carregam. */
 export async function openLeads({ leads = [], owners = [], user = { id: 1, role: 'ADM' }, now, mobile = false, properties = [], events = {}, failure = '', refusal = '', url, before, saved = {} }) {
   const dom = new JSDOM('<!doctype html><html><body><div id="root"></div></body></html>', { url: 'http://localhost:5173/interessados', pretendToBeVisual: true });
   const descriptors = new Map();

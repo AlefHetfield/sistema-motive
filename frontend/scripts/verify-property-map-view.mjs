@@ -72,6 +72,7 @@ const fixtures = {
   usePropertyPhotos: 'export const downloadProgressLabel = () => ""; export default function usePhotos() { return { gallery: globalThis.__mapWorld.gallery || [], driveGallery: [] }; }',
   PropertyEngineeringSummary: 'export default function Summary() { return null; }',
   api: `const server = globalThis.__mapServer;
+    export const fetchLeads = async () => ({ leads: [], owners: [] });
     export const fetchProperties = async () => { if (server.down) throw new Error('Servidor fora do ar.'); return server.properties; };
     export const fetchPropertyDrivePhotos = async id => { server.driveCalls.push(id); return { files: server.drive[id] || [], selection: null }; };
     export const propertyDriveThumbUrl = id => 'thumb:' + id;

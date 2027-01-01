@@ -12,24 +12,24 @@
 - Falha ao buscar os imóveis não derruba a lista de interessados, e vice-versa.
 
 ## 1. Queda de preço na API
-- [ ] `prisma/schema.prisma` e migração `20270101140000_add_property_price_drop`: `previousPrice Float?`, `priceDroppedAt DateTime?`.
-- [ ] `priceDrop(before, price)` em `api/propertyPriceDrop.js`, usada no `PUT /:id` e no `propertyData` da atualização pelo site.
-- [ ] `GET /api/properties?view=offers`: só os à venda, só os campos que a tela usa (sem proprietário, endereço exato fica para a ficha).
-- [ ] Teste: `scripts/verify-lead-matches.mjs`.
+- [x] `prisma/schema.prisma` e migração `20270101140000_add_property_price_drop`: `previousPrice Float?`, `priceDroppedAt DateTime?`.
+- [x] `priceDrop(before, price)` em `api/propertyPriceDrop.js`, usada no `PUT /:id` e no `propertyData` da atualização pelo site.
+- [x] `GET /api/properties?view=offers`: só os à venda, só os campos que a tela usa (sem proprietário, endereço exato fica para a ficha).
+- [x] Teste: `scripts/verify-property-offers.mjs`.
 
 ## 2. Regras
-- [ ] `frontend/src/utils/leadMatch.js`: `matchProperty(lead, property)` → `null` ou `{ reason }`; `propertyNews(lead, property)` → `''`, `'Novo'` ou `'Baixou R$ 20 mil'`; `offersFor(lead, properties)` → `{ fits, near, news }`; `leadsFor(property, leads)`; `wishGaps(lead)`; `offerMessage(lead, property, reason)`.
-- [ ] `OFFERED_STATUSES` em `propertyConstants.js`, no lugar das duas cópias. `whatsappUrl(phone, text)`.
-- [ ] Teste: `frontend/scripts/verify-lead-match.mjs`.
+- [x] `frontend/src/utils/leadMatch.js`: `matchProperty(lead, property)` → `null` ou `{ reason }`; `propertyNews(lead, property)` → `''`, `'Novo'` ou `'Baixou R$ 20 mil'`; `offersFor(lead, properties)` → `{ fits, near, news }`; `leadsFor(property, leads)`; `wishGaps(lead)`; `offerMessage(lead, property, reason)`.
+- [x] `OFFERED_STATUSES` em `propertyConstants.js`, no lugar das duas cópias. `whatsappUrl(phone, text)`.
+- [x] Teste: `frontend/scripts/verify-lead-match.mjs`.
 
 ## 3. Interessados
-- [ ] `useLeads` busca também os imóveis à venda, na mesma hora, sem que uma falha derrube a outra.
-- [ ] `components/leads/LeadOffers.jsx` na ficha; a contagem em `LeadRows.jsx`.
-- [ ] Teste: `frontend/scripts/verify-leads-ui.mjs`.
+- [x] `useLeads` busca também os imóveis à venda, na mesma hora, sem que uma falha derrube a outra.
+- [x] `components/leads/LeadOffers.jsx` na ficha; a contagem em `LeadRows.jsx`.
+- [x] Teste: `frontend/scripts/verify-leads-ui.mjs`.
 
 ## 4. Imóveis
-- [ ] `components/properties/PropertyLeads.jsx` na ficha, e o aviso em `PropertiesCatalog.jsx` depois de salvar.
-- [ ] Teste: `frontend/scripts/verify-property-leads-ui.mjs`.
+- [x] `components/properties/PropertyLeads.jsx` na ficha, e o aviso em `PropertiesCatalog.jsx` depois de salvar.
+- [x] Teste: `frontend/scripts/verify-property-leads-ui.mjs`.
 
 ## 5. Conferência
-- [ ] Todos os testes, lint e build; navegador em 1440, 1024 e 390, claro e escuro; `.github/copilot-instructions.md`.
+- [x] Todos os testes, lint e build; navegador em 1440, 1024 e 390, claro e escuro; `.github/copilot-instructions.md`.

@@ -3,6 +3,7 @@ import { Prisma } from '@prisma/client';
 import { parsePropertyImport } from './propertyImporter.js';
 import { INVALID_PHOTO_SOURCE, fetchPropertyPhoto, isGooglePhotosAlbumUrl, listPropertyPhotos, normalizePhotoSourceUrl, readPropertyPhotos } from './propertyPhotoSource.js';
 import { createPropertyListingRefresh } from './propertyListingRefresh.js';
+import { priceDrop } from './propertyPriceDrop.js';
 import { LAND_CONFIGURATION_TYPES, landConfigurationFromArea, withLandConfiguration } from './landConfiguration.js';
 import { postCoverResponse, postCoverSummary, sanitizePostCoverSettings } from './postCoverSettings.js';
 import { MAX_PHOTO_EDITS, analysisVersion, photoDeskSummaries, photoEditResponse, photoEditRow } from './propertyPhotoEdits.js';
@@ -10,6 +11,12 @@ import { photoSelectionResponse, sanitizePhotoSelection } from './propertyPhotoS
 
 const validPropertyId = value => /^[1-9]\d*$/.test(value) && Number.isSafeInteger(Number(value));
 
+const fieldList = names => Object.fromEntries(names.split(' ').map(name => [name, true]));
+// summary: o alerta de disponibilidade do Dashboard. offers: os imóveis para cruzar com quem procura.
+const LIST_VIEWS = {
+  summary: fieldList('id code title status lastAvailabilityCheck'),
+  offers: fieldList('id code title neighborhood city propertyType condition status price previousPrice priceDroppedAt area landArea floor bedrooms suites parkingSpaces photoUrl driveCoverFileId driveFolderUrl sourceUrl createdAt'),
+};
 const PROPERTY_STATUSES = ['Disponível', 'Com engenharia', 'Em negociação', 'Indisponível', 'Confirmando disponibilidade'];
 const LAND_CONFIGURATIONS = ['Meio', 'Intermediário', 'Inteiro'];
 const PROPERTY_REFERENCE_PREFIXES = {
@@ -446,7 +453,7 @@ export function createPropertyRouter(prisma, requireAuth, { listingRefreshOption
       const landConfiguration = LAND_CONFIGURATION_TYPES.includes(propertyType) ? landConfigurationFromArea(data.landArea ?? property.landArea) : null;
       if (landConfiguration) data.landConfiguration = landConfiguration;
       if (!property.title) data.title = automaticPropertyTitle({ ...property, ...data });
-      return data;
+      return { ...data, ...priceDrop(property.price, data.price) };
     },
     ...listingRefreshOptions,
   });
@@ -500,8 +507,8 @@ export function createPropertyRouter(prisma, requireAuth, { listingRefreshOption
           } } : {}),
           ...(bedrooms !== null ? { bedrooms: { gte: bedrooms } } : {}),
         },
-        // ?view=summary: só o que o Dashboard usa (alerta de disponibilidade), sem descrições e links.
-        ...(req.query.view === 'summary' ? { select: { id: true, code: true, title: true, status: true, lastAvailabilityCheck: true } } : {}),
+        // ?view: só o que aquela tela usa, sem descrições nem proprietário.
+        ...(Object.hasOwn(LIST_VIEWS, String(req.query.view)) ? { select: LIST_VIEWS[req.query.view] } : {}),
         orderBy: [{ status: 'asc' }, { updatedAt: 'desc' }],
         take: 2000,
       });
@@ -1031,7 +1038,7 @@ export function createPropertyRouter(prisma, requireAuth, { listingRefreshOption
           console.warn('Atualização seguirá sem capa das fotos:', error.message);
         }
       }
-      const property = await prisma.property.update({ where: { id }, data });
+      const property = await prisma.property.update({ where: { id }, data: { ...data, ...priceDrop(existing.price, data.price) } });
       res.json(property);
     } catch (error) {
       console.error('Erro ao atualizar imóvel:', error);

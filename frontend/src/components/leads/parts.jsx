@@ -8,10 +8,10 @@ import { controlClass, formLabelClass, optionClass } from '../ui/styles';
 const choiceClass = pressed => `${optionClass(pressed)} min-h-10 px-3 text-sm text-slate-900 max-lg:min-h-11`;
 const fullDay = new Intl.DateTimeFormat('pt-BR', { timeZone: 'UTC', weekday: 'long', day: 'numeric', month: 'long' });
 
-/** Abre a conversa no WhatsApp, em outra aba. */
-export function WhatsAppLink({ lead, className = '', label = '' }) {
+/** Abre a conversa no WhatsApp, em outra aba. `text`: o que já vai escrito, e `hint` diz o que é. */
+export function WhatsAppLink({ lead, className = '', label = '', text = '', hint = '' }) {
   if (!lead.phone) return null;
-  return <a href={whatsappUrl(lead.phone)} target="_blank" rel="noreferrer" aria-label={`Abrir o WhatsApp de ${lead.name}`} title="Abrir o WhatsApp" className={className}><MessageCircle size={18} aria-hidden="true" className="shrink-0" />{label}</a>;
+  return <a href={whatsappUrl(lead.phone, text)} target="_blank" rel="noreferrer" aria-label={hint || `Abrir o WhatsApp de ${lead.name}`} title={hint || 'Abrir o WhatsApp'} className={className}><MessageCircle size={18} aria-hidden="true" className="shrink-0" />{label}</a>;
 }
 
 /** Até onde a pessoa já chegou: um traço por etapa. */

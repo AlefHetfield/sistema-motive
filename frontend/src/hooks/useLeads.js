@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { deleteLead, fetchLeads, registerLeadContact, saveLead } from '../services/api';
+import { deleteLead, fetchLeads, fetchProperties, registerLeadContact, saveLead } from '../services/api';
 
 const REFRESH_INTERVAL = 30000;
 
-/** Os interessados que a pessoa pode ver e o que se grava neles. As gravações devolvem erro com mensagem quando não dão certo. */
+/** Os interessados que a pessoa pode ver, os imóveis para cruzar com eles e o que se grava. As gravações devolvem erro com mensagem quando não dão certo. */
 export default function useLeads() {
   const [data, setData] = useState({ leads: null, owners: [] });
   const [error, setError] = useState('');
+  const [offers, setOffers] = useState({ items: null, failed: false });
   const [attempt, setAttempt] = useState(0);
   const mutation = useRef(0);
   const refreshedAt = useRef(0);
@@ -24,6 +25,10 @@ export default function useLeads() {
         setData(known => (startedAt === mutation.current || !known.leads ? result : known));
       })
       .catch(failure => { if (current) setError(failure.message || 'Não foi possível buscar os interessados.'); });
+    // Sem os imóveis a lista funciona do mesmo jeito: só o cruzamento espera.
+    fetchProperties({ view: 'offers' })
+      .then(items => { if (current) setOffers({ items, failed: false }); })
+      .catch(() => { if (current) setOffers(known => ({ ...known, failed: !known.items })); });
     return () => { current = false; };
   }, [attempt]);
 
@@ -44,7 +49,7 @@ export default function useLeads() {
     return saved;
   };
   return {
-    ...data, error, reload,
+    ...data, error, reload, properties: { ...offers, retry: reload },
     save: async (id, fields) => put(await saveLead(id, fields)),
     contact: async (id, fields) => put(await registerLeadContact(id, fields)),
     remove: async id => {

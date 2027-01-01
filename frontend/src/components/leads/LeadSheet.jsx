@@ -12,6 +12,7 @@ import Drawer from '../agenda/Drawer';
 import { Fact, ListState, Section } from '../clients/SheetParts';
 import FancySelect from '../FancySelect';
 import Button from '../ui/Button';
+import LeadOffers from './LeadOffers';
 import { WhatsAppLink } from './parts';
 
 const iconButton = 'flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-marca-200 transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white max-lg:h-11 max-lg:w-11';
@@ -31,8 +32,8 @@ function StageSteps({ lead, onStage }) {
     <span aria-hidden="true" className={`mb-1.5 block h-2 -skew-x-[20deg] ${index <= current ? 'bg-marca-200' : 'bg-white/15'}`} />{stage.label}</button>)}</div>;
 }
 
-/** A ficha do interessado. `owners`: quem pode atender, só para administradores. `canConvert`: a pessoa acessa Clientes. */
-export default function LeadSheet({ lead, twin, owners, canConvert, actions, onClose }) {
+/** A ficha do interessado. `owners`: quem pode atender, só para administradores. `canConvert`: a pessoa acessa Clientes. `properties`: os imóveis para cruzar. */
+export default function LeadSheet({ lead, twin, owners, properties, canConvert, actions, onClose }) {
   const events = useRemoteList(fetchLeadEvents, lead.id, { version: lead.updatedAt });
   const isAdmin = owners.length > 0;
   const open = leadTab(lead) === 'open';
@@ -74,6 +75,7 @@ export default function LeadSheet({ lead, twin, owners, canConvert, actions, onC
 
   return <Drawer id="lead-sheet" title={lead.name} header={header} footer={footer} onClose={onClose} width="max-w-[40rem]">
     {twin && <p className="mx-5 mt-5 rounded-lg bg-amber-50 px-3.5 py-2.5 text-sm leading-6 text-amber-900 sm:mx-6">Mesmo WhatsApp de <button type="button" onClick={() => actions.open(twin)} className="rounded-sm font-semibold underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">{twin.name}</button>{isAdmin && `, com ${twin.ownerName}`}.</p>}
+    {lead.stage !== 'WON' && <div className="border-b border-slate-200"><LeadOffers lead={lead} properties={properties} onEdit={actions.edit} /></div>}
     <Section title="Contato e condições">
       <dl className="grid gap-x-6 gap-y-3.5 sm:grid-cols-2">
         <Fact label="WhatsApp" copy={lead.phone && formatPhone(lead.phone)}>{formatPhone(lead.phone)}</Fact>
