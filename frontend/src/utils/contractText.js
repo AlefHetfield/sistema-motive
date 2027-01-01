@@ -71,14 +71,15 @@ export const longDate = (isoDate, city) => {
 const part = (field, text) => ({ field, text });
 export const partsText = (parts) => parts.map(item => (typeof item === 'string' ? item : item.text)).join('');
 
-export const personParts = (person) => {
+/** `last`: a última pessoa termina a frase; antes dela, a frase continua ("…, 102; e FULANO, …"). */
+export const personParts = (person, last = true) => {
   const female = person.genero === 'F';
   const registered = female ? 'inscrita' : 'inscrito';
   const resident = female ? 'residente e domiciliada' : 'residente e domiciliado';
   return [
     part('nome', person.nome.toUpperCase()), ', ', part('estadoCivil', person.estadoCivil.toLowerCase()),
     `, ${registered} na cédula de identidade RG nº `, part('rg', person.rg), ' ', part('orgaoEmissor', person.orgaoEmissor), '/', part('ufRg', person.ufRg),
-    `, ${registered} no CPF sob nº `, part('cpf', person.cpf), `; ${resident} à `, part('endereco', person.endereco), '.',
+    `, ${registered} no CPF sob nº `, part('cpf', person.cpf), `; ${resident} à `, part('endereco', person.endereco.replace(/[\s.]+$/, '')), last ? '.' : '; e ',
   ];
 };
 

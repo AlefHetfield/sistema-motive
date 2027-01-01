@@ -30,3 +30,9 @@ cinco partes (vendedores, compradores, imóvel, pagamento, data e registro) fica
 
 O modelo do Word e o texto gerado (60 contratos sorteados comparados antes e depois), as rotas que gravam contratos, as
 permissões de baixar e excluir e o endereço da página (`/contract-generator`).
+
+## Correções no modelo do Word
+
+Pedidas depois da página pronta: a data saía com a cidade e o ponto repetidos ("Sumaré, Sumaré, … 2026..", e "Sumaré" mesmo com
+outra cidade no contrato), o título dizia "VENDEDORE(S)" e, com duas pessoas, havia um ponto antes do "e" (agora "…, 102; e
+FULANO, …"). Como o Word é montado a cada download, valem também para os contratos já gerados.

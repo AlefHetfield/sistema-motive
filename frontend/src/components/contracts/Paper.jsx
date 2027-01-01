@@ -23,8 +23,8 @@ export const TitlePaper = () => <p className="deed-title">CONTRATO DE COMPROMISS
 
 export function PeoplePaper({ group, people }) {
   return <>
-    <Heading>{group === 'vendedores' ? 'VENDEDORES' : 'COMPRADORES'}</Heading>
-    <p>{people.map((person, index) => <span key={index}>{index > 0 && ' e '}<Line parts={personParts(person)} prefix={`${group}.${index}.`} labels={PERSON_LABELS} /></span>)}</p>
+    <Heading>{group === 'vendedores' ? 'VENDEDOR(ES)' : 'COMPRADOR(A)'}</Heading>
+    <p>{people.map((person, index) => <span key={index}><Line parts={personParts(person, index === people.length - 1)} prefix={`${group}.${index}.`} labels={PERSON_LABELS} /></span>)}</p>
   </>;
 }
 

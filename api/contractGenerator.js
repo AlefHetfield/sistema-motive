@@ -119,7 +119,7 @@ export function normalizeAndValidateContractData(payload, { preview = false } = 
   return { vendedores, compradores, imovel, valores, contrato };
 }
 
-const peopleQualification = (people) => people.map(person => partsText(personParts(person))).join(' e ');
+const peopleQualification = (people) => people.map((person, index) => partsText(personParts(person, index === people.length - 1))).join('');
 
 const templateData = (data) => ({
   PARAGRAFO_VENDEDOR: peopleQualification(data.vendedores),

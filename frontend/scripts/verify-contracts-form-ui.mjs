@@ -48,7 +48,7 @@ test('trocar de cliente não mistura dados do anterior', async () => {
 test('o texto acompanha a digitação e acende o dado do campo em uso', async () => {
   const page = await open();
   await page.type('vendedores.0.nome', 'Vera Vendedora');
-  assert.match(page.sheet('vendedores'), /^VENDEDORESVERA VENDEDORA, estado civil/);
+  assert.match(page.sheet('vendedores'), /^VENDEDOR\(ES\)VERA VENDEDORA, estado civil/);
   assert.equal(page.all('[data-active]')[0].dataset.slot, 'vendedores.0.nome');
   await page.type('vendedores.0.cpf', '11144477736');
   assert.equal(page.value('vendedores.0.cpf'), '111.444.777-36');
@@ -80,7 +80,7 @@ test('segunda pessoa: mesmo endereço em um clique; remover tem volta', async ()
   await page.type('vendedores.1.nome', 'Otto Segundo');
   await page.click('Usar o mesmo endereço do 1º vendedor');
   assert.equal(page.value('vendedores.1.endereco'), 'Rua Um, 1');
-  assert.match(page.sheet('vendedores'), /Rua Um, 1\. e OTTO SEGUNDO, /);
+  assert.match(page.sheet('vendedores'), /Rua Um, 1; e OTTO SEGUNDO, /);
   assert.match(page.sheet('contrato'), /OTTO SEGUNDO/);
   await page.click('Remover 1º vendedor');
   assert.equal(page.value('vendedores.0.nome'), 'Otto Segundo');

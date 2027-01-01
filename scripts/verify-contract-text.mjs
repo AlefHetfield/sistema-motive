@@ -19,13 +19,30 @@ const has = (list, text) => list.some(paragraph => paragraph.includes(text));
 
 test('pessoas, imóvel, pagamento e data aparecem no documento com as mesmas palavras', () => {
   const list = paragraphs(contract);
-  for (const people of [contract.vendedores, contract.compradores]) assert.ok(list.some(paragraph => paragraph.endsWith(people.map(item => partsText(personParts(item))).join(' e '))));
+  const [first, second] = contract.vendedores;
+  assert.ok(list.some(paragraph => paragraph.endsWith(partsText(personParts(first, false)) + partsText(personParts(second)))));
+  assert.ok(list.some(paragraph => paragraph.endsWith(partsText(personParts(contract.compradores[0])))));
   assert.ok(list.includes(partsText(propertyParts(contract.imovel))));
   assert.ok(list.includes(currency(contract.valores.valorImovel)));
   assert.ok(has(list, `(${moneyToWords(contract.valores.valorImovel)})`));
   for (const line of paymentLines(contract.valores)) assert.ok(list.includes(partsText(line)), partsText(line));
   assert.ok(has(list, partsText(reserveLine(contract.valores))));
-  assert.ok(has(list, dateLine(contract.contrato)));
+});
+
+test('a data sai uma vez, com a cidade do contrato', () => {
+  for (const cidade of ['Sumaré', 'Hortolândia']) {
+    const contrato = { cidade, data: '2026-12-31' };
+    const list = paragraphs({ ...contract, contrato });
+    assert.equal(dateLine(contrato), `${cidade}, 31 de dezembro de 2026.`);
+    assert.ok(list.includes(dateLine(contrato)));
+  }
+});
+
+test('duas pessoas em uma frase só, mesmo com ponto no fim do endereço', () => {
+  const list = paragraphs({ ...contract, vendedores: [{ ...contract.vendedores[0], endereco: 'Rua Um, 102.' }, contract.vendedores[1]] });
+  assert.ok(has(list, 'à Rua Um, 102; e VENDEDOR DE TESTE, casado'));
+  assert.ok(has(list, 'VENDEDOR(ES)'));
+  assert.equal(has(list, 'VENDEDORE(S)'), false);
 });
 
 test('a descrição da matrícula entra no lugar do texto montado', () => {
