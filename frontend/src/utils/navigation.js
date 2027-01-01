@@ -19,7 +19,7 @@ export const NAV_ITEMS = [
   { to: '/receipt-generator', label: 'Gerador de Recibos', menuLabel: 'Recibos', icon: Receipt, group: 'Ferramentas comerciais', description: 'Calcule valores e gere recibos de pró-labore em PDF.' },
   { to: '/capa-post', label: 'Capa de Post', menuLabel: 'Capas de post', icon: ImagePlus, group: 'Ferramentas comerciais', ownHeader: true, description: 'Monte a capa das publicações com a foto e os dados do imóvel.' },
   { to: '/editor-fotos', label: 'Editor de Fotos', menuLabel: 'Editor de fotos', icon: WandSparkles, group: 'Ferramentas comerciais', ownHeader: true, description: 'Clareie, corrija a cor e endireite as fotos do imóvel para o anúncio.' },
-  { to: '/pdf-editor', label: 'Editor de PDF', icon: FileText, group: 'Documentos', ownHeader: true, description: 'Edite e prepare documentos em PDF para os seus processos.' },
+  { to: '/pdf-editor', label: 'Editor de PDF', icon: FileText, group: 'Documentos', ownHeader: true, description: 'Junte, vire e separe páginas de PDFs e fotos.' },
   { to: '/matriculas', label: 'Buscador de Matrículas', menuLabel: 'Matrículas', icon: FileSearch, group: 'Documentos', description: 'Encontre matrículas por rua, número, bairro, lote e quadra.' },
   { to: '/settings', label: 'Configurações', icon: Settings, group: 'Conta', account: true, ownHeader: true, description: 'Ajuste as preferências e configurações do sistema.' },
 ];
