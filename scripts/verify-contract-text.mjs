@@ -60,6 +60,24 @@ test('o que não tem valor não aparece no contrato', () => {
   }
 });
 
+test('compra à vista: nada sobre a aprovação do financiamento nem taxas do banco', () => {
+  const clause = 'na hipótese de não aprovação do financiamento bancário';
+  const cash = paragraphs({ ...contract, valores: { ...contract.valores, financiamento: 0, recursosProprios: 365001.5 } });
+  assert.equal(has(cash, clause), false);
+  assert.equal(has(cash, 'devolvido em favor dos COMPRADORES'), false);
+  assert.ok(has(cash, 'emolumentos de cartório e imposto de transmissão'));
+  const financed = paragraphs(contract);
+  assert.ok(has(financed, clause));
+  assert.ok(has(financed, 'emolumentos de cartório, taxas do banco e imposto de transmissão'));
+  assert.equal(financed.length - cash.length, 3, 'saem o item do financiamento, a cláusula e o espaço dela');
+});
+
+test('o contrato não cita testemunhas', () => {
+  const list = paragraphs(contract);
+  assert.equal(list.some(text => /testemunha/i.test(text)), false);
+  assert.ok(list.some(text => text.endsWith('em 03 (três) vias de igual teor e forma.')));
+});
+
 test('uma linha de assinatura para cada pessoa, mais a da imobiliária', () => {
   const lines = list => list.filter(text => text.includes('_____')).length;
   const [first, second] = contract.vendedores;

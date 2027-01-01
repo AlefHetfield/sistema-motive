@@ -37,11 +37,14 @@ Pedidas depois da página pronta: a data saía com a cidade e o ponto repetidos 
 outra cidade no contrato), o título dizia "VENDEDORE(S)" e, com duas pessoas, havia um ponto antes do "e" (agora "…, 102; e
 FULANO, …"). Como o Word é montado a cada download, valem também para os contratos já gerados.
 
-Depois, mais três:
+Depois, a pedido:
 
 - **Só aparece o que tem valor.** Sinal, FGTS, recursos próprios, financiamento e a reserva para documentação com R$ 0,00 não
   entram no contrato; as letras (a, b, c) se ajustam sozinhas. A regra é `hasAmount`, em `contractText.js`, e vale para a folha
   e para o Word. Sem financiamento, banco e prazo não são pedidos nem aparecem nos campos.
+- **Compra à vista.** Sem financiamento, saem também a cláusula da não aprovação do financiamento (as seguintes se renumeram;
+  nenhuma outra a cita) e "taxas do banco" na frase da reserva.
+- **Sem testemunhas.** O fecho termina em "vias de igual teor e forma."; o modelo nunca teve linhas para elas.
 - **Uma linha de assinatura por pessoa.** A segunda só existe com a segunda pessoa. Com três ou quatro, o bloco da imobiliária
   começa em outra página, para não se dividir.
 - **"COMPRADOR(ES)"** também no título da primeira página, como na assinatura.
