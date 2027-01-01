@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useNavigationType } from 'react-router-dom';
 import { DndContext, DragOverlay, MouseSensor, pointerWithin, useSensor, useSensors } from '@dnd-kit/core';
 import { CalendarSearch, ChevronDown, ChevronLeft, ChevronRight, Copy, Plus, RefreshCw, Route, Search } from 'lucide-react';
 import AgendaFilters from '../components/agenda/AgendaFilters';
@@ -19,20 +19,26 @@ import { faceOf } from '../components/agenda/tones';
 import WeatherTag from '../components/agenda/WeatherTag';
 import Band, { BandToggle } from '../components/ui/Band';
 import Button from '../components/ui/Button';
+import DiscardPrompt from '../components/ui/DiscardPrompt';
 import Popover from '../components/ui/Popover';
+import { useAuth } from '../context/AuthContext';
 import useAgenda from '../hooks/useAgenda';
+import useLayers from '../hooks/useLayers';
 import useMobileLayout from '../hooks/useMobileLayout';
 import useWeather from '../hooks/useWeather';
 import { addDaysKey, clock, dateKey, longDayLabel, minutesOfDay, monthGrid, monthTitle, parseDateKey, weekdayName, weekOf, weekTitle } from '../utils/agendaDates';
-import { countLabel, dayMessage, isPast, movedPayload, occursOn, placeInTime, routeUrl } from '../utils/agendaEvents';
+import { countLabel, dayMessage, EVENT_TYPES, isPast, movedPayload, occursOn, placeInTime, routeUrl } from '../utils/agendaEvents';
 import { sunsetMinutes, snapMinutes, timelineRange } from '../utils/agendaTimeline';
 import { eventCategoryIndex } from '../utils/calendarEventTypes';
 import { eventBroker, eventEnd, eventStart, findConflicts, isAllDay, isDayOff, isTimeExemptEvent } from '../utils/calendarRules';
+import { loadView, savedText, saveView } from '../utils/savedView';
 
 const VIEW_KEY = 'motive-agenda-view';
 const VIEWS = [{ value: 'week', label: 'Semana' }, { value: 'day', label: 'Dia' }, { value: 'month', label: 'Mês' }];
 const NO_BROKER = '';
 const validDay = value => (/^\d{4}-\d{2}-\d{2}$/.test(value || '') ? value : '');
+const PLACE_KEY = 'motive-agenda-place';
+const cleanPlace = saved => ({ day: validDay(savedText(saved.day)), types: Array.isArray(saved.types) ? saved.types.filter(index => EVENT_TYPES[index]) : [], broker: savedText(saved.broker) });
 
 // O relógio da tela: a linha de agora e o "em 35 min" andam sozinhos.
 function useNow() {
@@ -85,14 +91,24 @@ export default function CalendarPage() {
   const mobile = useMobileLayout();
   const now = useNow();
   const today = dateKey(now);
-  const [params, setParams] = useSearchParams();
+  const { user } = useAuth();
+  // No endereço: `event` (a ficha). Janela por cima: { kind: 'form', event?, initial? }, { kind: 'slots', event? } ou { kind: 'search' }.
+  const layers = useLayers();
+  const { dialog, params, openDialog, closeDialog, back: goBack, replace } = layers;
+  // Quem volta de outra tela encontra o dia e os filtros que escolheu; pelo menu, a agenda abre em hoje.
+  const returning = useNavigationType() === 'POP';
+  const [start] = useState(() => (returning ? loadView(sessionStorage, PLACE_KEY, user?.id, cleanPlace) : cleanPlace({})));
   const [view, setView] = useState(() => { const saved = window.localStorage.getItem(VIEW_KEY); return VIEWS.some(item => item.value === saved) ? saved : 'week'; });
-  const [cursor, setCursor] = useState(() => validDay(params.get('date')) || dateKey(new Date()));
+  const [cursor, setCursor] = useState(() => validDay(params.get('date')) || start.day || dateKey(new Date()));
   // Tipos escolhidos no filtro; nenhum escolhido mostra todos.
-  const [types, setTypes] = useState(() => new Set());
-  const [broker, setBroker] = useState('');
-  // Painel aberto: { kind: 'event', id } ficha, { kind: 'form', event?, initial? }, { kind: 'slots', event? } ou { kind: 'search' }.
-  const [panel, setPanel] = useState(null);
+  const [types, setTypes] = useState(() => new Set(start.types));
+  const [broker, setBroker] = useState(start.broker);
+  useEffect(() => saveView(sessionStorage, PLACE_KEY, user?.id, { day: cursor === today ? '' : cursor, types: [...types], broker }), [user?.id, cursor, today, types, broker]);
+  // O dia pedido pelo endereço vale uma vez: depois quem manda são as setas.
+  const askedDay = params.has('date');
+  useEffect(() => { if (askedDay) replace({ date: null }); }, [askedDay, replace]);
+  const [searched, setSearched] = useState('');
+  const [removed, setRemoved] = useState([]);
   const [dragged, setDragged] = useState(null);
   const [drop, setDrop] = useState(null);
 
@@ -103,7 +119,9 @@ export default function CalendarPage() {
     const days = shownView === 'month' ? monthGrid(cursor) : week;
     return { from: days[0], to: addDaysKey(days.at(-1), 1) };
   }, [cursor, shownView, week]);
-  const agenda = useAgenda({ ...period, paused: Boolean(panel || dragged) });
+  const newPropertyId = params.get('newProperty');
+  const eventId = params.get('event');
+  const agenda = useAgenda({ ...period, paused: Boolean(dialog || eventId || newPropertyId || dragged) });
   const { brokers, propertyOf } = agenda;
   const weather = useWeather();
   const forecast = useMemo(() => {
@@ -113,21 +131,15 @@ export default function CalendarPage() {
   }, [weather, today]);
 
   // Imóvel pedido pela ficha dele (/agenda?newProperty=ID) ou compromisso pedido pelo Dashboard (/agenda?date=…&event=ID).
-  const newPropertyId = params.get('newProperty');
-  const linkedEventId = params.get('event');
+  // Um compromisso achado na busca pode ser de outro período: o que ele era ao abrir fica guardado no histórico.
   const linkedProperty = newPropertyId ? propertyOf({ propertyId: newPropertyId }) : null;
-  const linkedEvent = linkedEventId ? agenda.events.find(event => event.id === linkedEventId) : null;
-  const openPanel = panel || (linkedProperty ? { kind: 'form', initial: { property: linkedProperty } } : linkedEvent ? { kind: 'event', id: linkedEvent.id } : null);
-  const show = next => {
-    setPanel(next);
-    if (!['newProperty', 'event', 'date'].some(key => params.has(key))) return;
-    setParams(current => {
-      const kept = new URLSearchParams(current);
-      ['newProperty', 'event', 'date'].forEach(key => kept.delete(key));
-      return kept;
-    }, { replace: true });
-  };
-  const close = () => show(null);
+  const known = layers.state.event;
+  const openEvent = eventId && !removed.includes(eventId) ? agenda.events.find(event => event.id === eventId) || (known?.id === eventId ? known : null) : null;
+  const panel = dialog || (linkedProperty ? { kind: 'form', initial: { property: linkedProperty } } : openEvent ? { kind: 'event' } : null);
+  const closeEvent = () => { if (layers.has('event')) goBack({ event: null }); };
+  const closeForm = () => { if (dialog) closeDialog(); else goBack({ newProperty: null }); };
+  const missing = Boolean(eventId) && agenda.ready && !openEvent;
+  useEffect(() => { if (missing) goBack({ event: null }); }, [missing, goBack, layers.key]);
 
   const matches = event => (!types.size || types.has(eventCategoryIndex(event))) && (!broker || brokers.keyOf(eventBroker(event)) === broker);
   const filtered = types.size > 0 || Boolean(broker);
@@ -148,8 +160,8 @@ export default function CalendarPage() {
   const chooseView = value => { setView(value); window.localStorage.setItem(VIEW_KEY, value); };
   const step = amount => setCursor(shownView === 'month' ? shiftMonth(cursor, amount, today) : addDaysKey(cursor, amount * (shownView === 'week' ? 7 : 1)));
   const openDay = day => { setCursor(day); chooseView('day'); };
-  const open = event => show({ kind: 'event', id: event.id, event });
-  const create = initial => show({ kind: 'form', initial: { broker: brokers.people.find(person => person.value === broker)?.label || '', ...initial } });
+  const open = event => layers.push({ event: event.id }, { event });
+  const create = initial => openDialog({ kind: 'form', initial: { broker: brokers.people.find(person => person.value === broker)?.label || '', ...initial } });
 
   // Outro dia, horário ou corretor, com um aviso se ficou perto demais de outro compromisso.
   const move = (event, target) => {
@@ -199,8 +211,8 @@ export default function CalendarPage() {
   const toggle = <BandToggle label="Forma de ver a agenda" options={mobile ? VIEWS.filter(item => item.value !== 'day') : VIEWS} value={shownView} onChange={chooseView} className={mobile ? 'min-w-0 flex-1' : ''} />;
   const tools = <>
     {!mobile && <Button variant="bandGhost" size="icon" aria-label="Atualizar agenda" title="Atualizar agenda" onClick={agenda.reload}><RefreshCw size={17} aria-hidden="true" className={agenda.loading ? 'animate-spin' : ''} /></Button>}
-    <Button variant="bandGhost" size={mobile ? 'touch' : 'icon'} aria-label="Buscar na agenda" title="Buscar na agenda" onClick={() => show({ kind: 'search' })}><Search size={18} aria-hidden="true" /></Button>
-    <Button variant={mobile ? 'bandGhost' : 'bandSoft'} size={mobile ? 'touch' : 'md'} title="Achar horário livre" onClick={() => show({ kind: 'slots' })}><CalendarSearch size={18} aria-hidden="true" /><span className={mobile ? 'sr-only' : 'max-xl:sr-only'}>Achar horário</span></Button>
+    <Button variant="bandGhost" size={mobile ? 'touch' : 'icon'} aria-label="Buscar na agenda" title="Buscar na agenda" onClick={() => { setSearched(''); openDialog({ kind: 'search' }); }}><Search size={18} aria-hidden="true" /></Button>
+    <Button variant={mobile ? 'bandGhost' : 'bandSoft'} size={mobile ? 'touch' : 'md'} title="Achar horário livre" onClick={() => openDialog({ kind: 'slots' })}><CalendarSearch size={18} aria-hidden="true" /><span className={mobile ? 'sr-only' : 'max-xl:sr-only'}>Achar horário</span></Button>
     <Button variant="band" size={mobile ? 'touch' : 'md'} title={mobile ? 'Agendar' : undefined} onClick={() => create(shownView === 'day' || cursor > today ? { day: cursor } : {})}><Plus size={18} aria-hidden="true" /><span className={mobile ? 'sr-only' : ''}>Agendar</span></Button>
   </>;
   const filters = <AgendaFilters types={types} counts={typeCounts} broker={broker} people={people} onBroker={setBroker} onClear={() => { setTypes(new Set()); setBroker(''); }}
@@ -276,13 +288,12 @@ export default function CalendarPage() {
         : <span className={`lot lot-carried ${faceOf(dragged, false)}`}><LotFace event={dragged} property={propertyOf(dragged)} showBroker={shownView === 'week'} now={now} /></span>)}</DragOverlay>
     </DndContext>
 
-    {openPanel?.kind === 'event' && (() => {
-      const event = agenda.events.find(item => item.id === openPanel.id) || openPanel.event;
-      return event && <EventSheet key={event.id} event={event} property={propertyOf(event)} now={now} onClose={close} onMove={move} onRemove={agenda.remove} onEdit={() => show({ kind: 'form', event })} onFind={() => show({ kind: 'slots', event })} />;
-    })()}
-    {openPanel?.kind === 'form' && <EventForm event={openPanel.event || null} initial={openPanel.initial} agenda={agenda} onClose={close} onSave={agenda.save} />}
-    {openPanel?.kind === 'slots' && <SlotFinder event={openPanel.event} broker={brokers.people.find(person => person.value === broker)?.label} agenda={agenda} now={now} onClose={close}
-      onPick={slot => { if (openPanel.event) { close(); move(openPanel.event, { day: slot.day, minutes: slot.minutes }); } else show({ kind: 'form', initial: slot }); }} />}
-    {openPanel?.kind === 'search' && <AgendaSearch agenda={agenda} now={now} onClose={close} onOpen={open} />}
+    {panel?.kind === 'event' && <EventSheet key={openEvent.id} event={openEvent} property={propertyOf(openEvent)} now={now} onClose={closeEvent} onMove={move} onRemove={async event => { await agenda.remove(event); setRemoved(ids => [...ids, event.id]); }}
+      onEdit={() => openDialog({ kind: 'form', event: openEvent })} onFind={() => openDialog({ kind: 'slots', event: openEvent })} />}
+    {panel?.kind === 'form' && <EventForm event={panel.event || null} initial={panel.initial} agenda={agenda} onClose={closeForm} onSave={agenda.save} onUnsaved={layers.setUnsaved} />}
+    {panel?.kind === 'slots' && <SlotFinder event={panel.event} broker={brokers.people.find(person => person.value === broker)?.label} agenda={agenda} now={now} onClose={closeDialog}
+      onPick={slot => { if (panel.event) { layers.closeAll({ event: null }); move(panel.event, { day: slot.day, minutes: slot.minutes }); } else layers.swapDialog({ kind: 'form', initial: slot }); }} />}
+    {panel?.kind === 'search' && <AgendaSearch agenda={agenda} now={now} query={searched} onQuery={setSearched} onClose={closeDialog} onOpen={open} />}
+    <DiscardPrompt asking={layers.asking} message="O compromisso ainda não foi salvo." />
   </section>;
 }

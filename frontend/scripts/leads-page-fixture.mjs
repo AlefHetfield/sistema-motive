@@ -6,6 +6,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
 import { JSDOM } from 'jsdom';
 import React, { act } from 'react';
+import { historyTools, pageRouter } from './page-router.mjs';
 
 const frontend = fileURLToPath(new URL('../', import.meta.url));
 const RealDate = Date;
@@ -48,7 +49,7 @@ const pageBundle = () => {
 };
 
 /** `now`: a hora do relógio da página. `owners`: quem pode atender (só administradores recebem). `refusal`: o servidor recusa as gravações. */
-export async function openLeads({ leads = [], owners = [], user = { id: 1, role: 'ADM' }, now, mobile = false, properties = [], events = {}, failure = '', refusal = '' }) {
+export async function openLeads({ leads = [], owners = [], user = { id: 1, role: 'ADM' }, now, mobile = false, properties = [], events = {}, failure = '', refusal = '', url, before, saved = {} }) {
   const dom = new JSDOM('<!doctype html><html><body><div id="root"></div></body></html>', { url: 'http://localhost:5173/interessados', pretendToBeVisual: true });
   const descriptors = new Map();
   const define = (name, value) => {
@@ -58,7 +59,7 @@ export async function openLeads({ leads = [], owners = [], user = { id: 1, role:
   const keep = lead => { page.database = page.database.some(item => item.id === lead.id) ? page.database.map(item => (item.id === lead.id ? lead : item)) : [lead, ...page.database]; return structuredClone(lead); };
   const ownerName = id => owners.find(owner => owner.id === id)?.nome || 'Pessoa de teste';
   const page = {
-    user, mobile, properties, events, failure, refusal, toasts: [], writes: [], removed: [], database: structuredClone(leads), location: null,
+    user, mobile, properties, events, failure, refusal, toasts: [], writes: [], removed: [], database: structuredClone(leads),
     async list() {
       if (page.failure) throw new Error(page.failure);
       return { leads: structuredClone(page.database), owners: structuredClone(owners) };
@@ -82,17 +83,19 @@ export async function openLeads({ leads = [], owners = [], user = { id: 1, role:
   };
   for (const [name, value] of Object.entries({
     window: dom.window, document: dom.window.document, navigator: dom.window.navigator, HTMLElement: dom.window.HTMLElement,
-    Element: dom.window.Element, Node: dom.window.Node, Event: dom.window.Event, localStorage: dom.window.localStorage,
+    Element: dom.window.Element, Node: dom.window.Node, Event: dom.window.Event, localStorage: dom.window.localStorage, sessionStorage: dom.window.sessionStorage,
     getComputedStyle: dom.window.getComputedStyle.bind(dom.window), requestAnimationFrame: callback => setTimeout(callback, 0), cancelAnimationFrame: clearTimeout,
     IS_REACT_ACT_ENVIRONMENT: true, __leadsFixture: page,
     Date: class extends RealDate { constructor(...args) { super(...(args.length ? args : [now.getTime()])); } static now() { return now.getTime(); } },
     fetch: () => { throw Error('Nenhuma API real é permitida neste teste'); },
   })) define(name, value);
   window.HTMLElement.prototype.scrollIntoView = () => {};
+  Object.entries(saved).forEach(([key, value]) => sessionStorage.setItem(key, value));
 
   const perform = async action => act(async () => { await action(); await flush(); await flush(); await flush(); });
   const bundlePath = fileURLToPath(new URL(`../.verify-leads-${randomUUID()}.mjs`, import.meta.url));
   let root;
+  let router;
   const close = async () => {
     if (root) await act(async () => root.unmount());
     await unlink(bundlePath).catch(() => {});
@@ -105,10 +108,10 @@ export async function openLeads({ leads = [], owners = [], user = { id: 1, role:
     await writeFile(bundlePath, await pageBundle());
     const { default: Leads } = await import(pathToFileURL(bundlePath).href);
     const { createRoot } = await import('react-dom/client');
-    const { MemoryRouter, useLocation } = await import('react-router-dom');
-    const Where = () => { page.location = useLocation(); return null; };
+    const mounted = await pageRouter({ element: React.createElement(Leads), path: '/interessados', url, before });
+    router = mounted.router;
     root = createRoot(document.getElementById('root'));
-    await perform(() => root.render(React.createElement(MemoryRouter, { initialEntries: ['/interessados'] }, React.createElement(Leads), React.createElement(Where))));
+    await perform(() => root.render(mounted.app));
   } catch (problem) { await close(); throw problem; }
 
   const all = (selector, within = document) => [...within.querySelectorAll(selector)];
@@ -117,7 +120,7 @@ export async function openLeads({ leads = [], owners = [], user = { id: 1, role:
   const button = (text, within = top()) => all('button, a', within).filter(element => element.textContent.trim() === text || element.getAttribute('aria-label') === text).at(-1);
   const plain = element => element?.textContent.replaceAll('\u00a0', ' ');
   return {
-    page, all, perform, close, button, top, plain, toasts: page.toasts, writes: page.writes,
+    page, all, perform, close, button, top, plain, ...historyTools(router, perform), toasts: page.toasts, writes: page.writes,
     click: (target, name = target) => perform(() => { (typeof target === 'string' ? button(target) || missing(target) : target || missing(name)).click(); }),
     row: name => all('[data-lead]').find(element => element.querySelector('button').textContent === name),
     groups: () => all('section[aria-label]').filter(section => section.querySelector('[data-lead]')).map(section => [section.getAttribute('aria-label'), ...all('[data-lead]', section).map(row => row.querySelector('button').textContent)]),

@@ -208,6 +208,7 @@ run('a ficha passa de um cliente a outro, copia o andamento e avança a etapa', 
   assert.equal(title(), 'Bento Exemplo');
   assert.match(sheet().textContent, /2 de 4/);
   assert.match(sheet().textContent, /Comissão líquida estimada\s*R\$\s6\.000,00/);
+  await page.click(page.all('[aria-label="Ações de Bento Exemplo"]', sheet())[0]);
   await page.click('Copiar andamento');
   assert.equal(page.copied[0], '*Bento Exemplo*\nImóvel: CA0001\nEtapa: Aguardando Conformidade (há 18 dias)\nPróxima etapa: Conforme - Ag. Contrato');
   await page.click(page.button('Passar para Conforme - Ag. Contrato', sheet()));
@@ -244,7 +245,7 @@ test('documentos e histórico ficam nas abas da ficha', async () => {
   const page = await openClients({ now, clients, url: `/clients?client=${id}`, activities: { [id]: history }, contracts: { [id]: [{ id: 5, buyerName: 'Hugo Exemplo', propertyValue: 200000, financed: 150000, createdAt: ago(2), createdByName: 'Lia', contractData: {} }] } });
   try {
     assert.equal(document.querySelector('#client-sheet-title').textContent, 'Hugo Exemplo', 'o endereço abre a ficha');
-    assert.equal(page.place(), '/clients');
+    assert.equal(page.place(), `/clients?client=${id}`, 'e continua nele enquanto a ficha está aberta');
     const panel = () => document.querySelector('#client-panel').textContent;
     assert.equal(document.querySelector('#client-tab-documents').textContent, 'Documentos1');
     await page.click(document.querySelector('#client-tab-documents'));
@@ -254,13 +255,14 @@ test('documentos e histórico ficam nas abas da ficha', async () => {
   } finally { await page.close(); }
 });
 
-run('quem vem de Interessados começa com os dados preenchidos e encerra o interessado ao salvar', { url: '/clients?new=1', state: { lead: { leadId: 12, nome: 'Rui Exemplo', corretor: 'Bia', cidade: 'Sumaré', observacoes: 'WhatsApp: (19) 99999-0001' } } }, async page => {
+run('quem vem de Interessados começa com os dados preenchidos e encerra o interessado ao salvar', { url: '/clients?new=1', state: { lead: { leadId: 12, nome: 'Rui Exemplo', corretor: 'Bia', cidade: 'Sumaré', telefone: '19999990001', observacoes: 'Procura: Casa' } } }, async page => {
   const form = page.drawer('client-form');
   assert.match(form.textContent, /Os dados vieram de Interessados\. Ao salvar, Rui Exemplo passa para Viraram clientes\./);
   assert.equal(form.querySelector('#nome').value, 'Rui Exemplo');
   await page.submit(form);
-  const { leadId, nome, corretor, cidade, observacoes, status } = page.writes[0];
-  assert.deepEqual({ leadId, nome, corretor, cidade, observacoes, status }, { leadId: 12, nome: 'Rui Exemplo', corretor: 'Bia', cidade: 'Sumaré', observacoes: 'WhatsApp: (19) 99999-0001', status: 'Documentação Recebida' });
+  const { leadId, nome, corretor, cidade, telefone, observacoes, status } = page.writes[0];
+  assert.deepEqual({ leadId, nome, corretor, cidade, telefone, observacoes, status }, { leadId: 12, nome: 'Rui Exemplo', corretor: 'Bia', cidade: 'Sumaré', telefone: '19999990001', observacoes: 'Procura: Casa', status: 'Documentação Recebida' });
+  assert.equal(page.place(), '/clients');
   await page.click('Novo cliente');
   assert.equal(page.drawer('client-form').querySelector('#nome').value, '', 'o próximo cadastro começa vazio');
   await page.type(page.drawer('client-form').querySelector('#nome'), 'Sara Exemplo');
@@ -371,4 +373,323 @@ run('sem servidor, a página diz o que houve, sem números, e tenta de novo', { 
 run('sem nenhum cliente, convida a cadastrar', { clients: [] }, async page => {
   await page.click(page.all('button').find(element => element.textContent === 'Novo cliente' && element.closest('[data-client-list]') === null));
   assert.ok(page.drawer('client-form'));
+});
+
+// O "voltar" do celular -----------------------------------------------------------
+const sheetName = () => document.querySelector('#client-sheet-title')?.textContent ?? null;
+const field = id => document.getElementById(id);
+const from = { before: ['/dashboard'] };
+
+run('voltar fecha só a ficha, e a lista continua filtrada', from, async page => {
+  await page.click(page.quick('Parados'));
+  await page.click('Bento Exemplo');
+  assert.equal(sheetName(), 'Bento Exemplo');
+  await page.back();
+  assert.equal(sheetName(), null);
+  assert.equal(page.place(), '/clients');
+  assert.deepEqual(page.names(), ['Bento Exemplo']);
+  await page.back();
+  assert.equal(page.place(), '/dashboard', 'sem nada aberto, volta para a tela anterior');
+});
+
+run('voltar fecha uma camada de cada vez', from, async page => {
+  await page.click('Caio Exemplo');
+  await page.click('Concluir o processo');
+  assert.match(page.dialog().textContent, /Concluir processo/);
+  await page.back();
+  assert.ok(!/Data da assinatura/.test(document.body.textContent));
+  assert.equal(sheetName(), 'Caio Exemplo');
+  await page.click('Editar cadastro');
+  assert.ok(page.drawer('client-form'));
+  await page.back();
+  assert.equal(page.drawer('client-form'), null, 'sem nada digitado, não pergunta');
+  assert.equal(sheetName(), 'Caio Exemplo');
+  await page.back();
+  assert.equal(page.place(), '/clients');
+});
+
+run('fechar pelo botão não deixa sobra no histórico, nem com dois toques', from, async page => {
+  await page.click('Ana Exemplo');
+  await page.click('Próximo cliente');
+  const close = page.labelled('Fechar');
+  await page.perform(() => { close.click(); close.click(); });
+  assert.equal(page.place(), '/clients');
+  await page.back();
+  assert.equal(page.place(), '/dashboard');
+});
+
+run('voltar com o cadastro pela metade pergunta antes de descartar', { ...from, url: '/clients' }, async page => {
+  await page.click('Novo cliente');
+  await page.type(field('nome'), 'Iara Modelo');
+  await page.back();
+  assert.match(page.dialog().textContent, /Descartar o que você digitou\?/);
+  await page.click('Continuar preenchendo');
+  assert.equal(field('nome').value, 'Iara Modelo');
+  await page.back();
+  assert.match(page.dialog().textContent, /Descartar/, 'pergunta de novo');
+  await page.click('Descartar');
+  assert.equal(page.drawer('client-form'), null);
+  assert.equal(page.place(), '/clients');
+  await page.back();
+  assert.equal(page.place(), '/dashboard');
+});
+
+run('sair pelo menu com o cadastro pela metade também pergunta; cancelar fecha direto', from, async page => {
+  await page.click('Novo cliente');
+  await page.type(field('nome'), 'Iara Modelo');
+  await page.go('/agenda');
+  assert.match(page.dialog().textContent, /Descartar/);
+  await page.click('Continuar preenchendo');
+  assert.equal(field('nome').value, 'Iara Modelo');
+  await page.click('Cancelar');
+  assert.equal(page.drawer('client-form'), null);
+  await page.go('/agenda');
+  assert.equal(page.place(), '/agenda');
+});
+
+run('a ficha aberta pelo Dashboard fecha para a lista, e voltar leva ao Dashboard', { ...from, clients: [client('Hugo Exemplo', 'Aprovado', { id: 700 })], url: '/clients?client=700' }, async page => {
+  assert.equal(sheetName(), 'Hugo Exemplo');
+  await page.click('Fechar');
+  assert.equal(page.place(), '/clients');
+  assert.equal(sheetName(), null);
+  await page.back();
+  assert.equal(page.place(), '/dashboard');
+});
+
+run('ir da ficha para o contrato e voltar encontra a mesma ficha, na mesma parte', from, async page => {
+  await page.click(page.quick('Parados'));
+  await page.click('Bento Exemplo');
+  await page.click(field('client-tab-documents'));
+  await page.click('Novo contrato');
+  assert.equal(page.place(), '/contract-generator');
+  await page.back();
+  assert.equal(sheetName(), 'Bento Exemplo');
+  assert.equal(field('client-tab-documents').getAttribute('aria-selected'), 'true');
+  await page.back();
+  assert.deepEqual(page.names(), ['Bento Exemplo']);
+});
+
+run('a tela volta como ficou: aba, busca, filtros e ordem', from, async page => {
+  await page.click(page.tab('Assinados'));
+  await page.type(document.querySelector('input[placeholder*="CPF"]'), 'fred');
+  await page.click('Ordenar: Assinatura mais recente');
+  await page.click('Nome');
+  await page.go('/agenda');
+  await page.go('/clients');
+  assert.equal(page.tab('Assinados').getAttribute('aria-selected'), 'true');
+  assert.deepEqual(page.names(), ['Fred Exemplo']);
+  assert.ok(page.labelled('Ordenar: Nome'));
+  await page.go('/clients?tab=active');
+  assert.deepEqual(page.names().length, 4, 'o que outra tela pede vale mais do que estava guardado');
+});
+
+run('o que outra pessoa deixou nesta janela não aparece', { saved: { 'motive-clients-list': JSON.stringify({ userId: 2, tab: 'signed', query: 'fred' }) } }, async page => {
+  assert.equal(page.names().length, 4);
+});
+
+run('se a gravação termina depois de voltar, nada mais se fecha', from, async page => {
+  await page.click('Caio Exemplo');
+  await page.click('Concluir o processo');
+  page.hold();
+  await page.type(field('signature-date'), '30/12/2026');
+  await page.submit(page.dialog());
+  await page.back();
+  await page.release();
+  assert.equal(page.writes.at(-1).status, 'Assinado-Movido');
+  assert.equal(sheetName(), 'Caio Exemplo');
+});
+
+run('excluir pela ficha volta para a lista, e desfazer traz de volta', from, async page => {
+  const sheet = () => page.drawer('client-sheet');
+  await page.click('Ana Exemplo');
+  await page.click(page.all('[aria-label="Ações de Ana Exemplo"]', sheet())[0]);
+  await page.click('Excluir cliente');
+  await page.click('Mover para a lixeira');
+  await page.perform(() => {});
+  assert.equal(sheetName(), null);
+  assert.equal(page.place(), '/clients');
+  assert.deepEqual(page.toasts.map(item => item.type), ['success'], 'sem o aviso de cliente que não existe');
+  await page.perform(() => page.toasts.at(-1).action.onClick());
+  await page.click('Ana Exemplo');
+  assert.equal(sheetName(), 'Ana Exemplo');
+});
+
+run('depois de cadastrar, "Abrir ficha" leva ao cliente novo, e voltar volta para a lista', from, async page => {
+  await page.click('Novo cliente');
+  await page.type(field('nome'), 'Iara Modelo');
+  await page.type(field('corretor'), 'Bia');
+  await page.submit(page.drawer('client-form'));
+  assert.equal(page.place(), '/clients');
+  await page.perform(() => page.toasts.at(-1).action.onClick());
+  assert.equal(sheetName(), 'Iara Modelo');
+  assert.equal(page.drawer('client-form'), null);
+  await page.back();
+  assert.equal(page.place(), '/clients');
+  await page.back();
+  assert.equal(page.place(), '/dashboard');
+});
+
+// WhatsApp, preencher na ficha e cadastro incompleto -----------------------------------
+const whatsapp = () => { const link = [...document.querySelectorAll('a')].find(element => element.textContent === 'Abrir no WhatsApp'); return new URL(link.href); };
+
+run('o andamento vai para o cliente em palavras simples e para o corretor com as etapas', { clients: [client('Bento Exemplo', 'Aguardando Conformidade', { statusSince: ago(18), telefone: '19999990001', imovel: 'CA0001' })] }, async page => {
+  await page.click('Bento Exemplo');
+  await page.click('Mandar andamento');
+  assert.equal(whatsapp().pathname, '/5519999990001');
+  const text = whatsapp().searchParams.get('text');
+  assert.match(text, /^Olá, Bento! Aqui é da Motive Imóveis\./);
+  assert.match(text, /\*O processo está na conferência final do banco\.\*\nPróximo passo: preparação do contrato pelo banco\./);
+  assert.doesNotMatch(text, /Conformidade|18 dias/);
+  await page.type(page.dialog().querySelector('textarea'), 'Oi, tudo certo?');
+  await page.click('Para o corretor');
+  assert.equal(whatsapp().pathname, '/', 'o corretor é escolhido no WhatsApp');
+  assert.match(whatsapp().searchParams.get('text'), /Etapa: Aguardando Conformidade \(há 18 dias\)/);
+  await page.click('Para o cliente');
+  assert.equal(whatsapp().searchParams.get('text'), 'Oi, tudo certo?', 'o que a pessoa mudou não se perde');
+  await page.click('Copiar');
+  assert.equal(page.copied.at(-1), 'Oi, tudo certo?');
+  assert.equal(page.writes.length, 0);
+});
+
+run('o WhatsApp que faltava é guardado ao abrir a conversa', {}, async page => {
+  await page.click('Ações de Ana Exemplo');
+  await page.click('Mandar andamento no WhatsApp');
+  const phone = () => page.dialog().querySelector('input[type="tel"]');
+  const open = () => page.click(page.all('a').find(element => element.textContent === 'Abrir no WhatsApp'));
+  assert.equal(whatsapp().pathname, '/');
+  await page.type(phone(), '99999-0001');
+  await open();
+  assert.match(page.dialog().textContent, /Complete o número com o DDD\./);
+  assert.equal(page.writes.length, 0);
+  await page.type(phone(), '+55 19 99999-0001');
+  assert.equal(phone().value, '(19) 99999-0001');
+  assert.equal(whatsapp().pathname, '/5519999990001');
+  await open();
+  assert.equal(page.writes.at(-1).telefone, '19999990001');
+  assert.equal(page.dialog(), undefined);
+});
+
+run('o que falta se preenche na própria ficha', {}, async page => {
+  await page.click('Bento Exemplo');
+  const sheet = () => page.drawer('client-sheet');
+  await page.click('Preencher WhatsApp');
+  const input = () => sheet().querySelector('input[aria-label="WhatsApp"]');
+  await page.type(input(), '9999');
+  await page.submit(input().closest('form'));
+  assert.match(sheet().textContent, /Complete o número com o DDD\./);
+  await page.type(input(), '19999990002');
+  page.page.refusal = 'Sem conexão.';
+  await page.submit(input().closest('form'));
+  assert.equal(input().value, '(19) 99999-0002', 'o número não se perde');
+  assert.match(sheet().textContent, /Sem conexão\./);
+  page.page.refusal = '';
+  await page.submit(input().closest('form'));
+  assert.deepEqual(Object.entries(page.writes.at(-1)).slice(1), [['telefone', '19999990002']], 'grava só o campo');
+  assert.ok(page.all('a', sheet()).some(element => element.textContent === '(19) 99999-0002' && element.href.endsWith('/5519999990002')));
+  await page.click('Preencher Cidade');
+  await page.click('Sumaré');
+  assert.equal(page.writes.at(-1).cidade, 'Sumaré', 'um nome já usado grava com um toque');
+  await page.click('Preencher CPF');
+  await page.type(sheet().querySelector('input[aria-label="CPF"]'), '52998224725');
+  assert.match(sheet().textContent, /Ana Exemplo já tem este CPF\./);
+  await page.key('Escape');
+  assert.ok(sheet(), 'Esc fecha o campo, não a ficha');
+  assert.ok(page.labelled('Preencher CPF'));
+});
+
+run('o imóvel se escolhe do mapa na ficha', { properties: [{ id: 31, code: 'CA0031', neighborhood: 'Jardim Um', city: 'Sumaré', price: 300000 }] }, async page => {
+  await page.click('Caio Exemplo');
+  await page.click('Preencher Imóvel');
+  await page.click(page.button('Salvar', page.drawer('client-sheet')));
+  assert.match(page.drawer('client-sheet').textContent, /Escolha um imóvel\./);
+  await page.type(page.drawer('client-sheet').querySelector('select[aria-label="Imóvel do cliente"]'), '31');
+  await page.click(page.button('Salvar', page.drawer('client-sheet')));
+  const { id, ...patch } = page.writes.at(-1);
+  assert.ok(id);
+  assert.deepEqual(patch, { propertyId: 31, imovel: 'CA0031 - Jardim Um', cidade: 'Sumaré' });
+});
+
+run('"Cadastro incompleto" mostra quem está sem imóvel, valor ou responsável', { clients: [
+  client('Ana Exemplo', 'Aprovado', { imovel: 'CA0001' }), client('Bento Exemplo', 'Aprovado', { imovel: 'CA0002', valorFinanciado: null }),
+  client('Caio Exemplo', 'Aprovado'), client('Dora Exemplo', 'Aprovado', { propertyId: 4, responsavel: ' ' }),
+] }, async page => {
+  assert.equal(page.quick('Cadastro incompleto').textContent, 'Cadastro incompleto3');
+  await page.click(page.quick('Cadastro incompleto'));
+  assert.deepEqual(page.names(), ['Bento Exemplo', 'Caio Exemplo', 'Dora Exemplo']);
+});
+
+run('o assistente não é cobrado pelo valor que não vê', { role: 'ASSISTENTE', clients: [client('Ana Exemplo', 'Aprovado', { imovel: 'CA0001', valorFinanciado: null }), client('Caio Exemplo', 'Aprovado')] }, async page => {
+  await page.click(page.quick('Cadastro incompleto'));
+  assert.deepEqual(page.names(), ['Caio Exemplo']);
+  assert.equal(page.quick('Cadastro incompleto').title, 'Sem imóvel ou responsável');
+});
+
+run('cadastrar avisa quando já existe um nome parecido', { url: '/clients?new=1', clients: [client('Luiz Carlos Modelo', 'Aprovado', { imovel: 'CA0001' }), client('Bia Exemplo', 'Aprovado')] }, async page => {
+  await page.type(field('nome'), 'luis modelo');
+  assert.match(page.drawer('client-form').textContent, /Nome parecido.*Luiz Carlos Modelo, em Ativos \(Aprovado, CA0001\)/);
+  await page.type(field('nome'), 'Lucas Modelo');
+  assert.doesNotMatch(page.drawer('client-form').textContent, /Nome parecido/);
+  await page.type(field('nome'), 'luis modelo');
+  await page.click('Abrir a ficha');
+  await page.click('Descartar');
+  assert.equal(sheetName(), 'Luiz Carlos Modelo');
+});
+
+run('o WhatsApp do cadastro precisa do DDD', { url: '/clients?new=1' }, async page => {
+  await page.type(field('nome'), 'Iara Modelo');
+  await page.type(field('corretor'), 'Bia');
+  await page.type(field('telefone'), '99999-0001');
+  await page.submit(page.drawer('client-form'));
+  assert.equal(page.writes.length, 0);
+  assert.match(page.drawer('client-form').textContent, /Complete o WhatsApp com o DDD\./);
+  await page.type(field('telefone'), '19999990001');
+  await page.submit(page.drawer('client-form'));
+  assert.equal(page.writes.at(-1).telefone, '19999990001');
+});
+
+run('a busca acha pelo WhatsApp', { clients: [client('Ana Exemplo', 'Aprovado', { telefone: '19999990001' }), client('Caio Exemplo', 'Aprovado', { telefone: '19988880002' })] }, async page => {
+  await page.type(document.querySelector('input[placeholder*="CPF"]'), '8888-0002');
+  assert.deepEqual(page.names(), ['Caio Exemplo']);
+});
+
+run('no celular a linha diz quem cuida, e a ficha passa de um cliente a outro pelo fim', { mobile: true }, async page => {
+  assert.match(page.row('Caio').textContent, /Responsável: Davi/);
+  await page.click('Caio Exemplo');
+  assert.ok(!page.labelled('Próximo cliente'));
+  const order = [...page.drawer('client-sheet').querySelectorAll('h3')].map(element => element.textContent);
+  assert.deepEqual(order, ['Observações', 'Contato', 'Imóvel', 'Atendimento', 'Financiamento']);
+  await page.click('Próximo');
+  assert.equal(sheetName(), 'Bento Exemplo');
+  await page.back();
+  assert.equal(sheetName(), null);
+});
+
+run('voltar enquanto o cadastro é salvo não prende a pessoa na pergunta', from, async page => {
+  await page.click('Novo cliente');
+  await page.type(field('nome'), 'Iara Modelo');
+  await page.type(field('corretor'), 'Bia');
+  page.hold();
+  await page.submit(page.drawer('client-form'));
+  await page.back();
+  assert.match(page.dialog().textContent, /Descartar/);
+  await page.release();
+  assert.equal(page.dialog(), undefined, 'salvou: não há mais o que descartar');
+  assert.equal(page.place(), '/clients');
+  assert.ok(page.names().includes('Iara Modelo'));
+  await page.back();
+  assert.equal(page.place(), '/dashboard');
+});
+
+run('editar não regrava o WhatsApp que não mudou, e apagar o tira do cadastro', { clients: [client('Ana Exemplo', 'Aprovado', { telefone: '19999990001' })] }, async page => {
+  await page.click('Ana Exemplo');
+  await page.click('Editar cadastro');
+  assert.equal(field('telefone').value, '(19) 99999-0001');
+  await page.type(field('cidade'), 'Campinas');
+  await page.submit(page.drawer('client-form'));
+  assert.equal(page.writes.at(-1).telefone, undefined);
+  assert.equal(sheetName(), 'Ana Exemplo', 'salvar volta para a ficha de onde a pessoa veio');
+  await page.click('Editar cadastro');
+  await page.type(field('telefone'), '');
+  await page.submit(page.drawer('client-form'));
+  assert.equal(page.writes.at(-1).telefone, null);
 });

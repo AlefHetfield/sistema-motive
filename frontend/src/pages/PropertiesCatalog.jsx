@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { useSearchParams } from 'react-router-dom';
 import { Building2, Columns2, Images, Loader2, Map as MapIcon, MapPin, Plus, RefreshCw, SlidersHorizontal } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAuth } from '../context/AuthContext';
@@ -23,7 +22,7 @@ import PropertySheet from '../components/properties/PropertySheet';
 import RefreshListingsModal from '../components/properties/RefreshListingsModal';
 import ResultsBar from '../components/properties/ResultsBar';
 import { PROPERTY_CITY_PRIORITY, propertyCityColor } from '../components/properties/propertyConstants';
-import { hasCoordinates, initialFilters, loadCatalogView, needsConfirmation, PRICE_BANDS, priceBandOf, priceBandsLabel, priceFilterNumber, propertiesInArea, propertyFilter, propertyGaps, readPropertiesLink, saveCatalogView, setFilter, sortProperties, togglePriceBand, withoutPropertiesLink } from '../utils/propertyMapView';
+import { hasCoordinates, initialFilters, loadCatalogView, needsConfirmation, PRICE_BANDS, priceBandOf, priceBandsLabel, priceFilterNumber, PROPERTIES_LINK_USED, propertiesInArea, propertyFilter, propertyGaps, readPropertiesLink, saveCatalogView, setFilter, sortProperties, togglePriceBand } from '../utils/propertyMapView';
 import { geocodePropertyPlace } from '../services/api';
 
 const currency = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 });
@@ -69,12 +68,15 @@ const filterChips = filters => {
 
 /**
  * Imóveis: régua de preços, parede de fotos e, ao lado, o mapa. `toolbarTarget` é o lugar das ações na faixa azul.
+ * `layers` (useLayers): a ficha fica no endereço, em `property`. Janelas: { kind: 'peek' (o resumo sobre o mapa), propertyId },
+ * { kind: 'form', property, location }, { kind: 'delete', property }, 'photos', 'filters', 'refresh' e 'picks'. O mapa em tela
+ * cheia é uma camada à parte, `full`, porque o resumo abre por cima dele.
  */
-export default function PropertiesCatalog({ active = true, onOpenEngineering, onCreateEngineering, engineeringRevision = 0, toolbarTarget }) {
+export default function PropertiesCatalog({ active = true, layers, onOpenEngineering, onCreateEngineering, engineeringRevision = 0, toolbarTarget }) {
   const { user } = useAuth();
   const canManageEngineerings = ['ADM', 'ASSISTENTE', 'CORRETOR'].includes(user?.role); // corretores também (2026-12-11)
   const mobile = useMobileLayout();
-  const [searchParams, setSearchParams] = useSearchParams();
+  const { dialog, params, push, pushOver, replace, back: goBack, openDialog, closeDialog, swapDialog, close: closeLayer } = layers;
   const { properties, isLoading, loadError, loadProperties, isSaving, saveProperty, isDeleting, removeProperty, favoritePending, toggleFavorite, listingRefresh } = usePropertyCatalog();
 
   const [savedView] = useState(() => loadCatalogView(sessionStorage, user?.id));
@@ -94,22 +96,18 @@ export default function PropertiesCatalog({ active = true, onOpenEngineering, on
   const [mapArea, setMapArea] = useState(null);
   const [focusPoint, setFocusPoint] = useState(null);
   const [fitRequest, setFitRequest] = useState(0);
-  const [mapExpanded, setMapExpanded] = useState(false);
+  const mapExpanded = Boolean(layers.window('full'));
   const [photosShare, setPhotosShare] = useState(SPLIT.start);
   const panesRef = useRef(null);
   const photosRef = useRef(null);
 
-  const [selectedId, setSelectedId] = useState(null);
-  const [opened, setOpened] = useState(''); // 'peek': resumo sobre o mapa; 'sheet': ficha
-  const [sheetFromMap, setSheetFromMap] = useState(false);
+  const sheetId = active ? Number(params.get('property')) || null : null;
+  const peekId = active && dialog?.kind === 'peek' ? dialog.propertyId : null;
+  const selectedId = sheetId ?? peekId;
+  const opened = sheetId ? 'sheet' : peekId ? 'peek' : '';
   const [hoveredId, setHoveredId] = useState(null);
-  const [editingProperty, setEditingProperty] = useState(undefined); // undefined: fechado; null: cadastro novo
-  const [creationLocation, setCreationLocation] = useState(null);
   const [locatedAddress, setLocatedAddress] = useState(null);
   const [isLocatingAddress, setIsLocatingAddress] = useState(false);
-  const [deletePending, setDeletePending] = useState(null);
-  const [mobileFilters, setMobileFilters] = useState(false);
-  const [showListingRefresh, setShowListingRefresh] = useState(false);
   const selectedProperty = useMemo(() => properties.find(property => property.id === selectedId) || null, [properties, selectedId]);
 
   useEffect(() => { saveCatalogView(sessionStorage, user?.id, { filters, sort, followMap, view: chosenView, picked: pickedIds }); }, [chosenView, filters, followMap, pickedIds, sort, user?.id]);
@@ -118,55 +116,52 @@ export default function PropertiesCatalog({ active = true, onOpenEngineering, on
 
   // Tela cheia: o mapa cobre o sistema (a ficha, avisos e janelas continuam por cima) e, quando o navegador
   // permite, também entra em tela cheia de verdade. Sair da tela cheia do navegador volta ao normal.
-  const toggleMapExpanded = useCallback(() => {
-    if (!mapExpanded) document.documentElement.requestFullscreen?.().catch(() => {});
-    setMapExpanded(!mapExpanded);
-  }, [mapExpanded]);
+  const toggleMapExpanded = () => {
+    if (mapExpanded) { closeLayer('full'); return; }
+    document.documentElement.requestFullscreen?.().catch(() => {});
+    layers.open('full', { kind: 'full' });
+  };
   useEffect(() => {
     if (!mapExpanded) return undefined;
-    const leaveWithBrowser = () => { if (!document.fullscreenElement) setMapExpanded(false); };
+    const leaveWithBrowser = () => { if (!document.fullscreenElement) closeLayer('full'); };
     document.addEventListener('fullscreenchange', leaveWithBrowser);
     return () => {
       document.removeEventListener('fullscreenchange', leaveWithBrowser);
       if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
     };
-  }, [mapExpanded]);
+  }, [closeLayer, mapExpanded]);
   // Esc fecha o resumo do mapa e, sem ele, sai da tela cheia. As janelas cuidam do próprio Esc.
   useEffect(() => {
     if (!active || (opened !== 'peek' && !mapExpanded)) return undefined;
     const handleEscape = event => {
       if (event.key !== 'Escape' || event.defaultPrevented || document.querySelector('[aria-modal="true"]')) return;
       event.preventDefault();
-      if (opened === 'peek') { setOpened(''); setSelectedId(null); } else setMapExpanded(false);
+      if (opened === 'peek') closeDialog(); else closeLayer('full');
     };
     window.addEventListener('keydown', handleEscape);
     return () => window.removeEventListener('keydown', handleEscape);
-  }, [active, mapExpanded, opened]);
+  }, [active, closeDialog, closeLayer, mapExpanded, opened]);
 
-  // Link de outra tela (tarefas, Dashboard, agenda): abre a ficha. Um filtro guardado não pode esconder o imóvel.
+  // Ficha pedida por um link de outra tela (tarefas, Dashboard, agenda): um filtro guardado não pode esconder o imóvel.
+  const linkedId = layers.layer === 0 ? sheetId : null;
   useEffect(() => {
-    if (!active || isLoading) return;
-    const requested = Number(searchParams.get('property'));
-    const property = requested && properties.find(item => item.id === requested);
-    if (!property) return;
-    setSelectedId(property.id);
-    setOpened('sheet');
-    setSheetFromMap(false);
-    setFilters(current => propertyFilter(current)(property) ? current : initialFilters);
-    const nextParams = new URLSearchParams(searchParams);
-    nextParams.delete('property');
-    setSearchParams(nextParams, { replace: true });
-  }, [active, isLoading, properties, searchParams, setSearchParams]);
+    const property = linkedId && properties.find(item => item.id === linkedId);
+    if (property) setFilters(current => (propertyFilter(current)(property) ? current : initialFilters));
+  }, [linkedId, properties]);
+  // O imóvel da ficha, ou do resumo, não existe mais: ela fecha.
+  const missing = Boolean(selectedId) && !isLoading && !loadError && !selectedProperty;
+  useEffect(() => { if (missing) goBack({ property: null }); }, [goBack, layers.key, missing]);
 
+  const address = params.toString();
   // Link do Dashboard com filtro (imóveis para confirmar): ele vale no lugar do que estava guardado, e o mapa não limita a lista.
   useEffect(() => {
     if (!active) return;
-    const requested = readPropertiesLink(searchParams);
+    const requested = readPropertiesLink(new URLSearchParams(address));
     if (!requested) return;
     setFilters(requested);
     setFollowMap(false);
-    setSearchParams(withoutPropertiesLink(searchParams), { replace: true });
-  }, [active, searchParams, setSearchParams]);
+    replace(PROPERTIES_LINK_USED);
+  }, [active, address, replace]);
 
   // Ponto escolhido no mapa: a foto dele aparece na parede ao lado.
   useEffect(() => {
@@ -216,11 +211,16 @@ export default function PropertiesCatalog({ active = true, onOpenEngineering, on
   const removeChip = field => setFilters(current => field === 'price' ? { ...current, minPrice: '', maxPrice: '', priceBands: '' } : { ...current, [field]: '' });
 
   const showMap = () => { if (!showsMap) setChosenView(mobile ? 'map' : 'split'); };
-  const openSheet = useCallback(property => { setSelectedId(property.id); setSheetFromMap(false); setOpened('sheet'); }, []);
-  const openSheetFromPeek = property => { setSelectedId(property.id); setSheetFromMap(true); setOpened('sheet'); };
-  // Aberta pelo mapa, a ficha volta para o resumo; aberta pela foto, só fecha.
-  const closeSheet = () => { setOpened(sheetFromMap ? 'peek' : ''); if (!sheetFromMap) setSelectedId(null); };
-  const selectOnMap = useCallback(property => { setSelectedId(property?.id ?? null); setOpened(property ? 'peek' : ''); }, []);
+  const openSheet = useCallback(property => pushOver({ property: property.id }), [pushOver]);
+  // Aberta pelo resumo do mapa, a ficha volta para ele; aberta pela foto, só fecha.
+  const openSheetFromPeek = property => push({ property: property.id }, { fromPeek: true });
+  const closeSheet = () => goBack({ property: null });
+  // Outra janela toma o lugar da que só levou até ela; por cima do resto, abre uma camada nova.
+  const show = (next, over = ['filters']) => { if (over.includes(dialog?.kind)) swapDialog(next); else openDialog(next); };
+  const selectOnMap = property => {
+    if (property) show({ kind: 'peek', propertyId: property.id }, ['peek']);
+    else if (peekId) closeDialog();
+  };
   const closePeek = () => selectOnMap(null);
   const togglePick = useCallback(id => setPickedIds(current => current.includes(id) ? current.filter(item => item !== id) : [...current, id]), []);
   const clearPicks = () => {
@@ -228,7 +228,11 @@ export default function PropertiesCatalog({ active = true, onOpenEngineering, on
     toast('Separados limpos.', { action: { label: 'Desfazer', onClick: () => setPickedIds(current => [...new Set([...pickedIds, ...current])]) } });
   };
   const goTo = property => { if (hasCoordinates(property)) setFocusPoint({ latitude: property.latitude, longitude: property.longitude }); };
-  const showOnMap = property => { showMap(); selectOnMap(property); goTo(property); };
+  const showOnMap = property => {
+    showMap();
+    if (layers.state.fromPeek) closeSheet(); else swapDialog({ kind: 'peek', propertyId: property.id }, { property: null });
+    goTo(property);
+  };
 
   const openSearchResult = property => { setLocatedAddress(null); if (showsMap) goTo(property); openSheet(property); };
   const openAddressResult = async suggestion => {
@@ -247,33 +251,28 @@ export default function PropertiesCatalog({ active = true, onOpenEngineering, on
     }
   };
 
-  const openForm = (location = null) => { setCreationLocation(location); setEditingProperty(null); };
-  const createAtLocation = useCallback(location => {
-    setSelectedId(null);
-    setOpened('');
-    setLocatedAddress(null);
-    setCreationLocation(location);
-    setEditingProperty(null);
-  }, []);
-  const closeForm = () => { setEditingProperty(undefined); setCreationLocation(null); };
+  const openForm = (location = null) => show({ kind: 'form', property: null, location }, ['filters', 'peek']);
+  const createAtLocation = location => { setLocatedAddress(null); openForm(location); };
   const submitForm = async form => {
-    const editing = editingProperty;
+    const editing = dialog.property;
     const saved = await saveProperty(editing, form);
     if (!saved) return;
     // O mapa vai até o imóvel novo (ou que mudou de lugar) e fica nele.
     if (!editing || Number(editing.latitude) !== Number(saved.latitude) || Number(editing.longitude) !== Number(saved.longitude)) goTo(saved);
     const hiddenByFilters = !editing && !propertyFilter(filters)(saved);
     if (hiddenByFilters) clearFilters();
-    closeForm();
     setLocatedAddress(null);
-    if (!editing) { if (showsMap) selectOnMap(saved); else openSheet(saved); }
+    layers.setUnsaved(false);
+    // O cadastro novo dá lugar ao imóvel: voltar não reabre o formulário.
+    if (editing) closeDialog(); else if (showsMap) swapDialog({ kind: 'peek', propertyId: saved.id }); else openSheet(saved);
     toast.success(editing ? 'Imóvel atualizado.' : hiddenByFilters ? 'Imóvel cadastrado. Os filtros foram limpos para mostrá-lo.' : 'Imóvel cadastrado.');
   };
   const confirmDelete = async () => {
-    if (!deletePending || !await removeProperty(deletePending)) return;
-    if (selectedId === deletePending.id) selectOnMap(null);
-    setPickedIds(current => current.filter(id => id !== deletePending.id));
-    setDeletePending(null);
+    const { property } = dialog;
+    if (!await removeProperty(property)) return;
+    setPickedIds(current => current.filter(id => id !== property.id));
+    // Saem a pergunta, a ficha e, se ela veio do mapa, o resumo.
+    layers.closeLast(layers.state.fromPeek ? 3 : 2, { property: null });
     toast.success('Imóvel excluído.');
   };
 
@@ -282,8 +281,7 @@ export default function PropertiesCatalog({ active = true, onOpenEngineering, on
     : ['running', 'waiting'].includes(job?.status) ? 'Acompanhar atualização'
       : ['paused', 'cancelled'].includes(job?.status) && job.pendingCount > 0 ? 'Retomar atualização' : 'Atualizar Imóveis';
   const listingRefreshTotal = useMemo(() => properties.filter(property => /https?:\/\/(?:www\.)?motiveimoveis\.com/i.test(property.sourceUrl || '')).length, [properties]);
-  const closeListingRefresh = useCallback(() => setShowListingRefresh(false), []);
-  const openListingRefresh = () => { setShowListingRefresh(true); void listingRefresh.refresh(); };
+  const openListingRefresh = () => { show({ kind: 'refresh' }); void listingRefresh.refresh(); };
   const refreshDisabled = !listingRefreshTotal && !job;
 
   // Largura das fotos ao lado do mapa: arrastando a divisa ou com as setas do teclado.
@@ -320,7 +318,7 @@ export default function PropertiesCatalog({ active = true, onOpenEngineering, on
         </div>}
         <section aria-label="Busca e filtros" className="sticky top-0 z-40 flex shrink-0 items-center gap-2 border-b border-slate-200 bg-white px-3 py-2 lg:px-7 lg:py-2.5 compact:px-4 compact:py-2">
           {!mapExpanded && <div className="min-w-0 flex-[1_1_10rem]">{search}</div>}
-          {mobile ? <button type="button" aria-expanded={mobileFilters} onClick={() => setMobileFilters(true)} aria-label={activeFilterCount ? `Filtros (${activeFilterCount} em uso)` : 'Filtros'} className={`relative flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 ${activeFilterCount ? 'border-primary bg-primary/10 text-primary' : 'border-gray-300 bg-white text-slate-700'}`}>
+          {mobile ? <button type="button" aria-expanded={dialog?.kind === 'filters'} onClick={() => openDialog({ kind: 'filters' })} aria-label={activeFilterCount ? `Filtros (${activeFilterCount} em uso)` : 'Filtros'} className={`relative flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 ${activeFilterCount ? 'border-primary bg-primary/10 text-primary' : 'border-gray-300 bg-white text-slate-700'}`}>
             <SlidersHorizontal className="h-[18px] w-[18px]" aria-hidden="true" />
             {activeFilterCount > 0 && <span className="absolute -right-1.5 -top-1.5 rounded-full bg-primary px-1.5 py-0.5 text-[11px] font-semibold leading-none text-white">{activeFilterCount}</span>}
           </button> : <PropertyFilters filters={filters} cities={cities} types={types} onChange={updateFilter} moreCount={moreCount} />}
@@ -369,14 +367,15 @@ export default function PropertiesCatalog({ active = true, onOpenEngineering, on
       </button>}
     </div>
 
-    <ClientPicks properties={pickedProperties} active={active} onRemove={togglePick} onClear={clearPicks} onOpenProperty={openSheet} />
+    <ClientPicks properties={pickedProperties} open={active && dialog?.kind === 'picks'} onOpen={() => openDialog({ kind: 'picks' })} onClose={closeDialog} onRemove={togglePick} onClear={clearPicks} onOpenProperty={openSheet} />
 
-    {mobile && mobileFilters && <MobileFilters filters={filters} cities={cities} types={types} onChange={updateFilter} onClear={clearFilters} hasFilters={chips.length > 0} resultLabel={`Ver ${plural(filtered.length, 'imóvel', 'imóveis')}`} onClose={() => setMobileFilters(false)}
-      actions={<><Button variant="secondary" size="lg" onClick={() => { setMobileFilters(false); openListingRefresh(); }} disabled={refreshDisabled} className="w-full"><RefreshCw className="h-4 w-4" aria-hidden="true" />{listingRefreshLabel}</Button><Button variant="secondary" size="lg" onClick={() => { setMobileFilters(false); openForm(); }} className="w-full"><Plus className="h-4 w-4" aria-hidden="true" />Cadastrar imóvel</Button></>} />}
-    {selectedProperty && opened === 'sheet' && <PropertySheet key={selectedProperty.id} property={selectedProperty} active={active && editingProperty === undefined && !deletePending} picked={pickedSet.has(selectedProperty.id)} isFavoriteUpdating={favoritePending.has(selectedProperty.id)} canManageEngineerings={canManageEngineerings} engineeringRevision={engineeringRevision}
-      onClose={closeSheet} onEdit={() => setEditingProperty(selectedProperty)} onDelete={() => setDeletePending(selectedProperty)} onToggleFavorite={toggleFavorite} onTogglePick={togglePick} onShowOnMap={showOnMap} onOpenEngineering={onOpenEngineering} onCreateEngineering={onCreateEngineering} />}
-    {active && editingProperty !== undefined && <PropertyFormModal key={editingProperty ? `form-${editingProperty.id}` : `form-${creationLocation?.latitude || 'new'}:${creationLocation?.longitude || ''}`} property={editingProperty} initialLocation={editingProperty ? null : creationLocation} properties={properties} onClose={closeForm} onSave={submitForm} isSaving={isSaving} />}
-    {showListingRefresh && <RefreshListingsModal total={listingRefreshTotal} {...listingRefresh} onClose={closeListingRefresh} onStart={listingRefresh.start} onResume={listingRefresh.resume} onCancel={listingRefresh.cancel} onRetry={listingRefresh.refresh} />}
-    {deletePending && <DeletePropertyDialog property={deletePending} onClose={() => setDeletePending(null)} onConfirm={confirmDelete} isDeleting={isDeleting} />}
+    {active && mobile && dialog?.kind === 'filters' && <MobileFilters filters={filters} cities={cities} types={types} onChange={updateFilter} onClear={clearFilters} hasFilters={chips.length > 0} resultLabel={`Ver ${plural(filtered.length, 'imóvel', 'imóveis')}`} onClose={closeDialog}
+      actions={<><Button variant="secondary" size="lg" onClick={openListingRefresh} disabled={refreshDisabled} className="w-full"><RefreshCw className="h-4 w-4" aria-hidden="true" />{listingRefreshLabel}</Button><Button variant="secondary" size="lg" onClick={() => openForm()} className="w-full"><Plus className="h-4 w-4" aria-hidden="true" />Cadastrar imóvel</Button></>} />}
+    {selectedProperty && opened === 'sheet' && <PropertySheet key={selectedProperty.id} property={selectedProperty} active={active && !['form', 'delete'].includes(dialog?.kind)} picked={pickedSet.has(selectedProperty.id)} isFavoriteUpdating={favoritePending.has(selectedProperty.id)} canManageEngineerings={canManageEngineerings} engineeringRevision={engineeringRevision}
+      viewingPhotos={dialog?.kind === 'photos'} onViewPhotos={() => openDialog({ kind: 'photos' })} onClosePhotos={closeDialog}
+      onClose={closeSheet} onEdit={() => openDialog({ kind: 'form', property: selectedProperty })} onDelete={() => openDialog({ kind: 'delete', property: selectedProperty })} onToggleFavorite={toggleFavorite} onTogglePick={togglePick} onShowOnMap={showOnMap} onOpenEngineering={onOpenEngineering} onCreateEngineering={onCreateEngineering} />}
+    {active && dialog?.kind === 'form' && <PropertyFormModal key={`form-${dialog.property?.id || 'new'}`} property={dialog.property} initialLocation={dialog.location || null} properties={properties} onClose={closeDialog} onSave={submitForm} onUnsaved={layers.setUnsaved} isSaving={isSaving} />}
+    {active && dialog?.kind === 'refresh' && <RefreshListingsModal total={listingRefreshTotal} {...listingRefresh} onClose={closeDialog} onStart={listingRefresh.start} onResume={listingRefresh.resume} onCancel={listingRefresh.cancel} onRetry={listingRefresh.refresh} />}
+    {active && dialog?.kind === 'delete' && <DeletePropertyDialog property={dialog.property} onClose={closeDialog} onConfirm={confirmDelete} isDeleting={isDeleting} />}
   </div>;
 }

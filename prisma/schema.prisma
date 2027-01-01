@@ -13,6 +13,8 @@ model Client {
   propertyId             Int?
   nome                   String?
   cpf                    String?
+  // WhatsApp, só os números com DDD (phoneDigits, em frontend/src/utils/leadOptions.js).
+  telefone               String?             @db.VarChar(11)
   imovel                 String?
   corretor               String?
   responsavel            String?

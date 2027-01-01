@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useNavigationType, useSearchParams } from 'react-router-dom';
 import { DndContext, DragOverlay, MouseSensor, pointerWithin, useSensor, useSensors } from '@dnd-kit/core';
 import { ArrowLeft, ListTodo, MoreHorizontal, Plus, Trash2, Users, X } from 'lucide-react';
 import { toast } from 'sonner';
@@ -17,9 +17,11 @@ import TaskQuickAdd from '../components/tasks/TaskQuickAdd';
 import WeekTowers from '../components/tasks/WeekTowers';
 import Band, { BandTabs, BandToggle } from '../components/ui/Band';
 import Button from '../components/ui/Button';
+import DiscardPrompt from '../components/ui/DiscardPrompt';
 import Popover from '../components/ui/Popover';
 import { useAuth } from '../context/AuthContext';
 import useDoneTasks from '../hooks/useDoneTasks';
+import useLayers from '../hooks/useLayers';
 import useMobileLayout from '../hooks/useMobileLayout';
 import useTaskBoard from '../hooks/useTaskBoard';
 import { taskApi } from '../services/api';
@@ -28,6 +30,7 @@ import {
 } from '../utils/taskBoard';
 import { taskDateLabel, taskToday } from '../utils/taskDates';
 import { readTaskView, TASK_TABS, taskViewParams } from '../utils/taskViews';
+import { loadView, savedChoice, savedText, saveView } from '../utils/savedView';
 import '../components/tasks/tasks.css';
 
 const lower = text => text.charAt(0).toLowerCase() + text.slice(1);
@@ -38,6 +41,13 @@ const FIGURES = {
 };
 const SHORT = { waiting: 'Aguardando', delegated: 'Delegadas' };
 const DONE_KINDS = [{ value: '', label: 'Todas' }, { value: 'social', label: 'Publicações' }, { value: 'delegated', label: 'Delegadas por mim', manager: true }];
+
+const VIEW_KEY = 'motive-tasks-list';
+const QUEUE_ORDERS = [{ value: 'date', label: 'Por data' }, { value: 'manual', label: 'Ordem da fila' }];
+const cleanView = saved => ({
+  query: savedText(saved.query), listId: savedText(saved.listId),
+  queueOrder: savedChoice(saved.queueOrder, QUEUE_ORDERS.map(item => item.value), 'date'), doneKind: savedChoice(saved.doneKind, DONE_KINDS.map(item => item.value), ''),
+});
 
 // Um dia fica dentro de "Próximos dias": vale o menor lugar embaixo do mouse.
 const smallestUnderPointer = args => {
@@ -88,6 +98,9 @@ const PersonHeading = ({ column, own, onOpen }) => <button type="button" onClick
 
 export default function Tasks() {
   const [params, setParams] = useSearchParams();
+  // No endereço: `task` (a tarefa aberta). Janela por cima: { kind: 'new', initial } ou { kind: 'list' }.
+  const layers = useLayers();
+  const { dialog, back: goBack } = layers;
   const { user } = useAuth();
   const mobile = useMobileLayout();
   const today = useToday();
@@ -104,16 +117,20 @@ export default function Tasks() {
   const linkedTaskId = params.get('task') || '';
   const newPropertyId = params.get('newProperty') || '';
 
-  const [query, setQuery] = useState('');
+  // Quem volta de outra tela encontra a busca e a lista que escolheu; pelo menu, a tela começa do zero.
+  const returning = useNavigationType() === 'POP';
+  const [startView] = useState(() => (returning ? loadView(sessionStorage, VIEW_KEY, user?.id, cleanView) : cleanView({})));
+  const [query, setQuery] = useState(startView.query);
   const doneQuery = useDebounced(query.trim(), 250);
-  const [listId, setListId] = useState('');
-  const [deletingList, setDeletingList] = useState(false);
-  const [queueOrder, setQueueOrder] = useState('date');
-  const [doneKind, setDoneKind] = useState('');
+  const [listId, setListId] = useState(startView.listId);
+  const [queueOrder, setQueueOrder] = useState(startView.queueOrder);
+  const [doneKind, setDoneKind] = useState(startView.doneKind);
+  useEffect(() => saveView(sessionStorage, VIEW_KEY, user?.id, { query, listId, queueOrder, doneKind }), [user?.id, query, listId, queueOrder, doneKind]);
   // Com que dia e pessoa o campo de nova tarefa abre; muda pelo "+" das colunas.
   const [adding, setAdding] = useState({ key: 0 });
-  // Painel de detalhes: { task } abre uma, { initial } cria.
-  const [editor, setEditor] = useState(null);
+  // O que o endereço pede e já chegou: a tarefa aberta e o imóvel da publicação nova.
+  const [opened, setOpened] = useState(null);
+  const [publishing, setPublishing] = useState(null);
   const [initialClient, setInitialClient] = useState(null);
   const [reordering, setReordering] = useState(false);
   const [reopening, setReopening] = useState(null);
@@ -122,23 +139,25 @@ export default function Tasks() {
 
   // Tarefa pedida pelo endereço (avisos, Dashboard, ficha do cliente).
   const { markSeen } = board;
+  const openTask = opened && String(opened.id) === linkedTaskId ? opened : null;
+  const wantedTaskId = openTask ? '' : linkedTaskId;
   useEffect(() => {
-    if (!linkedTaskId) return undefined;
+    if (!wantedTaskId) return undefined;
     const controller = new AbortController();
-    setEditor(null);
-    taskApi(`/${encodeURIComponent(linkedTaskId)}`, { signal: controller.signal })
-      .then(task => { setEditor({ task }); return markSeen(task.id); })
-      .catch(failure => { if (!controller.signal.aborted) toast.error(failure.message); });
+    taskApi(`/${encodeURIComponent(wantedTaskId)}`, { signal: controller.signal })
+      .then(task => { setOpened(task); return markSeen(task.id); })
+      .catch(failure => { if (!controller.signal.aborted) { toast.error(failure.message); goBack({ task: null }); } });
     return () => controller.abort();
-  }, [linkedTaskId, markSeen]);
+  }, [wantedTaskId, markSeen, goBack]);
+  // Fechada, a tarefa é buscada de novo se for reaberta pelo "avançar": ela pode ter mudado.
+  useEffect(() => { if (!linkedTaskId) setOpened(null); }, [linkedTaskId]);
   // Publicação pedida pela página do imóvel.
   useEffect(() => {
     if (!newPropertyId) return undefined;
     const controller = new AbortController();
-    setEditor(null);
     taskApi(`/properties?id=${encodeURIComponent(newPropertyId)}`, { signal: controller.signal }).then(items => {
       if (!items.length) throw new Error('Imóvel não encontrado.');
-      setEditor({ initial: { property: items[0], social: true } });
+      setPublishing(items[0]);
     }).catch(failure => { if (!controller.signal.aborted) toast.error(failure.message); });
     return () => controller.abort();
   }, [newPropertyId]);
@@ -150,16 +169,10 @@ export default function Tasks() {
   }, [clientId, options?.canReadClients]);
   const client = initialClient?.id === clientId ? initialClient : null;
 
-  const closeEditor = useCallback(() => {
-    setEditor(null);
-    setParams(current => {
-      if (!current.has('task') && !current.has('newProperty')) return current;
-      const next = new URLSearchParams(current);
-      if (next.has('newProperty')) next.set('view', 'social');
-      next.delete('task'); next.delete('newProperty');
-      return next;
-    }, { replace: true });
-  }, [setParams]);
+  // Painel de detalhes: { task } mostra uma, { initial } cria.
+  const editor = dialog?.kind === 'new' ? { initial: dialog.initial } : openTask ? { task: openTask }
+    : publishing && String(publishing.id) === newPropertyId ? { initial: { property: publishing, social: true } } : null;
+  const closeEditor = () => { if (dialog) layers.closeDialog(); else goBack({ task: null, newProperty: null, ...(newPropertyId ? { view: 'social' } : {}) }); };
 
   // Do conjunto maior ao que aparece: a aba, depois cliente, lista e pesquisa, e por fim o recorte do topo.
   const view = useMemo(() => {
@@ -177,7 +190,7 @@ export default function Tasks() {
     };
   }, [tasks, options, userId, tab, person, clientId, listId, query, focus, today]);
 
-  const open = task => { setEditor({ task }); if (task.isNew) markSeen(task.id); };
+  const open = task => { setOpened(task); layers.push({ task: task.id }); if (task.isNew) markSeen(task.id); };
   const move = (task, target) => {
     const patch = movePatch(task, target, { today, lists: options.lists });
     if (!patch) return;
@@ -231,7 +244,7 @@ export default function Tasks() {
   const focusDate = /^\d{4}/.test(focus) ? focus : focus === 'today' ? 'today' : '';
   const start = { day: focusDate, person: String(person || userId || ''), ...adding };
   const addWith = preset => () => setAdding(current => ({ ...preset, focus: true, key: current.key + 1 }));
-  const openNew = () => setEditor({ initial: { social: tab === 'social', assigneeId: person, client, listId, dueDate: focusDate === 'today' ? today : focusDate } });
+  const openNew = () => layers.openDialog({ kind: 'new', initial: { social: tab === 'social', assigneeId: person, client, listId, dueDate: focusDate === 'today' ? today : focusDate } });
 
   const card = (task, more) => <TaskCard key={task.id} task={task} today={today} days={view.days} people={people} actions={actions} draggable={!mobile} showAssignee={task.assigneeId !== userId && !person} {...more} />;
   const cards = (items, more) => items.map(task => card(task, more));
@@ -339,8 +352,8 @@ export default function Tasks() {
           </div>}
           {search}
           {tab === 'done' && options?.canManageAll && <FancySelect className="w-52 max-lg:min-w-0 max-lg:flex-1" ariaLabel="Concluídas por" value={String(person || '')} onChange={value => goTo({ tab, focus, person: Number(value) || null })} options={[{ value: '', label: 'Toda a equipe' }, ...options.users.map(item => ({ value: String(item.id), label: item.nome }))]} />}
-          {tab === 'social' && <FancySelect className={`w-36 max-lg:min-w-0 max-lg:flex-1 xl:w-44 ${twoRows ? 'max-lg:order-1 max-lg:basis-[40%]' : ''}`} ariaLabel="Ordenar publicações" value={queueOrder} onChange={setQueueOrder} options={[{ value: 'date', label: 'Por data' }, { value: 'manual', label: 'Ordem da fila' }]} />}
-          {tab !== 'done' && options?.lists.length > 0 && <div className={`flex max-lg:min-w-0 max-lg:flex-1 ${twoRows ? 'max-lg:order-1 max-lg:basis-[40%]' : ''}`}><FancySelect className="w-40 max-lg:min-w-0 max-lg:flex-1 xl:w-44" ariaLabel="Lista" value={listId} onChange={setListId} options={[{ value: '', label: 'Todas as listas' }, ...options.lists.map(list => ({ value: String(list.id), label: `${list.name}${list.shared ? ' (equipe)' : ''}` }))]} />{canDeleteList && <ListMenu list={activeList} onDelete={() => setDeletingList(true)} />}</div>}
+          {tab === 'social' && <FancySelect className={`w-36 max-lg:min-w-0 max-lg:flex-1 xl:w-44 ${twoRows ? 'max-lg:order-1 max-lg:basis-[40%]' : ''}`} ariaLabel="Ordenar publicações" value={queueOrder} onChange={setQueueOrder} options={QUEUE_ORDERS} />}
+          {tab !== 'done' && options?.lists.length > 0 && <div className={`flex max-lg:min-w-0 max-lg:flex-1 ${twoRows ? 'max-lg:order-1 max-lg:basis-[40%]' : ''}`}><FancySelect className="w-40 max-lg:min-w-0 max-lg:flex-1 xl:w-44" ariaLabel="Lista" value={listId} onChange={setListId} options={[{ value: '', label: 'Todas as listas' }, ...options.lists.map(list => ({ value: String(list.id), label: `${list.name}${list.shared ? ' (equipe)' : ''}` }))]} />{canDeleteList && <ListMenu list={activeList} onDelete={() => layers.openDialog({ kind: 'list' })} />}</div>}
           {mobile && tab !== 'done' && <Button size="touch" disabled={!options} onClick={openNew} aria-label={`${newTaskLabel} com detalhes`} title={newTaskLabel}><Plus size={20} aria-hidden="true" /></Button>}
         </div>
 
@@ -359,9 +372,10 @@ export default function Tasks() {
 
     {dragged && bandHidden && <DayDropBar days={view.days} />}
     <DragOverlay dropAnimation={null}>{dragged && <DraggedTask task={dragged} />}</DragOverlay>
-    <ConfirmModal isOpen={deletingList && canDeleteList} onClose={() => setDeletingList(false)} onConfirm={deleteList} title="Excluir lista?" message={`A lista “${activeList?.name || ''}” será excluída. As tarefas dela não são apagadas: continuam em Tarefas, sem lista.`} confirmText="Excluir lista" confirmColor="red" />
-    {editor && options && view && <TaskEditor key={editor.task?.id || 'new'} task={editor.task || null} initial={editor.initial} options={options} days={view.days} onClose={closeEditor} onConflict={board.reload} onListsChanged={board.reload} onRemove={board.remove}
+    <ConfirmModal isOpen={dialog?.kind === 'list' && canDeleteList} onClose={layers.closeDialog} onConfirm={deleteList} title="Excluir lista?" message={`A lista “${activeList?.name || ''}” será excluída. As tarefas dela não são apagadas: continuam em Tarefas, sem lista.`} confirmText="Excluir lista" confirmColor="red" />
+    {editor && options && view && <TaskEditor key={editor.task?.id || 'new'} task={editor.task || null} initial={editor.initial} options={options} days={view.days} onClose={closeEditor} onUnsaved={layers.setUnsaved} onOpenTask={id => layers.replace({ view: 'social', task: id, newProperty: null }, { dialog: undefined, top: undefined })} onConflict={board.reload} onListsChanged={board.reload} onRemove={board.remove}
       onSaved={(saved, { created }) => { board.accept(saved); if (created && saved.status !== 'DONE') announceCreated(saved); }} />}
+    <DiscardPrompt asking={layers.asking} message={editor?.task ? 'As mudanças nesta tarefa ainda não foram salvas.' : 'A tarefa ainda não foi salva.'} />
   </DndContext>;
 }
 

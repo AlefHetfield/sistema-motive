@@ -24,12 +24,12 @@ const pages = [];
 after(async () => { for (const page of pages) await page.close(); });
 
 // Servidor de mentira: guarda as tarefas e anota o que foi gravado.
-async function start({ url, role = 'ADM', tasks = seed() } = {}) {
+async function start({ url, before, role = 'ADM', tasks = seed() } = {}) {
   await pages.pop()?.close();
   const writes = [];
   const reads = [];
   const people = role === 'ADM' ? users : users.slice(0, 1);
-  const page = await openTasks({ url, role, api: async (path, options) => {
+  const page = await openTasks({ url, before, role, api: async (path, options) => {
     if (!options.method) {
       reads.push(path);
       if (path === '/options') return { userId: 1, canManageAll: role === 'ADM', canReadClients: role === 'ADM', users: people, lists: [] };
@@ -206,4 +206,44 @@ test('página vazia ensina o primeiro passo', async () => {
   assert.equal(page.cards().length, 0);
   assert.equal(page.towers().length, 8);
   assert.ok(page.labelled('Título da nova tarefa'));
+});
+
+test('voltar fecha a tarefa aberta e mantém o filtro; com algo digitado, pergunta antes', async () => {
+  const page = await start({ url: '/tasks?show=late', before: ['/dashboard'] });
+  const title = () => page.all('[aria-label="Título da tarefa"]')[0];
+  await page.click(page.cards()[0].querySelector('button.min-w-0'));
+  assert.equal(page.place(), '/tasks?show=late&task=1');
+  assert.ok(title());
+  assert.equal(page.reads.filter(path => path === '/1').length, 0, 'abre na hora, sem buscar de novo');
+  await page.back();
+  assert.equal(title(), undefined);
+  assert.equal(page.place(), '/tasks?show=late');
+  await page.forward();
+  assert.ok(title(), 'avançar reabre');
+  assert.equal(page.reads.filter(path => path === '/1').length, 1, 'com a tarefa buscada de novo');
+  await page.type(title(), 'Outro título');
+  await page.back();
+  assert.ok(page.all('[role="alertdialog"]')[0].textContent.includes('As mudanças nesta tarefa ainda não foram salvas.'));
+  await page.click(page.button('Continuar preenchendo'));
+  assert.equal(title().value, 'Outro título');
+  await page.click(page.labelled('Fechar detalhes'));
+  assert.equal(title(), undefined, 'o X fecha direto');
+  assert.equal(page.place(), '/tasks?show=late');
+  await page.back();
+  assert.equal(page.place(), '/dashboard');
+});
+
+test('voltar fecha a tarefa nova; quem volta de outra tela encontra a busca, e pelo menu ela começa limpa', async () => {
+  const page = await start();
+  await page.type(page.labelled('Pesquisar tarefas'), 'ligar');
+  await page.click(page.button('Nova tarefa'));
+  assert.equal(page.place(), '/tasks', 'a tarefa nova não tem endereço');
+  await page.back();
+  assert.equal(page.all('[aria-label="Título da tarefa"]').length, 0);
+  await page.go('/clients');
+  await page.back();
+  assert.equal(page.labelled('Pesquisar tarefas').value, 'ligar');
+  await page.go('/clients');
+  await page.go('/tasks');
+  assert.equal(page.labelled('Pesquisar tarefas').value, '');
 });

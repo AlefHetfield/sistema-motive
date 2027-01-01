@@ -196,8 +196,5 @@ export function readPropertiesLink(params) {
   return status || pending ? { ...initialFilters, status, pending } : null;
 }
 
-export function withoutPropertiesLink(params) {
-  const next = new URLSearchParams(params);
-  ['situacao', 'pendencia'].forEach(name => next.delete(name));
-  return next;
-}
+/** O que tirar do endereço depois de aplicar os filtros dele. */
+export const PROPERTIES_LINK_USED = { situacao: null, pendencia: null };

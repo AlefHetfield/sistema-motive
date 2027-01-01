@@ -20,6 +20,14 @@ function needsCommission(client) {
   return net === null || requiresReview;
 }
 
+/** O que falta no cadastro para o processo andar. O valor só conta para quem vê valores. */
+export const missingFields = (client, money = true) => [
+  !client.propertyId && !String(client.imovel || '').trim() && 'imovel',
+  money && !(Number(client.valorFinanciado) > 0) && 'valorFinanciado',
+  !String(client.responsavel || '').trim() && 'responsavel',
+].filter(Boolean);
+const INCOMPLETE = { key: 'incomplete', label: 'Cadastro incompleto', hint: 'Sem imóvel, valor financiado ou responsável', hintWithoutMoney: 'Sem imóvel ou responsável', match: (client, money) => missingFields(client, money).length > 0 };
+
 const owes = client => client.remuneracaoPaga !== true || (client.venda === true && client.comissaoPaga !== true);
 // Atalhos de cada aba, um por vez. `money`: só para quem vê valores.
 export const QUICK_FILTERS = {
@@ -27,11 +35,13 @@ export const QUICK_FILTERS = {
     { key: 'stalled', label: 'Parados', hint: 'Há 7 dias ou mais na mesma etapa', match: client => isStalledClient(client), alert: true },
     { key: 'attention', label: 'Aguardando ação', hint: 'Inconforme, aguardando reserva ou aguardando conformidade', match: clientNeedsAttention },
     { key: 'waiting', label: 'Em espera', hint: 'Atendimento pausado', match: client => Boolean(client.emEspera) },
+    INCOMPLETE,
   ],
   signed: [
     { key: 'attention', label: 'Aguardando ação', hint: 'Exigência no registro ou garantia inconforme', match: signedStageNeedsAttention, alert: true },
     { key: 'progress', label: 'Em andamento', hint: 'Em registro no cartório ou com a garantia enviada ao banco', match: client => SIGNED_STAGE_IN_PROGRESS.includes(client.etapaPosAssinatura) },
     { key: 'owed', label: 'A receber', hint: 'Remuneração ou comissão ainda não paga', match: owes, money: true },
+    INCOMPLETE,
   ],
   archived: [
     { key: 'owed', label: 'A receber', hint: 'Remuneração ou comissão ainda não paga', match: owes, money: true },
@@ -52,7 +62,7 @@ export const SORTS = {
   ],
 };
 export const sortsFor = (tab, money) => SORTS[tab].filter(sort => money || !sort.money);
-export const quickFor = (tab, money) => QUICK_FILTERS[tab].filter(quick => money || !quick.money);
+export const quickFor = (tab, money) => QUICK_FILTERS[tab].filter(quick => money || !quick.money).map(({ hintWithoutMoney, ...quick }) => (money || !hintWithoutMoney ? quick : { ...quick, hint: hintWithoutMoney }));
 
 // "joao" encontra "João".
 export const searchable = value => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('pt-BR');
@@ -61,8 +71,9 @@ function matchesQuery(client, query) {
   const term = searchable(query.trim());
   if (!term) return true;
   if ([client.nome, client.imovel, client.cidade, client.corretor, client.responsavel].some(value => searchable(value).includes(term))) return true;
-  const digits = term.replace(/\D/g, '');
-  return digits.length > 0 && String(client.cpf || '').replace(/\D/g, '').includes(digits);
+  // CPF e WhatsApp só quando a busca é número: "CA0001" não acha quem tem 0001 no meio do CPF.
+  const digits = /[a-z]/.test(term) ? '' : term.replace(/\D/g, '');
+  return digits.length > 0 && [client.cpf, client.telefone].some(value => String(value || '').replace(/\D/g, '').includes(digits));
 }
 
 function matchesFilters(client, tab, filters) {
@@ -108,14 +119,14 @@ export function clientView(clients, { tab, query = '', filters = EMPTY_FILTERS, 
   const quickFilters = quickFor(tab, money);
   const chosen = quickFilters.find(item => item.key === quick);
   const inPhase = (client, index) => phaseAt(tab, pathStep(client)) === index;
-  const candidates = chosen ? base.filter(chosen.match) : base;
+  const candidates = chosen ? base.filter(client => chosen.match(client, money)) : base;
   const measure = list => (tab === 'signed' ? list.filter(signedStageNeedsAttention).length : stalledCount(list));
   const shown = phase === null || !SCALES[tab] ? candidates : candidates.filter(client => inPhase(client, phase));
   return {
     total: inTab.length,
     shown: sortClients(shown, sort),
     phases: (SCALES[tab]?.phases || []).map((item, index) => { const list = candidates.filter(client => inPhase(client, index)); return { ...item, count: list.length, alerts: measure(list) }; }),
-    quick: quickFilters.map(({ match, ...item }) => ({ ...item, count: base.filter(client => match(client) && (phase === null || !SCALES[tab] || inPhase(client, phase))).length })),
+    quick: quickFilters.map(({ match, ...item }) => ({ ...item, count: base.filter(client => match(client, money) && (phase === null || !SCALES[tab] || inPhase(client, phase))).length })),
   };
 }
 
@@ -166,4 +177,28 @@ export const filterValueLabel = (key, value) => ({ venda: { sim: 'Com venda', [N
 export function sameCpf(clients, cpf, id = null) {
   const digits = String(cpf || '').replace(/\D/g, '');
   return digits.length === 11 ? clients.filter(client => client.id !== id && String(client.cpf || '').replace(/\D/g, '') === digits) : [];
+}
+
+const LINK_WORDS = new Set(['de', 'da', 'do', 'das', 'dos', 'e']);
+const nameWords = value => searchable(value).split(/[^a-z]+/).filter(word => word && !LINK_WORDS.has(word));
+/** A mesma palavra, ou com uma letra a mais, a menos ou trocada: Luis e Luiz, Tiago e Thiago. Fernando e Fernanda não. */
+function sameWord(a, b) {
+  if (a === b) return true;
+  if (Math.min(a.length, b.length) < 4 || Math.abs(a.length - b.length) > 1) return false;
+  let start = 0;
+  while (a[start] && a[start] === b[start]) start += 1;
+  if (a.length !== b.length) { const [short, long] = a.length < b.length ? [a, b] : [b, a]; return short.slice(start) === long.slice(start + 1); }
+  return a.slice(start + 1) === b.slice(start + 1) && !(start === a.length - 1 && [a[start], b[start]].sort().join('') === 'ao');
+}
+/** O mesmo primeiro nome, e todas as palavras do nome mais curto aparecem no outro: "Ana Souza" e "Ana Paula de Sousa". */
+function similarName(a, b) {
+  const [short, long] = a.length <= b.length ? [a, b] : [b, a];
+  if (short.length < 2 || !sameWord(short[0], long[0])) return false;
+  let place = 0;
+  return short.every(word => { while (place < long.length && !sameWord(word, long[place])) place += 1; place += 1; return place <= long.length; });
+}
+/** Clientes com nome parecido, para avisar antes de cadastrar a mesma pessoa duas vezes. */
+export function similarNames(clients, name, id = null) {
+  const words = nameWords(name);
+  return words.length < 2 ? [] : clients.filter(client => client.id !== id && similarName(words, nameWords(client.nome)));
 }

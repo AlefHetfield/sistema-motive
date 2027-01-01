@@ -1,5 +1,6 @@
 import { NOT_IN_TRASH } from './clientTrash.js';
 import { clientName } from '../frontend/src/utils/clientName.js';
+import { phoneDigits } from '../frontend/src/utils/leadOptions.js';
 import { formatClientCommission, getClientCommissionBreakdown, summarizeClientCommissions } from '../frontend/src/utils/clientCommission.js';
 
 const fail = (message, status = 400, code) => Object.assign(new Error(message), { status, code });
@@ -25,6 +26,11 @@ export function clientWriteData(body, user, current = {}) {
   delete data.excluidoEm;
   delete data.excluidoPor;
   if (typeof data.nome === 'string') data.nome = clientName(data.nome);
+  if (Object.hasOwn(data, 'telefone')) {
+    const digits = typeof data.telefone === 'string' ? phoneDigits(data.telefone) : '';
+    if (!digits && data.telefone !== null && data.telefone !== '') throw fail('WhatsApp: informe o número com DDD.');
+    data.telefone = digits || null;
+  }
   if (Object.hasOwn(data, 'venda') && typeof data.venda !== 'boolean') throw fail('Informe se o processo é uma venda.');
   if (Object.hasOwn(data, 'corretor') && data.corretor !== null && typeof data.corretor !== 'string') throw fail('Informe um nome de corretor válido.');
   if (user.role !== 'ADM' && privateFields.some(key => Object.hasOwn(data, key))) {

@@ -1,7 +1,8 @@
 // Interessados: a frase do que a pessoa procura, a ordem da lista e o que vai para o cadastro de cliente.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { clientDraft, contactDay, formatPhone, lastContact, leadMoney, leadView, leadWish, roundMoney, samePhone, typePhone } from '../src/utils/leadList.js';
+import { clientDraft, contactDay, lastContact, leadMoney, leadView, leadWish, roundMoney, samePhone } from '../src/utils/leadList.js';
+import { formatPhone, typePhone } from '../src/utils/phone.js';
 
 const TODAY = '2027-01-01'; // sexta-feira
 const lead = (id, more = {}) => ({ id, ownerId: 1, ownerName: 'Ana Corretora', name: `Pessoa ${id}`, phone: null, source: null, propertyTypes: [], cities: [], bedrooms: null, maxPrice: null, details: null, income: null, downPayment: null, property: null, stage: 'NEW', nextContactAt: null, lastContactAt: null, closedAt: null, clientId: null, ...more });
@@ -59,6 +60,6 @@ test('mesmo WhatsApp: só entre quem está em atendimento', () => {
 
 test('virar cliente leva o que já se sabe', () => {
   const draft = clientDraft(lead(5, { name: 'Carla Teste', phone: '19988887777', cities: ['Sumaré'], income: 7000, details: 'Tem um cachorro', property: { id: 9, code: 'AP-123', neighborhood: 'Jardim Um', city: 'Sumaré' } }));
-  assert.deepEqual(draft, { leadId: 5, nome: 'Carla Teste', corretor: 'Ana Corretora', propertyId: 9, imovel: 'AP-123 - Jardim Um', cidade: 'Sumaré', observacoes: 'WhatsApp: (19) 98888-7777\nProcura: Imóvel em Sumaré\nRenda de R$ 7 mil\nTem um cachorro' });
-  assert.deepEqual(clientDraft(lead(6, { name: 'Davi' })), { leadId: 6, nome: 'Davi', corretor: 'Ana Corretora', observacoes: '' });
+  assert.deepEqual(draft, { leadId: 5, nome: 'Carla Teste', telefone: '19988887777', corretor: 'Ana Corretora', propertyId: 9, imovel: 'AP-123 - Jardim Um', cidade: 'Sumaré', observacoes: 'Procura: Imóvel em Sumaré\nRenda de R$ 7 mil\nTem um cachorro' });
+  assert.deepEqual(clientDraft(lead(6, { name: 'Davi' })), { leadId: 6, nome: 'Davi', telefone: '', corretor: 'Ana Corretora', observacoes: '' });
 });

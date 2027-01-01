@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { Archive, ArrowRight, Copy, FilePenLine, MoreHorizontal, PauseCircle, PenLine, PlayCircle, RotateCcw, Trash2 } from 'lucide-react';
+import { Archive, ArrowRight, Copy, FilePenLine, MessageCircle, MoreHorizontal, PauseCircle, PenLine, PlayCircle, RotateCcw, Trash2 } from 'lucide-react';
 import Popover from '../ui/Popover';
 import { clientTab, nextStage } from '../../utils/clientPath';
 
@@ -19,6 +19,7 @@ export default function ClientMenu({ client, actions, showEdit = true, className
       {next?.finish && <button type="button" className={item} onClick={act(actions.finish)}><PenLine size={16} aria-hidden="true" />Concluir o processo</button>}
       {next?.stage && <button type="button" className={item} onClick={act(() => actions.stage(client, next.stage))}><ArrowRight size={16} aria-hidden="true" className="shrink-0" /><span className="min-w-0">Passar para {next.stage}</span></button>}
       {showEdit && <button type="button" className={item} onClick={act(actions.edit)}><FilePenLine size={16} aria-hidden="true" />Editar cadastro</button>}
+      <button type="button" className={item} onClick={act(actions.send)}><MessageCircle size={16} aria-hidden="true" />Mandar andamento no WhatsApp</button>
       <button type="button" className={item} onClick={act(actions.copy)}><Copy size={16} aria-hidden="true" />Copiar andamento</button>
       {tab === 'active' && (client.emEspera
         ? <button type="button" className={item} onClick={act(actions.resume)}><PlayCircle size={16} aria-hidden="true" />Retomar atendimento</button>

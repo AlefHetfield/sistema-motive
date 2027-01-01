@@ -28,11 +28,19 @@ Este é um CRM imobiliário full-stack com:
 ## Fluxo de Dados Cliente
 
 **Criar/Editar Cliente:**
-1. Formulário em [ClientsList.jsx](frontend/src/pages/ClientsList.jsx) usa `ClientModal.jsx`
+1. Formulário em [ClientForm.jsx](frontend/src/components/clients/ClientForm.jsx), aberto pela página [Clients.jsx](frontend/src/pages/Clients.jsx); o que falta também se preenche na ficha ([FillFact.jsx](frontend/src/components/clients/FillFact.jsx)), que grava só aquele campo
 2. POST/PUT em `/api/clients` ou `/api/clients/:id` (veja [api/server.js](api/server.js))
 3. Grava `ultimoUsuarioAlteracao` do user logado
 4. Cria `ActivityLog` automático (action: `created`/`updated`/`status_changed`)
-5. Frontend recarrega lista com `fetchClients()` de [api.js](frontend/src/services/api.js)
+5. A lista muda na hora e volta atrás se o servidor recusar ([useClients.js](frontend/src/hooks/useClients.js))
+
+**WhatsApp do cliente:** `telefone`, só os números com DDD (`phoneDigits`, em [leadOptions.js](frontend/src/utils/leadOptions.js)); o servidor recusa número sem DDD. Quem vem de Interessados já chega com ele. "Mandar andamento" tem dois textos: o do cliente ([clientMessage.js](frontend/src/utils/clientMessage.js), sem nomes internos de etapa, dias parados nem motivo da espera) e o do corretor (`progressText`, em [clientPath.js](frontend/src/utils/clientPath.js)). Etapa nova precisa de uma frase em `clientMessage.js`.
+
+**Voltar do celular:** em Clientes, Interessados, Imóveis (com Engenharias e Captação), Tarefas e Agenda, tudo o que abre por cima da página é uma camada no histórico do navegador ([useLayers.js](frontend/src/hooks/useLayers.js)). "Voltar" fecha só a de cima, e quem sai da página e volta encontra a ficha aberta.
+- Abra e feche sempre pelo `useLayers`, nunca com um `useState` à parte. Um hook por tela: o navegador só faz uma pergunta de descarte por vez. As três abas de Imóveis recebem o mesmo `layers` de [PropertiesWorkspace.jsx](frontend/src/pages/PropertiesWorkspace.jsx).
+- Ficha com endereço (`push`): `?client=`, `?lead=`, `?task=`, `?event=`, `?property=`. Janela sem endereço (`openDialog`): o `kind` de cada uma está no comentário da página. Uma janela que dá lugar a outra usa `swapDialog`, para "voltar" não passar por ela.
+- Formulário novo avisa `onUnsaved` com [useUnsaved.js](frontend/src/hooks/useUnsaved.js); a página mostra [DiscardPrompt.jsx](frontend/src/components/ui/DiscardPrompt.jsx). Só o "voltar" e os links perguntam por ela.
+- Filtros, busca e ordem ficam em `sessionStorage`, por usuário ([savedView.js](frontend/src/utils/savedView.js)). Clientes, Interessados e Imóveis voltam sempre como estavam; Tarefas e Agenda, só pelo "voltar": pelo menu abrem em hoje. Um link de outra tela para a lista de Clientes usa `clientsLink`, que nunca devolve só `/clients`.
 
 **Convenção de Status:** `Em Análise`, `Aprovado`, `Assinado-Movido`, `Arquivado` (estados finais).
 
@@ -131,7 +139,7 @@ await prisma.activityLog.create({
 - **Tela inicial**: depende do perfil (`HOME_BY_ROLE` em [App.jsx](frontend/src/App.jsx)): ADM no Dashboard, ASSISTENTE em Clientes, CORRETOR no Simulador
 - **Editor de PDF** (`/pdf-editor`)
 - **Dashboard** (`/dashboard`): Métricas, gráficos (apenas ADM)
-- **Clientes** (`/clients`): Lista CRUD com filtros por status, responsável, flags
+- **Clientes** (`/clients`): régua das etapas, quadro, ficha e cadastro; `?client=<id>` abre a ficha, `?new=1` o cadastro
 - **Usuários** (`/settings?tab=users`): Gerenciamento de perfis (apenas ADM)
 - **Configurações** (`/settings`): Troca senha, preferências
 

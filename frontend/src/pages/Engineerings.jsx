@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { useSearchParams } from 'react-router-dom';
 import { Archive, ChevronLeft, ChevronRight, Eye, FilePenLine, HardHat, Plus, RefreshCw, RotateCcw, X } from 'lucide-react';
 import { toast } from 'sonner';
 import Button from '../components/ui/Button';
@@ -12,11 +11,13 @@ import PropertyDetailsModal from '../components/properties/PropertyDetailsModal'
 import EngineeringModal from '../components/engineering/EngineeringModal';
 import EngineeringSituation from '../components/engineering/EngineeringSituation';
 import { engineeringMoney } from '../components/engineering/engineeringForm';
+import { useAuth } from '../context/AuthContext';
 import { engineeringApi } from '../services/engineeringApi';
 import useEngineeringToday from '../hooks/useEngineeringToday';
 import { EngineeringPropertyThumbnail } from '../components/engineering/EngineeringPropertyPreview';
 import { appraisalShortfall, calculateEngineeringFinancing, getEngineeringEntry } from '../utils/engineeringEntry';
 import { ENGINEERING_TABS } from '../utils/engineeringTabs';
+import { loadView, savedChoice, savedText, saveView } from '../utils/savedView';
 
 const emptyResponse = { items: [], total: 0, page: 1, pageSize: 20, cidades: [] };
 const isEmpty = value => value === null || value === undefined || value === '';
@@ -103,6 +104,11 @@ function EngineeringCard({ item, today, onEdit, onArchive, onPreview }) {
 
 const DEFAULT_ORDER = 'urgentes';
 const orderOptions = [{ value: 'urgentes', label: 'Mais urgentes' }, { value: 'recentes', label: 'Pedidos mais novos' }, { value: 'antigos', label: 'Pedidos mais antigos' }];
+const VIEW_KEY = 'motive-engineerings-list';
+const cleanView = saved => ({
+  query: savedText(saved.query), city: savedText(saved.city), tab: savedChoice(saved.tab, ENGINEERING_TABS.map(item => item.key), 'all'),
+  order: savedChoice(saved.order, orderOptions.map(item => item.value), DEFAULT_ORDER), page: Number.isInteger(saved.page) && saved.page > 0 ? saved.page : 1,
+});
 const emptyTexts = {
   all: ['Comece pelos seus imóveis exclusivos', 'Cadastre o imóvel, registre o pedido de engenharia e acompanhe o valor avaliado.'],
   pending: ['Nenhuma avaliação pendente', 'Os pedidos que ainda não têm valor avaliado aparecem aqui.'],
@@ -112,22 +118,24 @@ const emptyTexts = {
   archived: ['Nenhuma engenharia arquivada', 'As engenharias arquivadas ficam aqui para consulta e podem ser restauradas.'],
 };
 
-export default function Engineerings({ active = true, onChanged, toolbarTarget }) {
-  const [searchParams, setSearchParams] = useSearchParams();
-  const [query, setQuery] = useState('');
-  const [search, setSearch] = useState('');
-  const [city, setCity] = useState('');
-  const [tab, setTab] = useState('all');
+/** `layers` (useLayers), com as janelas { kind: 'engineering', item, property }, { kind: 'engineering-archive', item } e { kind: 'engineering-property', propertyId }. */
+export default function Engineerings({ active = true, layers, onChanged, toolbarTarget }) {
+  const { dialog, params: searchParams, openDialog, closeDialog, swapDialog, replace } = layers;
+  const { user } = useAuth();
+  // A tela volta como a pessoa a deixou.
+  const [start] = useState(() => loadView(sessionStorage, VIEW_KEY, user?.id, cleanView));
+  const [query, setQuery] = useState(start.query);
+  const [search, setSearch] = useState(start.query.trim());
+  const [city, setCity] = useState(start.city);
+  const [tab, setTab] = useState(start.tab);
   const tabsRef = useRef(null);
   const today = useEngineeringToday();
-  const [order, setOrder] = useState(DEFAULT_ORDER);
-  const [page, setPage] = useState(1);
+  const [order, setOrder] = useState(start.order);
+  const [page, setPage] = useState(start.page);
+  useEffect(() => saveView(sessionStorage, VIEW_KEY, user?.id, { query, city, tab, order, page }), [user?.id, query, city, tab, order, page]);
   const [revision, setRevision] = useState(0);
   const [response, setResponse] = useState(emptyResponse);
   const [request, setRequest] = useState({ key: null, error: '' });
-  const [editor, setEditor] = useState(null);
-  const [archiveTarget, setArchiveTarget] = useState(null);
-  const [preview, setPreview] = useState(null);
   const requestedEngineering = searchParams.get('engineering');
   const requestedProperty = searchParams.get('newProperty');
   const requestKey = JSON.stringify([search, city, tab, order, page, revision, today]);
@@ -164,6 +172,8 @@ export default function Engineerings({ active = true, onChanged, toolbarTarget }
   useEffect(() => {
     if (!active || (!requestedEngineering && !requestedProperty)) return;
     const controller = new AbortController();
+    // O pedido sai do endereço e a engenharia fica no lugar dele: voltar leva a quem pediu.
+    const used = { engineering: null, newProperty: null };
     const openRequestedRecord = async () => {
       try {
         const id = requestedEngineering || requestedProperty;
@@ -175,27 +185,20 @@ export default function Engineerings({ active = true, onChanged, toolbarTarget }
           if (!controller.signal.aborted) {
             setTab(item.archivedAt ? 'archived' : 'all');
             setPage(1);
-            setEditor({ item });
+            swapDialog({ kind: 'engineering', item }, used);
           }
         } else {
           const properties = await engineeringApi(`/properties?id=${id}`, { signal: controller.signal });
           if (!properties.length) throw new Error('O imóvel vinculado não foi encontrado.');
-          if (!controller.signal.aborted) setEditor({ item: null, property: properties[0] });
+          if (!controller.signal.aborted) swapDialog({ kind: 'engineering', item: null, property: properties[0] }, used);
         }
       } catch (reason) {
-        if (!controller.signal.aborted) toast.error(reason.message);
-      } finally {
-        if (!controller.signal.aborted) setSearchParams(current => {
-          const params = new URLSearchParams(current);
-          if (params.get('engineering') === requestedEngineering) params.delete('engineering');
-          if (params.get('newProperty') === requestedProperty) params.delete('newProperty');
-          return params;
-        }, { replace: true });
+        if (!controller.signal.aborted) { toast.error(reason.message); replace(used); }
       }
     };
     openRequestedRecord();
     return () => controller.abort();
-  }, [active, requestedEngineering, requestedProperty, setSearchParams]);
+  }, [active, requestedEngineering, requestedProperty, replace, swapDialog]);
 
   const items = response.items || [];
   const counts = response.tabs;
@@ -207,19 +210,20 @@ export default function Engineerings({ active = true, onChanged, toolbarTarget }
   const openTab = changeFilter(setTab);
   const cities = [...(response.cidades || [])];
   if (city && !cities.some(name => sameCity(name, city))) cities.push(city);
-  const create = () => setEditor({ item: null });
-  const edit = item => setEditor({ item });
+  const create = () => openDialog({ kind: 'engineering', item: null });
+  const edit = item => openDialog({ kind: 'engineering', item });
   const saved = item => {
-    const isNew = !editor?.item;
+    const isNew = !dialog?.item;
     if (isNew) {
       toast.success('Engenharia cadastrada.', { description: item.imovel, action: { label: 'Abrir', onClick: () => edit(item) } });
       if (tab === 'archived') openTab('all');
     } else toast.success('Engenharia atualizada.');
     // A lista continua na mesma página e com os mesmos filtros.
-    setEditor(null); setRevision(value => value + 1);
+    closeDialog(); setRevision(value => value + 1);
     onChanged?.();
     return item;
   };
+  const archiveTarget = dialog?.kind === 'engineering-archive' ? dialog.item : null;
   const changeArchive = async () => {
     const archived = !archiveTarget.archivedAt;
     try {
@@ -229,7 +233,7 @@ export default function Engineerings({ active = true, onChanged, toolbarTarget }
       onChanged?.();
     } catch (reason) { toast.error(reason.message); }
   };
-  const rowProps = { today, onEdit: edit, onArchive: setArchiveTarget, onPreview: setPreview };
+  const rowProps = { today, onEdit: edit, onArchive: item => openDialog({ kind: 'engineering-archive', item }), onPreview: propertyId => openDialog({ kind: 'engineering-property', propertyId }) };
   return <div className="mx-auto w-full max-w-[1600px] space-y-4 px-3 pb-4 pt-2 lg:px-7 lg:pb-7 lg:pt-3 compact:px-4">
     {active && toolbarTarget && createPortal(<div className="hidden lg:flex">
       <Button variant="band" onClick={create}><Plus size={17} aria-hidden="true" />Nova engenharia</Button>
@@ -288,8 +292,8 @@ export default function Engineerings({ active = true, onChanged, toolbarTarget }
       {pages > 1 && <nav aria-label="Paginação de engenharias" className="flex items-center justify-between gap-3"><p className="text-xs text-slate-500">{response.total} engenharias, página {page} de {pages}</p><div className="flex gap-2"><Button variant="secondary" size="icon" className="!h-11 !w-11" aria-label="Página anterior" disabled={page <= 1} onClick={() => setPage(value => value - 1)}><ChevronLeft size={18} /></Button><Button variant="secondary" size="icon" className="!h-11 !w-11" aria-label="Próxima página" disabled={page >= pages} onClick={() => setPage(value => value + 1)}><ChevronRight size={18} /></Button></div></nav>}
     </>}</div>}
     {active && (requestedEngineering || requestedProperty) && <p role="status" className="text-sm text-slate-500">Abrindo engenharia…</p>}
-    {active && editor && <EngineeringModal key={editor.item?.id || `new:${editor.property?.id || ''}`} item={editor.item} initialProperty={editor.property} onClose={() => setEditor(null)} onSaved={saved} onOpenExisting={edit} />}
-    {active && preview && <PropertyDetailsModal propertyId={preview} onClose={() => setPreview(null)} />}
+    {active && dialog?.kind === 'engineering' && <EngineeringModal key={dialog.item?.id || `new:${dialog.property?.id || ''}`} item={dialog.item} initialProperty={dialog.property} onClose={closeDialog} onSaved={saved} onUnsaved={layers.setUnsaved} onOpenExisting={item => swapDialog({ kind: 'engineering', item })} />}
+    {active && dialog?.kind === 'engineering-property' && <PropertyDetailsModal propertyId={dialog.propertyId} onClose={closeDialog} />}
     <ConfirmModal isOpen={active && Boolean(archiveTarget)}
       title={archiveTarget?.archivedAt ? 'Restaurar engenharia?' : 'Arquivar engenharia?'}
       message={archiveTarget?.archivedAt
@@ -297,6 +301,6 @@ export default function Engineerings({ active = true, onChanged, toolbarTarget }
         : `A engenharia de ${archiveTarget?.imovel || 'imóvel'} ficará na aba Arquivadas. O vínculo com o mapa será preservado.`}
       confirmText={archiveTarget?.archivedAt ? 'Restaurar engenharia' : 'Arquivar engenharia'}
       confirmColor={archiveTarget?.archivedAt ? 'green' : 'orange'}
-      onClose={() => setArchiveTarget(null)} onConfirm={changeArchive} />
+      onClose={closeDialog} onConfirm={changeArchive} />
   </div>;
 }

@@ -79,6 +79,9 @@ function ArchivedRow({ client, showMoney, isAdmin, open, actions }) {
   </li>;
 }
 
+// Quem cuida do cliente, no canto da linha do celular. Em espera, o aviso ganha uma linha só dele: a data da retomada não pode sair cortada.
+const Keeper = ({ client }) => <span className={`ml-auto block min-w-0 flex-1 truncate text-right text-[13px] ${client.responsavel ? 'text-slate-700' : 'text-slate-500'}`}>{client.responsavel ? <><span className="sr-only">Responsável: </span>{client.responsavel}</> : 'Sem responsável'}</span>;
+
 function PhoneRow({ client, tab, showMoney, actions }) {
   const state = pathState(client);
   const days = stageDays(client);
@@ -91,11 +94,12 @@ function PhoneRow({ client, tab, showMoney, actions }) {
       <Money client={client} showMoney={showMoney} />
     </div>
     {tab === 'archived'
-      ? <p className="mb-2 mt-1.5 text-[13px] text-slate-600">{client.dataAssinaturaContrato ? `Assinado em ${formatDay(client.dataAssinaturaContrato)}` : 'Sem data de assinatura'}</p>
+      ? <p className="mb-2 mt-1.5 flex gap-3 text-[13px] text-slate-600"><span className="shrink-0">{client.dataAssinaturaContrato ? `Assinado em ${formatDay(client.dataAssinaturaContrato)}` : 'Sem data de assinatura'}</span><Keeper client={client} /></p>
       : <div className="mt-2.5">
         <MiniLane client={client} />
         <div className="flex min-h-11 min-w-0 items-center gap-2 text-sm"><StageButton client={client} onStage={actions.stage} className="relative min-w-0 max-w-[70%] before:absolute before:-inset-y-3 before:inset-x-0" />
-          {client.emEspera ? <WaitNote client={client} className="min-w-0 flex-1" /> : days !== null && <span className={`shrink-0 ${state === 'alert' ? 'font-semibold text-amber-700' : 'text-slate-600'}`}>{daysLabel(days)}</span>}</div>
+          {!client.emEspera && days !== null && <span className={`shrink-0 ${state === 'alert' ? 'font-semibold text-amber-700' : 'text-slate-600'}`}>{daysLabel(days)}</span>}<Keeper client={client} /></div>
+        {client.emEspera && <p className="-mt-1.5 flex pb-3 text-sm"><WaitNote client={client} className="min-w-0" /></p>}
       </div>}
     {tab !== 'active' && showMoney && <div className="-mx-3 flex flex-wrap"><PaymentToggle large client={client} field="remuneracaoPaga" onToggle={actions.pay} /><PaymentToggle large client={client} field="comissaoPaga" onToggle={actions.pay} /></div>}
   </li>;

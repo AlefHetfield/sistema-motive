@@ -11,6 +11,7 @@ import { prospectApi } from '../../services/prospectApi';
 import { formatProspectPostalCode, prospectStages } from './prospectFields';
 import ProspectPhotoInput from './ProspectPhotoInput';
 import useProspectDialog from './useProspectDialog';
+import useUnsaved from '../../hooks/useUnsaved';
 import useProspectAddress from './useProspectAddress';
 
 const postalAddressKeys = new Set(['street', 'number', 'neighborhood', 'city']);
@@ -29,10 +30,11 @@ function Field({ id, label, value, onChange, maxLength, required, ...props }) {
   return <div><label htmlFor={id} className={formLabelClass}>{label}{required ? ' *' : ''}</label><input id={id} value={value} onChange={event => onChange(event.target.value)} className={controlClass} maxLength={maxLength} required={required} {...props} /></div>;
 }
 
-export default function ProspectModal({ item, focusContact = false, onClose, onSaved }) {
+export default function ProspectModal({ item, focusContact = false, onClose, onSaved, onUnsaved }) {
   const formId = useId();
   const [form, setForm] = useState(() => Object.fromEntries(Object.keys(empty).map(key => [key, item?.[key] ?? empty[key]])));
   const [dirty, setDirty] = useState(false);
+  useUnsaved(onUnsaved, dirty);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [photoDataUrl, setPhotoDataUrl] = useState(undefined);
   const [processing, setProcessing] = useState(false);

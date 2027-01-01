@@ -5,6 +5,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
 import { JSDOM } from 'jsdom';
 import React, { act } from 'react';
+import { historyTools, pageRouter } from './page-router.mjs';
 
 const dom = new JSDOM('<!doctype html><body><div id="root"></div>', { url: 'http://fixture.invalid/properties-map?tab=captacao' });
 const savedGlobals = new Map();
@@ -12,7 +13,7 @@ const scenario = { requests: [], saved: [], closed: 0, lookup: null, defer: null
 const candidate = { id: 1, registration: '12345', street: 'Rua Jatobá', number: '120', city: 'Sumaré', neighborhood: 'Jardim Teste', lot: '4', block: '11', fiscal: '123' };
 const unique = () => ({ results: [candidate], total: 1, page: 1, pages: 1, automatic: '12345' });
 const base = { id: 15, version: 2, createdById: 2, createdByName: 'Corretor QA', createdAt: '2026-11-24T12:00:00Z', street: 'Rua Jatobá', number: '120', city: 'Sumaré', state: 'SP', stage: 'SEARCHING', ownerName: '', ownerPhone: '', notes: '', registration: '', hasPhoto: true, photoUpdatedAt: '2026-11-24T12:00:00Z' };
-for (const [name, value] of Object.entries({ window: dom.window, document: dom.window.document, navigator: dom.window.navigator, HTMLElement: dom.window.HTMLElement, Event: dom.window.Event, IS_REACT_ACT_ENVIRONMENT: true, __prospectScenario: scenario, fetch: async (url, options = {}) => {
+for (const [name, value] of Object.entries({ window: dom.window, document: dom.window.document, navigator: dom.window.navigator, sessionStorage: dom.window.sessionStorage, HTMLElement: dom.window.HTMLElement, Event: dom.window.Event, IS_REACT_ACT_ENVIRONMENT: true, __prospectScenario: scenario, fetch: async (url, options = {}) => {
   const target = new URL(url); assert.equal(target.hostname, 'fixture.invalid', 'Nunca acessar serviços reais.');
   if (options.signal?.aborted) throw Object.assign(new Error('Cancelado'), { name: 'AbortError' });
   const body = options.body ? JSON.parse(options.body) : null;
@@ -53,7 +54,12 @@ const bundle = fileURLToPath(new URL(`../.verify-prospects-${randomUUID()}.mjs`,
 let root;
 try {
   const output = await build({ absWorkingDir: frontend, bundle: true, write: false, platform: 'node', format: 'esm', packages: 'external', jsx: 'automatic',
-    stdin: { resolveDir: frontend, loader: 'jsx', contents: "export { default as Modal } from './src/components/prospects/ProspectModal.jsx'; export { default as Page } from './src/pages/PropertyProspects.jsx';" },
+    stdin: { resolveDir: frontend, loader: 'jsx', contents: `
+      import PropertyProspects from './src/pages/PropertyProspects.jsx';
+      import DiscardPrompt from './src/components/ui/DiscardPrompt.jsx';
+      import useLayers from './src/hooks/useLayers.js';
+      export { default as Modal } from './src/components/prospects/ProspectModal.jsx';
+      export function Page() { const layers = useLayers(); return <><PropertyProspects layers={layers} /><DiscardPrompt asking={layers.asking} /></>; }` },
     plugins: [{ name: 'prospect-fixtures', setup(builder) {
       builder.onResolve({ filter: /\/config\/api$/ }, () => ({ path: 'config', namespace: 'fixture' }));
       builder.onResolve({ filter: /\/utils\/prospectPhoto$/ }, () => ({ path: 'photo', namespace: 'fixture' }));
@@ -183,7 +189,14 @@ try {
   if (root) await act(async () => root.unmount());
   scenario.saveError = null;
   root = createRoot(document.getElementById('root'));
-  await act(async () => root.render(React.createElement(Page))); await flush();
+  // Cada chamada é uma visita nova, com a página do menu antes dela.
+  let visits = 0;
+  const open = async () => {
+    const { router, app } = await pageRouter({ element: React.createElement(Page), path: '/properties-map', url: '/properties-map?tab=captacao', before: ['/dashboard'] });
+    await act(async () => root.render(React.createElement(React.Fragment, { key: ++visits }, app))); await flush();
+    return historyTools(router, async action => { await act(async () => { await action(); }); await flush(); });
+  };
+  await open();
   assert.match(document.querySelector('article').textContent, /Rua Jatobá/);
   assert.match(document.querySelector('article').textContent, /Proprietário a localizar/);
   const star = () => document.querySelector('button[aria-label="Favorito: Rua Jatobá, 120"]');
@@ -231,15 +244,31 @@ try {
   await click(button('Cancelar'));
   scenario.deleteError = null;
   scenario.user = { id: 3, role: 'ASSISTENTE' };
-  await act(async () => root.render(React.createElement(Page))); await flush();
+  await open();
   assert.ok(!trash(), 'Assistente não vê exclusão de cadastros de outros.');
   scenario.user = { id: 2, role: 'ASSISTENTE' };
-  await act(async () => root.render(React.createElement(Page))); await flush();
+  const visit = await open();
   assert.ok(trash(), 'Assistente vê exclusão dos próprios cadastros.');
   await click(button('Registrar contato'));
   assert.ok(document.querySelector('[role="dialog"]'));
   assert.ok(document.activeElement.id.endsWith('-ownerName'), 'Registrar contato abre diretamente o campo do proprietário.');
   await click(button('Cancelar'));
+  await click(button('Editar'));
+  await visit.back();
+  assert.ok(!document.querySelector('[role="dialog"]'), 'Voltar fecha o cadastro sem nada digitado.');
+  assert.equal(visit.place(), '/properties-map?tab=captacao');
+  await click(button('Editar'));
+  await fill('ownerName', 'Nome de teste');
+  await visit.back();
+  assert.match(document.body.textContent, /Descartar o que você digitou\?/, 'Voltar com algo digitado pergunta antes.');
+  await click(button('Descartar'));
+  assert.ok(!document.querySelector('[role="dialog"]'));
+  await click(button('Favoritas'));
+  await visit.go('/agenda');
+  assert.equal(document.body.textContent, 'Outra tela');
+  await visit.back();
+  assert.equal(button('Favoritas').getAttribute('aria-pressed'), 'true', 'A lista volta com os filtros de antes.');
+  await click(button('Favoritas'));
   await click(trash());
   let releaseDelete;
   scenario.deleteDefer = new Promise(resolve => { releaseDelete = resolve; });

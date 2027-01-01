@@ -4,7 +4,7 @@ import { lotLine, mapLink, recordText, registrationLabel, streetLine, title, tit
 import { Fact } from '../clients/SheetParts';
 import Button from '../ui/Button';
 import { quietButton } from '../ui/styles';
-import CopyAction from './CopyAction';
+import CopyAction from '../ui/CopyAction';
 
 const step = 'flex min-h-11 min-w-0 items-center gap-1 rounded-lg px-2 text-sm font-semibold text-marca-200 hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white disabled:invisible';
 

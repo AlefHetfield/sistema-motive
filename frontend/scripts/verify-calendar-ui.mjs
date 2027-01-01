@@ -336,3 +336,67 @@ agenda('celular: a semana em lista, com os dias que passaram recolhidos', { mobi
   await page.click('Quinta-feira, 3 de dezembro: 4 compromissos');
   assert.equal(page.lots().length, 4);
 });
+
+agenda('voltar fecha uma camada por vez: o formulário, a ficha, a busca e só então a tela', { before: ['/dashboard'] }, async page => {
+  await page.click('Buscar na agenda');
+  await page.type(page.all('input', page.drawer())[0], 'janeiro');
+  await page.click(page.all('li button', page.drawer())[0]);
+  assert.equal(page.place(), '/agenda?event=j1');
+  await page.click('Editar');
+  assert.match(page.drawer().textContent, /Editar compromisso/);
+  await page.back();
+  assert.match(page.drawer().textContent, /Janeiro/);
+  await page.back();
+  assert.equal(page.all('input', page.drawer())[0].value, 'janeiro', 'a busca continua como estava');
+  await page.back();
+  assert.equal(page.drawer(), null);
+  assert.equal(page.place(), '/agenda');
+  await page.back();
+  assert.equal(page.place(), '/dashboard');
+});
+
+agenda('sair para outra tela e voltar encontra a semana, o filtro e a ficha; pelo menu, abre em hoje', {}, async page => {
+  await page.click('Próxima semana');
+  await page.click(page.filter('Visita'));
+  await page.click(page.lot('Eta'));
+  await page.go('/properties-map?property=7');
+  await page.back();
+  assert.match(page.drawer().textContent, /Eta[\s\S]*Eva/);
+  assert.equal(page.period(), '6 – 12 dez 2026');
+  assert.equal(page.filter('Visita').getAttribute('aria-pressed'), 'true');
+  await page.back();
+  await page.go('/clients');
+  await page.go('/agenda');
+  assert.equal(page.period(), '29 nov – 5 dez 2026');
+  assert.equal(page.filter('Visita').getAttribute('aria-pressed'), 'false');
+});
+
+agenda('voltar com o formulário preenchido pergunta antes; salvar leva à ficha, e excluir à agenda', {}, async page => {
+  await page.click(page.lot('Delta'));
+  await page.click('Editar');
+  await page.type(field(page, 'Cliente'), 'Dora');
+  await page.back();
+  assert.match(page.all('[role="alertdialog"]')[0].textContent, /O compromisso ainda não foi salvo/);
+  await page.click('Continuar preenchendo');
+  await page.perform(() => page.drawer().dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
+  assert.equal(page.last().payload.clientName, 'Dora');
+  assert.match(page.drawer().textContent, /Dora/);
+  assert.equal(page.place(), '/agenda?event=a4');
+  await page.click('Excluir');
+  await page.click('Excluir compromisso');
+  assert.equal(page.last().kind, 'delete');
+  assert.equal(page.drawer(), null);
+  assert.equal(page.place(), '/agenda');
+  await page.forward();
+  assert.equal(page.drawer(), null, 'avançar não reabre o que foi excluído');
+});
+
+agenda('achar outro horário pela ficha fecha tudo e remarca', {}, async page => {
+  await page.click(page.lot('Alfa'));
+  await page.click('Achar outro horário');
+  await page.click(page.all('[data-slot], .slot, button', page.drawer()).find(element => /^\d{2}:\d{2}$/.test(element.textContent.trim())));
+  await page.click('Remarcar');
+  assert.equal(page.last().kind, 'update');
+  assert.equal(page.drawer(), null);
+  assert.equal(page.place(), '/agenda');
+});

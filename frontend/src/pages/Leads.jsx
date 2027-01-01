@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Plus, SearchX, UserRoundPlus } from 'lucide-react';
 import { toast } from 'sonner';
@@ -12,14 +12,22 @@ import LeadSheet from '../components/leads/LeadSheet';
 import SearchInput from '../components/SearchInput';
 import Band, { BandTabs } from '../components/ui/Band';
 import Button from '../components/ui/Button';
+import DiscardPrompt from '../components/ui/DiscardPrompt';
 import { EmptyState } from '../components/ui/FeedbackState';
 import { useAuth } from '../context/AuthContext';
+import useLayers from '../hooks/useLayers';
 import useLeads from '../hooks/useLeads';
 import useMobileLayout from '../hooks/useMobileLayout';
 import { clientDraft, contactDay, leadTab, leadView, LEAD_TABS, samePhone } from '../utils/leadList';
-import { STAGE_LABELS } from '../utils/leadOptions';
+import { OPEN_STAGES, STAGE_LABELS } from '../utils/leadOptions';
+import { loadView, savedChoice, savedText, saveView } from '../utils/savedView';
 import { taskToday } from '../utils/taskDates';
 
+const VIEW_KEY = 'motive-leads-list';
+const cleanView = saved => {
+  const tab = savedChoice(saved.tab, LEAD_TABS.map(item => item.value), 'open');
+  return { tab, stage: tab === 'open' ? savedChoice(saved.stage, OPEN_STAGES.map(item => item.value), '') : '', owner: savedText(saved.owner), query: savedText(saved.query) };
+};
 const EMPTY_TAB = {
   open: { title: 'Ninguém em atendimento', description: 'Cadastre quem chamou para saber de um imóvel. A lista mostra com quem falar a cada dia.' },
   won: { title: 'Ninguém virou cliente ainda', description: 'Quem passa para Clientes fica guardado aqui.' },
@@ -36,14 +44,17 @@ export default function Leads() {
   const mobile = useMobileLayout();
   const navigate = useNavigate();
   const { leads, owners, error, reload, save, contact, remove } = useLeads();
-  const [tab, setTab] = useState('open');
-  const [stage, setStage] = useState('');
-  const [owner, setOwner] = useState('');
-  const [query, setQuery] = useState('');
-  const [openId, setOpenId] = useState(null);
-  // Cadastro aberto: { lead } edita, { lead: null } cria. Janela por cima: { kind: 'contact' | 'lost' | 'remove', lead }.
-  const [form, setForm] = useState(null);
-  const [dialog, setDialog] = useState(null);
+  // A tela volta como a pessoa a deixou.
+  const [start] = useState(() => loadView(sessionStorage, VIEW_KEY, user?.id, cleanView));
+  const [tab, setTab] = useState(start.tab);
+  const [stage, setStage] = useState(start.stage);
+  const [owner, setOwner] = useState(start.owner);
+  const [query, setQuery] = useState(start.query);
+  useEffect(() => saveView(sessionStorage, VIEW_KEY, user?.id, { tab, stage, owner, query }), [user?.id, tab, stage, owner, query]);
+  // No endereço: `lead` (a ficha), `new=1` e `edit` (o cadastro). Janela por cima: { kind: 'contact' | 'lost' | 'remove', lead }.
+  const layers = useLayers();
+  const { dialog, params, openDialog, closeDialog, back: goBack } = layers;
+  const [openId, editId] = ['lead', 'edit'].map(name => Number(params.get(name)) || null);
 
   const loaded = leads !== null;
   const list = useMemo(() => leads || [], [leads]);
@@ -51,7 +62,11 @@ export default function Leads() {
   const isAdmin = user?.role === 'ADM';
   const view = useMemo(() => leadView(list, { tab, stage, owner, query, today }), [list, tab, stage, owner, query, today]);
   const twins = useMemo(() => samePhone(list), [list]);
-  const openLead = list.find(lead => lead.id === openId);
+  const [openLead, editing] = [openId, editId].map(id => list.find(lead => lead.id === id) || null);
+  const adding = params.get('new') === '1';
+  // A ficha ou o cadastro de quem não está mais na lista: fecha.
+  const missing = loaded && Boolean(editId ? !editing : openId && !openLead);
+  useEffect(() => { if (missing) goBack({ lead: null, edit: null }); }, [missing, goBack, layers.key]);
   const filtering = Boolean(query.trim() || stage || owner);
   const clear = () => { setQuery(''); setStage(''); setOwner(''); };
 
@@ -62,13 +77,16 @@ export default function Leads() {
       toast.success(message, undo && { id: `lead-${lead.id}`, duration: 8000, action: { label: 'Desfazer', onClick: () => quick(lead, undo, `${lead.name} voltou para ${STAGE_LABELS[undo.stage]}.`) } });
     } catch (problem) { toast.error(problem.message); }
   };
-  const back = lead => ({ stage: lead.stage, nextContactAt: lead.nextContactAt });
+  const before = lead => ({ stage: lead.stage, nextContactAt: lead.nextContactAt });
+  const create = () => layers.push({ new: '1' });
+  const closeForm = () => goBack({ new: null, edit: null });
   const actions = {
-    open: lead => { setTab(leadTab(lead)); setOpenId(lead.id); },
-    edit: lead => setForm({ lead }),
-    contact: lead => setDialog({ kind: 'contact', lead }),
-    lose: lead => setDialog({ kind: 'lost', lead }),
-    remove: lead => setDialog({ kind: 'remove', lead }),
+    // De dentro de uma ficha ou do cadastro, a outra ficha toma o lugar.
+    open: lead => { setTab(leadTab(lead)); if (openId || adding || editId) layers.replace({ new: null, edit: null, lead: lead.id }); else layers.push({ lead: lead.id }); },
+    edit: lead => layers.push({ edit: lead.id }),
+    contact: lead => openDialog({ kind: 'contact', lead }),
+    lose: lead => openDialog({ kind: 'lost', lead }),
+    remove: lead => openDialog({ kind: 'remove', lead }),
     stage: (lead, next) => quick(lead, { stage: next }, `${lead.name} passou para ${STAGE_LABELS[next]}.`, { stage: lead.stage }),
     reopen: async lead => { await quick(lead, { stage: 'TALKING' }, `${lead.name} voltou para Em atendimento.`); setTab('open'); },
     owner: (lead, ownerId) => quick(lead, { ownerId }, `${lead.name} agora é com ${owners.find(item => item.id === ownerId)?.nome}.`),
@@ -77,28 +95,27 @@ export default function Leads() {
   const submit = async (lead, fields) => {
     const saved = await save(lead?.id, fields);
     toast.success(lead ? `Cadastro de ${saved.name} salvo.` : `${saved.name} entrou em Interessados.`);
-    setForm(null);
+    closeForm();
     if (!lead) { clear(); setTab('open'); }
   };
   const talked = async (lead, fields) => {
     const saved = await contact(lead.id, fields);
     toast.success(saved.nextContactAt ? `Contato salvo. Próximo: ${contactDay(saved.nextContactAt, today).toLocaleLowerCase('pt-BR')}.` : 'Contato salvo.');
-    setDialog(null);
+    closeDialog();
   };
   const lost = async (lead, fields) => {
     await save(lead.id, fields);
-    toast.success(`${lead.name} foi para Desistiram.`, { id: `lead-${lead.id}`, duration: 8000, action: { label: 'Desfazer', onClick: () => quick(lead, back(lead), `${lead.name} voltou para Em atendimento.`) } });
-    setDialog(null);
-    setOpenId(null);
+    toast.success(`${lead.name} foi para Desistiram.`, { id: `lead-${lead.id}`, duration: 8000, action: { label: 'Desfazer', onClick: () => quick(lead, before(lead), `${lead.name} voltou para Em atendimento.`) } });
+    layers.closeAll({ lead: null });
   };
   const erase = async lead => {
-    try { await remove(lead.id); setOpenId(null); toast.success(`${lead.name}: cadastro excluído.`); } catch (problem) { toast.error(problem.message); }
+    try { await remove(lead.id); layers.closeAll({ lead: null }); toast.success(`${lead.name}: cadastro excluído.`); } catch (problem) { toast.error(problem.message); }
   };
 
   const ownerOptions = [{ value: '', label: 'Todos que atendem', muted: true }, ...owners.map(item => ({ value: String(item.id), label: item.isActive ? item.nome : `${item.nome} (sem acesso)` }))];
   return <div className="flex min-h-full flex-col">
     <Band tabs={<BandTabs label="Situação dos interessados" value={tab} onChange={value => { setTab(value); setStage(''); }} tabs={LEAD_TABS.map(item => ({ ...item, count: loaded ? view.counts[item.value] : undefined }))} />}
-      actions={<Button variant="band" size={mobile ? 'touch' : 'md'} aria-label="Novo interessado" onClick={() => setForm({ lead: null })}><Plus size={18} aria-hidden="true" /><span className="max-lg:hidden">Novo interessado</span></Button>} />
+      actions={<Button variant="band" size={mobile ? 'touch' : 'md'} aria-label="Novo interessado" onClick={create}><Plus size={18} aria-hidden="true" /><span className="max-lg:hidden">Novo interessado</span></Button>} />
     <div className="process-band">
       <div className="mx-auto max-w-[1600px] px-3 pb-2.5 lg:px-7 compact:px-4">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 lg:gap-x-4">
@@ -116,12 +133,13 @@ export default function Leads() {
     {loaded && view.total > 0 && <LeadRows groups={view.groups} today={today} showOwner={isAdmin} twins={twins} actions={actions} />}
     {loaded && view.total === 0 && <EmptyState icon={filtering ? SearchX : UserRoundPlus} className="m-4 lg:mx-7 lg:my-6"
       title={filtering ? 'Ninguém com estes filtros' : EMPTY_TAB[tab].title} description={filtering ? 'Tire um filtro ou busque por outra palavra.' : EMPTY_TAB[tab].description}
-      action={filtering ? <Button variant="secondary" onClick={clear}>Limpar tudo</Button> : tab === 'open' && <Button onClick={() => setForm({ lead: null })}>Novo interessado</Button>} />}
+      action={filtering ? <Button variant="secondary" onClick={clear}>Limpar tudo</Button> : tab === 'open' && <Button onClick={create}>Novo interessado</Button>} />}
 
-    {openLead && <LeadSheet key={`sheet-${openLead.id}`} lead={openLead} twin={twins[openLead.id]} owners={owners} canConvert={canAccessClients()} actions={actions} onClose={() => setOpenId(null)} />}
-    {form && <LeadForm key={`form-${form.lead?.id || 'new'}`} lead={form.lead} leads={list} owners={owners} userId={user.id} onSave={submit} onClose={() => setForm(null)} onOpen={lead => { setForm(null); actions.open(lead); }} />}
-    {dialog?.kind === 'contact' && <ContactDialog lead={dialog.lead} onSave={fields => talked(dialog.lead, fields)} onClose={() => setDialog(null)} />}
-    {dialog?.kind === 'lost' && <LostDialog lead={dialog.lead} onSave={fields => lost(dialog.lead, fields)} onClose={() => setDialog(null)} />}
-    {dialog?.kind === 'remove' && <ConfirmModal isOpen onClose={() => setDialog(null)} onConfirm={() => erase(dialog.lead)} title={`Excluir ${dialog.lead.name}?`} message="O cadastro e o histórico são apagados de vez. Para só encerrar o atendimento, use Desistiu." confirmText="Excluir de vez" confirmColor="red" />}
+    {openLead && <LeadSheet key={`sheet-${openLead.id}`} lead={openLead} twin={twins[openLead.id]} owners={owners} canConvert={canAccessClients()} actions={actions} onClose={() => goBack({ lead: null })} />}
+    {loaded && (adding || editing) && <LeadForm key={`form-${editing?.id || 'new'}`} lead={editing} leads={list} owners={owners} userId={user.id} onSave={submit} onClose={closeForm} onUnsaved={layers.setUnsaved} onOpen={actions.open} />}
+    {dialog?.kind === 'contact' && <ContactDialog lead={dialog.lead} onSave={fields => talked(dialog.lead, fields)} onUnsaved={layers.setUnsaved} onClose={closeDialog} />}
+    {dialog?.kind === 'lost' && <LostDialog lead={dialog.lead} onSave={fields => lost(dialog.lead, fields)} onClose={closeDialog} />}
+    {dialog?.kind === 'remove' && <ConfirmModal isOpen onClose={closeDialog} onConfirm={() => erase(dialog.lead)} title={`Excluir ${dialog.lead.name}?`} message="O cadastro e o histórico são apagados de vez. Para só encerrar o atendimento, use Desistiu." confirmText="Excluir de vez" confirmColor="red" />}
+    <DiscardPrompt asking={layers.asking} message={dialog ? 'O contato ainda não foi salvo.' : undefined} />
   </div>;
 }

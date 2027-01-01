@@ -7,6 +7,7 @@ import { PROPERTY_STATUSES } from './propertyConstants';
 import PropertyAddressSearch from './PropertyAddressSearch';
 import FancySelect from '../FancySelect';
 import useDialog from '../ui/useDialog';
+import useUnsaved from '../../hooks/useUnsaved';
 import { controlClass, formLabelClass, textAreaClass } from '../ui/styles';
 import { LAND_CONFIGURATIONS, LAND_CONFIGURATION_RANGES, landConfigurationFromArea, landConfigurationOptionLabel } from '../../utils/landConfiguration';
 
@@ -83,7 +84,7 @@ const Select = ({ label, options, ...props }) => (
   </label>
 );
 
-export default function PropertyFormModal({ property, initialLocation, properties = [], onClose, onSave, isSaving }) {
+export default function PropertyFormModal({ property, initialLocation, properties = [], onClose, onSave, onUnsaved, isSaving }) {
   const dialogRef = useRef(null);
   useDialog(dialogRef, { onClose, escape: 'pristine', busy: isSaving });
   const [form, setForm] = useState(() => initialForm(property, initialLocation));
@@ -98,19 +99,23 @@ export default function PropertyFormModal({ property, initialLocation, propertie
   const [photoPreviewError, setPhotoPreviewError] = useState('');
   const [importedFields, setImportedFields] = useState([]);
   const touchedFields = useRef(new Set());
+  // O código e o título se preenchem sozinhos: só o que a pessoa mexeu conta como digitado.
+  const [touched, setTouched] = useState(false);
+  useUnsaved(onUnsaved, touched);
+  const touch = field => { touchedFields.current.add(field); setTouched(true); };
   const isTitleAutomatic = useRef(!property?.id);
   const lastImportedSource = useRef(property?.sourceUrl || '');
   const update = (field, value) => {
-    touchedFields.current.add(field);
+    touch(field);
     setForm(current => ({ ...current, [field]: value }));
   };
   const updateSourceUrl = value => {
-    touchedFields.current.add('sourceUrl');
+    touch('sourceUrl');
     const siteReference = motiveReferenceFromUrl(value);
     setForm(current => ({ ...current, sourceUrl: value, ...(siteReference ? { code: siteReference } : {}) }));
   };
   const updatePropertyType = value => {
-    touchedFields.current.add('propertyType');
+    touch('propertyType');
     setForm(current => ({
       ...current,
       propertyType: value,
@@ -251,7 +256,7 @@ export default function PropertyFormModal({ property, initialLocation, propertie
 
     try {
       const result = hasSelectedLocation ? suggestion : await geocodePropertyPlace(suggestion.placeId);
-      for (const field of ['address', 'neighborhood', 'city', 'latitude', 'longitude']) touchedFields.current.add(field);
+      for (const field of ['address', 'neighborhood', 'city', 'latitude', 'longitude']) touch(field);
       const selectedCondominium = condominiumTitle(suggestion.displayName);
       if (selectedCondominium && !touchedFields.current.has('title')) isTitleAutomatic.current = false;
       setForm(current => ({
@@ -265,7 +270,7 @@ export default function PropertyFormModal({ property, initialLocation, propertie
       }));
       toast.success('Endereço e localização preenchidos.');
     } catch {
-      touchedFields.current.add('address');
+      touch('address');
       setForm(current => ({ ...current, address: suggestion.description || current.address }));
       toast.warning('Endereço selecionado. Não foi possível preencher bairro, cidade e localização automaticamente.');
     } finally {

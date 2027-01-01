@@ -75,16 +75,16 @@ function PhotoWall({ photos, onOpen, onPhotoError }) {
 
 /**
  * Ficha do imóvel, sobre a página: fotos de um lado, dados e ações do outro. `active` some com ela, sem perder o que
- * estava aberto, enquanto outra janela (edição, exclusão) está na frente.
+ * estava aberto, enquanto outra janela (edição, exclusão) está na frente. As fotos ampliadas são uma camada da página.
  */
-export default function PropertySheet({ property, active, picked, isFavoriteUpdating, canManageEngineerings, engineeringRevision, onClose, onEdit, onDelete, onToggleFavorite, onTogglePick, onShowOnMap, onOpenEngineering, onCreateEngineering }) {
+export default function PropertySheet({ property, active, picked, isFavoriteUpdating, canManageEngineerings, engineeringRevision, viewingPhotos, onViewPhotos, onClosePhotos, onClose, onEdit, onDelete, onToggleFavorite, onTogglePick, onShowOnMap, onOpenEngineering, onCreateEngineering }) {
   const mobile = useMobileLayout();
   // A agenda é só de administradores e assistentes; corretores não veem "Agendar visita".
   const { user } = useAuth();
   const canUseAgenda = ['ADM', 'ASSISTENTE'].includes(user?.role);
   const dialogRef = useRef(null);
   const titleId = useId();
-  const [viewerIndex, setViewerIndex] = useState(null);
+  const [viewerIndex, setViewerIndex] = useState(0);
   const title = propertyName(property);
   const { gallery, driveGallery, isLoadingPhotos, photoFailed, photoDownload, downloadAllPhotos, downloadSinglePhoto, downloadAllHint, downloadOptions, photoDownloadLabel, photoEditorHref, photoHealth } = usePropertyPhotos(property, { title, toastOptions: TOAST });
   useDialog(dialogRef, { open: active, onClose });
@@ -118,7 +118,7 @@ export default function PropertySheet({ property, active, picked, isFavoriteUpda
     <span aria-hidden="true">{photoDownload ? `${photoDownload.done} de ${photoDownload.total}` : 'Baixar fotos'}</span>
     <span className="sr-only" aria-live="polite">{photoDownload ? photoDownloadLabel : ''}</span>
   </PhotoDownloadMenu>;
-  const openPhoto = position => setViewerIndex(position);
+  const openPhoto = position => { setViewerIndex(position); onViewPhotos(); };
   const noPhotos = <div className="flex h-full min-h-48 flex-col items-center justify-center gap-3 px-6 text-center text-sm text-slate-600">
     {isLoadingPhotos ? <><Loader2 className="h-6 w-6 animate-spin text-primary" aria-hidden="true" />Carregando as fotos…</> : <><p>Este imóvel está sem foto.</p><Button variant="secondary" onClick={onEdit}>Incluir foto ou pasta do Drive</Button></>}
   </div>;
@@ -195,7 +195,7 @@ export default function PropertySheet({ property, active, picked, isFavoriteUpda
         </div>
       </>}
     </section>
-    {viewerIndex !== null && gallery.length > 0 && <PropertyPhotoViewer photos={gallery} index={Math.min(viewerIndex, gallery.length - 1)} onIndexChange={setViewerIndex} onPhotoError={photoFailed} onClose={() => setViewerIndex(null)}
+    {viewingPhotos && gallery.length > 0 && <PropertyPhotoViewer photos={gallery} index={Math.min(viewerIndex, gallery.length - 1)} onIndexChange={setViewerIndex} onPhotoError={photoFailed} onClose={onClosePhotos}
       onDownloadPhoto={downloadSinglePhoto} onDownloadAll={driveGallery.length ? downloadAllPhotos : undefined} downloadOptions={downloadOptions} downloadAllCount={driveGallery.length} downloadAllHint={downloadAllHint} downloadProgress={photoDownload} photoEditorHref={photoEditorHref} />}
   </>, document.body);
 }

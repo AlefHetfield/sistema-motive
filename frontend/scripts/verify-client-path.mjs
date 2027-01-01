@@ -121,16 +121,17 @@ test('a busca acha sem acento, por CPF e pela equipe; as contagens acompanham os
   const view = options => clientView(list, { tab: 'active', sort: 'name', ...options });
   assert.deepEqual(names(view({ query: 'joao' }).shown), ['João Exemplo']);
   assert.deepEqual(names(view({ query: '529.982' }).shown), ['João Exemplo']);
+  assert.deepEqual(names(view({ query: 'CA 529' }).shown), [], 'com letras, o número não é de CPF');
   assert.deepEqual(names(view({ query: 'sumare' }).shown), ['Maria Teste']);
   assert.deepEqual(names(view({ filters: { ...EMPTY_FILTERS, corretor: 'Bia' } }).shown), ['João Exemplo', 'Pedro Modelo'], 'maiúsculas e espaços não separam a mesma pessoa');
   const whole = view({});
   assert.equal(whole.total, 4);
   assert.deepEqual(whole.phases.map(phase => [phase.count, phase.alerts]), [[2, 1], [0, 0], [1, 0], [1, 0], [0, 0]]);
-  assert.deepEqual(whole.quick.map(item => [item.key, item.count]), [['stalled', 1], ['attention', 1], ['waiting', 1]]);
+  assert.deepEqual(whole.quick.map(item => [item.key, item.count]), [['stalled', 1], ['attention', 1], ['waiting', 1], ['incomplete', 4]]);
   const first = view({ phase: 0 });
   assert.deepEqual(names(first.shown), ['João Exemplo', 'Rita Amostra']);
   assert.deepEqual(first.phases.map(phase => phase.count), [2, 0, 1, 1, 0], 'a fase escolhida não zera as outras');
-  assert.deepEqual(first.quick.map(item => item.count), [1, 0, 1]);
+  assert.deepEqual(first.quick.map(item => item.count), [1, 0, 1, 2]);
   assert.deepEqual(tabCounts(list), { active: 4, signed: 1, archived: 0 });
 });
 

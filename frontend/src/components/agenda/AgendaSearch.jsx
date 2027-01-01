@@ -22,9 +22,8 @@ function Result({ event, now, onOpen }) {
   </button></li>;
 }
 
-/** Busca nos compromissos dos últimos e dos próximos seis meses: cliente, imóvel, corretor, endereço ou observação. */
-export default function AgendaSearch({ agenda, now, onClose, onOpen }) {
-  const [query, setQuery] = useState('');
+/** Busca nos compromissos dos últimos e dos próximos seis meses: cliente, imóvel, corretor, endereço ou observação. O texto fica com a tela: voltar da ficha de um resultado encontra a busca feita. */
+export default function AgendaSearch({ agenda, now, query, onQuery, onClose, onOpen }) {
   const [found, setFound] = useState({ status: 'loading', events: [] });
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
@@ -42,7 +41,7 @@ export default function AgendaSearch({ agenda, now, onClose, onOpen }) {
   ].filter(group => group.events.length);
 
   return <Drawer id="search" title="Buscar na agenda" onClose={onClose}>
-    <div className="px-5 pb-3 pt-1"><SearchInput label="Buscar na agenda" placeholder="Cliente, imóvel, corretor ou endereço" value={query} onChange={setQuery} onClear={() => setQuery('')} /></div>
+    <div className="px-5 pb-3 pt-1"><SearchInput label="Buscar na agenda" placeholder="Cliente, imóvel, corretor ou endereço" value={query} onChange={onQuery} onClear={() => onQuery('')} /></div>
     <div className="px-2 pb-6" aria-live="polite">
       {found.status === 'loading' && <p className="px-3 text-sm text-slate-600">Carregando os compromissos…</p>}
       {found.status === 'error' && <p role="alert" className="px-3 text-sm text-slate-800">Não foi possível carregar os compromissos. <button type="button" onClick={() => { setFound({ status: 'loading', events: [] }); setAttempt(value => value + 1); }} className="font-semibold text-primary hover:underline">Tentar novamente</button></p>}

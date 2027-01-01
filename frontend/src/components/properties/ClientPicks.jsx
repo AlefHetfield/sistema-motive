@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { Copy, MessageCircle, X } from 'lucide-react';
 import { toast } from 'sonner';
 import Button from '../ui/Button';
@@ -59,20 +59,19 @@ function ClientMessageDialog({ properties, onRemove, onOpenProperty, onClose }) 
   </div>;
 }
 
-export default function ClientPicks({ properties, active, onRemove, onClear, onOpenProperty }) {
-  const [open, setOpen] = useState(false);
-  if (!properties.length) {
-    if (open) setOpen(false); // tirou o último pela janela: o próximo separado não pode reabri-la
-    return null;
-  }
+export default function ClientPicks({ properties, open, onOpen, onClose, onRemove, onClear, onOpenProperty }) {
+  // Tirou o último pela janela: ela fecha, e o próximo separado não a reabre.
+  const emptied = open && !properties.length;
+  useEffect(() => { if (emptied) onClose(); }, [emptied, onClose]);
+  if (!properties.length) return null;
   const shown = properties.slice(-5);
   return <>
     <section aria-label="Imóveis separados para o cliente" className="process-band relative z-30 flex shrink-0 items-center gap-3 px-3 py-2 lg:px-7 compact:px-4">
       <div className="hidden shrink-0 gap-1 sm:flex" aria-hidden="true">{shown.map(property => <span key={property.id} className="h-10 w-12 overflow-hidden rounded bg-white/10 [&_span]:text-marca-200"><PropertyPhoto property={property} label={false} /></span>)}</div>
       <p aria-live="polite" className="min-w-0 flex-1 truncate text-sm font-semibold text-white">{plural(properties.length, 'imóvel separado', 'imóveis separados')}</p>
       <Button variant="bandGhost" onClick={onClear} className="px-3">Limpar</Button>
-      <Button variant="band" onClick={() => setOpen(true)}><MessageCircle className="h-4 w-4" aria-hidden="true" /><span>Enviar<span className="max-sm:sr-only"> ao cliente</span></span></Button>
+      <Button variant="band" onClick={onOpen}><MessageCircle className="h-4 w-4" aria-hidden="true" /><span>Enviar<span className="max-sm:sr-only"> ao cliente</span></span></Button>
     </section>
-    {open && active && <ClientMessageDialog properties={properties} onRemove={onRemove} onOpenProperty={property => { setOpen(false); onOpenProperty(property); }} onClose={() => setOpen(false)} />}
+    {open && <ClientMessageDialog properties={properties} onRemove={onRemove} onOpenProperty={onOpenProperty} onClose={onClose} />}
   </>;
 }

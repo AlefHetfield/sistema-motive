@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { AlertTriangle, Link2, Save, X } from 'lucide-react';
 import Button from '../ui/Button';
 import useDialog from '../ui/useDialog';
+import useUnsaved from '../../hooks/useUnsaved';
 import ConfirmModal from '../ConfirmModal';
 import { controlClass, formLabelClass, textAreaClass } from '../ui/styles';
 import TaskPropertyPicker from '../TaskPropertyPicker';
@@ -36,7 +37,7 @@ async function findDuplicates({ propertyId, matricula, cidade, ownId }, signal) 
   return [...new Map(found.map(other => [other.id, other])).values()];
 }
 
-export default function EngineeringModal({ item, initialProperty, onClose, onSaved, onOpenExisting }) {
+export default function EngineeringModal({ item, initialProperty, onClose, onSaved, onOpenExisting, onUnsaved }) {
   const titleId = useId();
   const formId = useId();
   const dialogRef = useRef(null);
@@ -65,6 +66,7 @@ export default function EngineeringModal({ item, initialProperty, onClose, onSav
   } catch { /* Keep the entry empty until both amounts are valid. */ }
   const manualAtStart = item?.valorEntradaManual !== null && item?.valorEntradaManual !== undefined;
   const dirty = manualEntry !== manualAtStart || Object.keys(form).some(name => form[name] !== initialForm[name]);
+  useUnsaved(onUnsaved, dirty);
   // Nada digitado se perde sem confirmação, seja por Esc, X, Cancelar ou ao abrir outra engenharia.
   const leave = action => { if (saving) return; if (dirty) setPendingLeave(() => action); else action(); };
   const close = () => leave(onClose);

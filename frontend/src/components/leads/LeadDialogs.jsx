@@ -1,4 +1,5 @@
 import { useId, useState } from 'react';
+import useUnsaved from '../../hooks/useUnsaved';
 import { LOST_REASONS, OPEN_STAGES } from '../../utils/leadOptions';
 import FormWindow from '../ui/FormWindow';
 import { formLabelClass, textAreaClass } from '../ui/styles';
@@ -17,9 +18,10 @@ function useSaving(run) {
 }
 
 /** O que foi conversado e quando falar de novo: sem escolher o dia (ou "Não marcar") não salva, para ninguém ser esquecido. */
-export function ContactDialog({ lead, onSave, onClose }) {
+export function ContactDialog({ lead, onSave, onClose, onUnsaved }) {
   const id = useId();
   const [text, setText] = useState('');
+  useUnsaved(onUnsaved, text);
   const [stage, setStage] = useState(lead.stage);
   const [next, setNext] = useState(undefined);
   const [asked, setAsked] = useState(false);

@@ -150,10 +150,11 @@ run('editar grava só o que mudou, mesmo com o contato atrasado', {}, async page
 run('virar cliente leva os dados para o cadastro', {}, async page => {
   await page.click('Ana Exemplo');
   await page.click('Cadastrar como cliente');
-  const { pathname, search, state } = page.page.location;
+  const { pathname, search, state } = page.visit();
   assert.equal(pathname + search, '/clients?new=1');
   assert.deepEqual({ leadId: state.lead.leadId, nome: state.lead.nome, corretor: state.lead.corretor, propertyId: state.lead.propertyId, cidade: state.lead.cidade }, { leadId: 1, nome: 'Ana Exemplo', corretor: 'Bia Modelo', propertyId: 1, cidade: 'Sumaré' });
-  assert.match(state.lead.observacoes, /WhatsApp: \(19\) 99999-0001/);
+  assert.equal(state.lead.telefone, '19999990001');
+  assert.doesNotMatch(state.lead.observacoes, /WhatsApp/);
 });
 
 run('excluir pede confirmação', {}, async page => {
@@ -170,4 +171,61 @@ run('sem ninguém, a tela convida a cadastrar; com falha, a tentar de novo', { l
   page.page.failure = '';
   await page.click('Tentar de novo');
   assert.match(document.body.textContent, /Ninguém em atendimento/);
+});
+
+run('voltar fecha só o que está por cima: a janela, depois a ficha, depois a tela', { before: ['/dashboard'] }, async page => {
+  await page.type(page.field('Buscar interessados'), 'ana');
+  await page.click('Ana Exemplo');
+  assert.equal(page.place(), '/interessados?lead=1');
+  await page.click('Registrar contato');
+  assert.match(page.top().textContent, /Contato com Ana Exemplo/);
+  await page.back();
+  assert.ok(page.drawer('lead-sheet'), 'a ficha continua aberta');
+  assert.equal(page.button('Salvar contato'), undefined);
+  await page.back();
+  assert.equal(page.drawer('lead-sheet'), null);
+  assert.deepEqual(page.names(), ['Ana Exemplo'], 'a busca continua');
+  await page.forward();
+  assert.ok(page.drawer('lead-sheet'));
+  await page.click('Fechar');
+  assert.equal(page.place(), '/interessados');
+  await page.back();
+  assert.equal(page.place(), '/dashboard');
+});
+
+run('quem sai da tela e volta encontra a aba, a busca e a ficha', {}, async page => {
+  await page.click(page.tab('Desistiram'));
+  await page.type(page.field('Buscar interessados'), 'fred');
+  await page.click('Fred Exemplo');
+  await page.go('/clients');
+  await page.back();
+  assert.ok(page.drawer('lead-sheet'));
+  await page.back();
+  assert.equal(page.tab('Desistiram').getAttribute('aria-selected'), 'true');
+  assert.equal(page.field('Buscar interessados').value, 'fred');
+});
+
+run('voltar com algo digitado pergunta antes; salvar volta para a ficha', {}, async page => {
+  await page.click('Dora Exemplo');
+  await page.click('Editar');
+  await page.type(page.field('Nome'), 'Dora Modelo');
+  await page.back();
+  assert.match(page.top().textContent, /Descartar o que você digitou\?/);
+  await page.click('Continuar preenchendo');
+  assert.equal(page.field('Nome').value, 'Dora Modelo');
+  await page.submit();
+  assert.equal(page.place(), '/interessados?lead=4');
+  assert.match(page.drawer('lead-sheet').textContent, /Dora Modelo/);
+  await page.click('Registrar contato');
+  await page.type(page.field('O que ficou combinado'), 'Vai falar com a família');
+  await page.back();
+  assert.match(page.top().textContent, /O contato ainda não foi salvo/);
+  await page.click('Descartar');
+  assert.equal(page.place(), '/interessados?lead=4');
+  assert.equal(page.button('Salvar contato'), undefined);
+});
+
+run('a ficha de quem não existe mais fecha sozinha', { url: '/interessados?lead=77' }, async page => {
+  assert.equal(page.place(), '/interessados');
+  assert.equal(page.names().length, 4);
 });

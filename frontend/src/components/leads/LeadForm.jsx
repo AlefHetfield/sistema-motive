@@ -1,10 +1,12 @@
 import { useEffect, useId, useMemo, useState } from 'react';
 import { AlertTriangle, Plus } from 'lucide-react';
+import useUnsaved from '../../hooks/useUnsaved';
 import { fetchProperties } from '../../services/api';
 import { clientName } from '../../utils/clientName';
 import { clientPropertyLabel } from '../../utils/clientProperty';
-import { LEAD_TABS, leadTab, roundMoney, typePhone } from '../../utils/leadList';
+import { LEAD_TABS, leadTab, roundMoney } from '../../utils/leadList';
 import { LEAD_PROPERTY_TYPES, LEAD_SOURCES, phoneDigits } from '../../utils/leadOptions';
+import { typePhone } from '../../utils/phone';
 import { maskMoney, moneyFromNumber, parseMoney } from '../../utils/moneyInput';
 import Drawer from '../agenda/Drawer';
 import FancySelect from '../FancySelect';
@@ -45,8 +47,9 @@ function CityChoices({ value, onChange }) {
 }
 
 /** Cadastro do interessado, para criar ou editar. `owners`: quem pode atender, só para administradores. */
-export default function LeadForm({ lead = null, leads, owners, userId, onSave, onClose, onOpen }) {
+export default function LeadForm({ lead = null, leads, owners, userId, onSave, onClose, onOpen, onUnsaved }) {
   const [form, setForm] = useState(() => startingForm(lead, userId));
+  useUnsaved(onUnsaved, form);
   const [properties, setProperties] = useState({ list: null, failed: false });
   const [failure, setFailure] = useState('');
   const [asked, setAsked] = useState(false);

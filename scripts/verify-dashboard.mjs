@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { clientsLink, readClientsLink, withoutClientsLink } from '../frontend/src/utils/clientLinks.js';
 import { clientPriorities, clientSkyline, dashboardHeadline, propertyReviews, summarizeClients } from '../frontend/src/utils/dashboard.js';
-import { propertiesLink, propertyFilter, readPropertiesLink, withoutPropertiesLink } from '../frontend/src/utils/propertyMapView.js';
+import { PROPERTIES_LINK_USED, propertiesLink, propertyFilter, readPropertiesLink } from '../frontend/src/utils/propertyMapView.js';
 
 const now = new Date('2027-01-05T15:00:00Z');
 const ago = days => new Date(now.getTime() - days * 86400000).toISOString();
@@ -128,7 +128,8 @@ test('o endereço de Imóveis ignora filtros inválidos e não mexe no resto do 
   assert.equal(readPropertiesLink(new URLSearchParams('property=4')), null);
   assert.equal(readPropertiesLink(new URLSearchParams('situacao=Qualquer&pendencia=x')), null);
   assert.equal(readPropertiesLink(new URLSearchParams('pendencia=cadastro')).pending, 'incomplete');
-  assert.equal(withoutPropertiesLink(new URLSearchParams('situacao=x&pendencia=cadastro&property=4')).toString(), 'property=4');
+  const written = new URL(propertiesLink({ status: 'Disponível', pending: 'incomplete' }), 'http://motive.test').searchParams;
+  assert.deepEqual(PROPERTIES_LINK_USED, Object.fromEntries([...written.keys()].map(key => [key, null])), 'a tela tira do endereço só o que o Dashboard escreveu');
 });
 
 test('o endereço de Clientes vai e volta com os mesmos filtros e ignora valores inválidos', () => {
@@ -136,7 +137,7 @@ test('o endereço de Clientes vai e volta com os mesmos filtros e ignora valores
   assert.deepEqual(read(clientsLink({ phase: 3 })), { tab: 'active', phase: 3, month: '', sale: '' });
   assert.deepEqual(read(clientsLink({ tab: 'signed', month: '2026-12' })), { tab: 'signed', phase: null, month: '2026-12', sale: '' });
   assert.deepEqual(read(clientsLink({ tab: 'signed', sale: true })), { tab: 'signed', phase: null, month: '', sale: 'sim' });
-  assert.equal(clientsLink(), '/clients');
+  assert.equal(clientsLink(), '/clients?tab=active', 'sem a aba, a tela voltaria com os filtros que a pessoa deixou');
   assert.equal(readClientsLink(new URLSearchParams('client=4')), null);
   assert.deepEqual(readClientsLink(new URLSearchParams('tab=x&fase=99&mes=2026-13&venda=1')), { tab: 'active', phase: null, month: '', sale: '' });
   assert.equal(withoutClientsLink(new URLSearchParams('fase=2&client=4')).toString(), 'client=4');

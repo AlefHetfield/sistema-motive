@@ -1,9 +1,11 @@
 import { lazy, Suspense, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import useLayers from '../hooks/useLayers';
 import PrivateRoute from '../components/PrivateRoute';
 import LoadingAnimation from '../components/LoadingAnimation';
 import Band, { BandTabs } from '../components/ui/Band';
+import DiscardPrompt from '../components/ui/DiscardPrompt';
 
 const PropertiesCatalog = lazy(() => import('./PropertiesCatalog'));
 const Engineerings = lazy(() => import('./Engineerings'));
@@ -13,10 +15,14 @@ const PropertyProspects = lazy(() => import('./PropertyProspects'));
 // administradores e assistentes.
 const ENGINEERING_ROLES = ['ADM', 'ASSISTENTE', 'CORRETOR'];
 const PROSPECT_ROLES = ['ADM', 'ASSISTENTE'];
+// O que o endereço abre por cima da página; trocar de aba não leva junto.
+const OPENING = ['property', 'engineering', 'newProperty'];
 
 export default function PropertiesWorkspace() {
   const { user } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
+  // As três abas ficam montadas juntas e dividem as mesmas camadas: a ficha, os cadastros e as janelas de cada uma.
+  const layers = useLayers();
   const canManageEngineerings = ENGINEERING_ROLES.includes(user?.role);
   const canAccessProspects = PROSPECT_ROLES.includes(user?.role);
   const requestedTab = searchParams.get('tab');
@@ -32,8 +38,7 @@ export default function PropertiesWorkspace() {
 
   const tabUrl = tab => {
     const params = new URLSearchParams(searchParams);
-    params.delete('engineering');
-    params.delete('newProperty');
+    OPENING.forEach(name => params.delete(name));
     if (tab !== 'map') params.set('tab', tab);
     else params.delete('tab');
     return { pathname: '/properties-map', search: params.toString() };
@@ -42,8 +47,7 @@ export default function PropertiesWorkspace() {
   const openEngineering = (key, id) => {
     setSearchParams(current => {
       const params = new URLSearchParams(current);
-      params.delete('engineering');
-      params.delete('newProperty');
+      OPENING.forEach(name => params.delete(name));
       params.set('tab', 'engineerings');
       params.set(key, String(id));
       return params;
@@ -71,18 +75,19 @@ export default function PropertiesWorkspace() {
     />
     <section aria-labelledby="properties-tab-map" hidden={activeTab !== 'map'} className={`${activeTab === 'map' ? 'block' : 'hidden'} min-h-0 min-w-0 flex-1`}>
       {visitedTabs.map && <Suspense fallback={<LoadingAnimation message="Carregando imóveis…" />}>
-        <PropertiesCatalog active={activeTab === 'map'} toolbarTarget={toolbarTarget} engineeringRevision={engineeringRevision}
+        <PropertiesCatalog active={activeTab === 'map'} layers={layers} toolbarTarget={toolbarTarget} engineeringRevision={engineeringRevision}
           onOpenEngineering={item => openEngineering('engineering', item.id)}
           onCreateEngineering={property => openEngineering('newProperty', property.id)} />
       </Suspense>}
     </section>
     {canManageEngineerings && <section aria-labelledby="properties-tab-engineerings" hidden={activeTab !== 'engineerings'} className={`${activeTab === 'engineerings' ? 'block' : 'hidden'} min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain`}>
       {visitedTabs.engineerings && <Suspense fallback={<LoadingAnimation message="Carregando engenharias…" />}>
-        <Engineerings active={activeTab === 'engineerings'} toolbarTarget={toolbarTarget} onChanged={() => setEngineeringRevision(value => value + 1)} />
+        <Engineerings active={activeTab === 'engineerings'} layers={layers} toolbarTarget={toolbarTarget} onChanged={() => setEngineeringRevision(value => value + 1)} />
       </Suspense>}
     </section>}
     {canAccessProspects && <section aria-labelledby="properties-tab-captacao" hidden={activeTab !== 'captacao'} className={`${activeTab === 'captacao' ? 'block' : 'hidden'} min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain`}>
-      {visitedTabs.captacao && <Suspense fallback={<LoadingAnimation message="Carregando captações…" />}><PropertyProspects active={activeTab === 'captacao'} toolbarTarget={toolbarTarget} /></Suspense>}
+      {visitedTabs.captacao && <Suspense fallback={<LoadingAnimation message="Carregando captações…" />}><PropertyProspects active={activeTab === 'captacao'} layers={layers} toolbarTarget={toolbarTarget} /></Suspense>}
     </section>}
+    <DiscardPrompt asking={layers.asking} />
   </div>;
 }

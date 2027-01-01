@@ -1,6 +1,6 @@
 // Interessados: o que a lista mostra, em que ordem e com que palavras.
 import { clientPropertyLabel } from './clientProperty.js';
-import { isOpenStage, OPEN_STAGES, phoneDigits } from './leadOptions.js';
+import { isOpenStage, OPEN_STAGES } from './leadOptions.js';
 import { addTaskDays, taskDayDiff, taskShortDate, taskToday } from './taskDates.js';
 
 const WEEKDAYS = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
@@ -17,16 +17,6 @@ export function roundMoney(value) {
 
 /** Para a tela: o valor não se separa do "R$" nem do "mil" na quebra de linha. */
 export const unbroken = text => text.replace(/R\$ [\d.,]+(?: mil(?:hão|hões)?\b)?/g, money => money.replaceAll(' ', '\u00a0'));
-
-export function formatPhone(value) {
-  const digits = String(value ?? '').replace(/\D/g, '').slice(0, 11);
-  if (digits.length <= 2) return digits && `(${digits}`;
-  const number = digits.slice(2), cut = digits.length === 11 ? 5 : 4;
-  return `(${digits.slice(0, 2)}) ${number.length > cut ? `${number.slice(0, cut)}-${number.slice(cut)}` : number}`;
-}
-/** O número como vai sendo digitado ou colado: "+55 19…" perde o 55. */
-export const typePhone = value => formatPhone(phoneDigits(value) || value);
-export const whatsappUrl = phone => `https://wa.me/55${phone}`;
 
 /** O que a pessoa procura, em uma frase: "Casa ou sobrado com 3 quartos ou mais em Sumaré, até R$ 350 mil". '' sem nada informado. */
 export function leadWish({ propertyTypes = [], cities = [], bedrooms, maxPrice }) {
@@ -110,9 +100,9 @@ export function samePhone(leads) {
   return Object.fromEntries(open.map(lead => [lead.id, open.find(other => other.id !== lead.id && other.phone === lead.phone)]).filter(([, other]) => other));
 }
 
-/** O cadastro de cliente que começa com o que já se sabe da pessoa. O cadastro não tem telefone: ele vai nas observações. */
+/** O cadastro de cliente que começa com o que já se sabe da pessoa. */
 export const clientDraft = lead => ({
-  leadId: lead.id, nome: lead.name, corretor: lead.ownerName,
+  leadId: lead.id, nome: lead.name, telefone: lead.phone || '', corretor: lead.ownerName,
   ...(lead.property ? { propertyId: lead.property.id, imovel: clientPropertyLabel(lead.property), cidade: lead.property.city || '' } : {}),
-  observacoes: [lead.phone && `WhatsApp: ${formatPhone(lead.phone)}`, leadWish(lead) && `Procura: ${leadWish(lead)}`, leadMoney(lead), lead.details].filter(Boolean).join('\n'),
+  observacoes: [leadWish(lead) && `Procura: ${leadWish(lead)}`, leadMoney(lead), lead.details].filter(Boolean).join('\n'),
 });

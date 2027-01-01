@@ -5,23 +5,24 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
 import { JSDOM } from 'jsdom';
 import React, { act } from 'react';
+import { historyTools, pageRouter } from './page-router.mjs';
 
 const frontend = fileURLToPath(new URL('../', import.meta.url));
 const select = `import React from "react";
 export default function Select({options=[],value,onChange,ariaLabel}){return React.createElement("select",{value,onChange:event=>onChange(event.target.value),"aria-label":ariaLabel},options.map(item=>React.createElement("option",{key:item.value,value:item.value},item.label)));}`;
 const toasts = 'export const toast={success(message,options){globalThis.__taskFixture.toasts.push({type:"success",message,action:options?.action});},error(message){globalThis.__taskFixture.toasts.push({type:"error",message});}};';
 
-export async function openTasks({ api, url = '/tasks', role = 'ADM', now = '2026-12-03T12:00:00.000Z', stubEditor = false }) {
+export async function openTasks({ api, url = '/tasks', role = 'ADM', now = '2026-12-03T12:00:00.000Z', stubEditor = false, before }) {
   const dom = new JSDOM('<!doctype html><html><body><div id="root"></div></body></html>', { url: `http://localhost:5173${url}`, pretendToBeVisual: true });
   const descriptors = new Map();
   const define = (name, value) => {
     descriptors.set(name, Object.getOwnPropertyDescriptor(globalThis, name));
     Object.defineProperty(globalThis, name, { configurable: true, writable: true, value });
   };
-  const fixture = { api, role, toasts: [], location: null };
+  const fixture = { api, role, toasts: [] };
   for (const [name, value] of Object.entries({
     window: dom.window, document: dom.window.document, navigator: dom.window.navigator, HTMLElement: dom.window.HTMLElement,
-    Element: dom.window.Element, Node: dom.window.Node, Event: dom.window.Event, localStorage: dom.window.localStorage,
+    Element: dom.window.Element, Node: dom.window.Node, Event: dom.window.Event, localStorage: dom.window.localStorage, sessionStorage: dom.window.sessionStorage,
     getComputedStyle: dom.window.getComputedStyle.bind(dom.window), requestAnimationFrame: callback => setTimeout(callback, 0), cancelAnimationFrame: clearTimeout,
     IS_REACT_ACT_ENVIRONMENT: true, __taskFixture: fixture,
     fetch: () => { throw Error('Nenhuma API real é permitida neste teste'); },
@@ -38,6 +39,7 @@ export async function openTasks({ api, url = '/tasks', role = 'ADM', now = '2026
   const perform = async action => act(async () => { await action(); await flush(); await flush(); });
   const bundlePath = fileURLToPath(new URL(`../.verify-tasks-${randomUUID()}.mjs`, import.meta.url));
   let root;
+  let router;
   const close = async () => {
     if (root) await act(async () => root.unmount());
     await unlink(bundlePath).catch(() => {});
@@ -67,17 +69,17 @@ export async function openTasks({ api, url = '/tasks', role = 'ADM', now = '2026
     await writeFile(bundlePath, output.outputFiles[0].text);
     const { default: Tasks } = await import(pathToFileURL(bundlePath).href);
     const { createRoot } = await import('react-dom/client');
-    const { MemoryRouter, useLocation } = await import('react-router-dom');
-    const Where = () => { fixture.location = useLocation(); return null; };
+    const mounted = await pageRouter({ element: React.createElement(Tasks), path: '/tasks', url, before });
+    router = mounted.router;
     root = createRoot(document.getElementById('root'));
-    await perform(() => root.render(React.createElement(MemoryRouter, { initialEntries: [url] }, React.createElement(Tasks), React.createElement(Where))));
+    await perform(() => root.render(mounted.app));
   } catch (failure) { await close(); throw failure; }
 
   const all = selector => [...document.querySelectorAll(selector)];
   return {
     all, perform, close,
     toasts: fixture.toasts,
-    place: () => `${fixture.location.pathname}${fixture.location.search}`,
+    ...historyTools(router, perform),
     cards: () => all('article'),
     titles: () => all('article').map(card => card.querySelector('button.min-w-0 span').childNodes[0].textContent),
     button: text => all('button').find(element => element.textContent.trim() === text),

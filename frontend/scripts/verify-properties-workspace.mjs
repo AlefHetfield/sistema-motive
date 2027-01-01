@@ -5,7 +5,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
 import { JSDOM } from 'jsdom';
 import React, { act } from 'react';
-import { MemoryRouter } from 'react-router-dom';
+import { pageRouter } from './page-router.mjs';
 
 const dom = new JSDOM('<!doctype html><html><body><div id="root"></div></body></html>', { url: 'http://localhost:5173/properties-map' });
 const descriptors = new Map();
@@ -92,7 +92,8 @@ try {
     if (root) await act(async () => root.unmount());
     Object.assign(scenario, { role, mapMounts: 0, engineeringMounts: 0, prospectMounts: 0 });
     root = createRoot(document.getElementById('root'));
-    await act(async () => root.render(React.createElement(MemoryRouter, { initialEntries: [url] }, React.createElement(Harness))));
+    const { app } = await pageRouter({ element: React.createElement(Harness), path: '/properties-map', url });
+    await act(async () => root.render(app));
   };
 
   await mount('ADM');

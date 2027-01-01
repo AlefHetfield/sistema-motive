@@ -1,19 +1,20 @@
-import { useEffect, useId, useMemo, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 import { AlertTriangle } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
-import { fetchProperties } from '../../services/api';
+import useUnsaved from '../../hooks/useUnsaved';
 import { getClientCommissionBreakdown, isVaniaBroker } from '../../utils/clientCommission';
-import { filterOptions, sameCpf } from '../../utils/clientList';
+import { filterOptions, sameCpf, similarNames } from '../../utils/clientList';
 import { clientName } from '../../utils/clientName';
 import { clientTab, stageName } from '../../utils/clientPath';
-import { clientPropertyLabel, propertyOption } from '../../utils/clientProperty';
 import { formatCPF, isValidCPF } from '../../utils/cpf';
+import { phoneDigits } from '../../utils/leadOptions';
 import { maskMoney, moneyFromNumber, parseMoney } from '../../utils/moneyInput';
+import { typePhone } from '../../utils/phone';
 import Drawer from '../agenda/Drawer';
-import FancySelect from '../FancySelect';
 import Button from '../ui/Button';
 import { controlClass, formLabelClass, optionClass, textAreaClass } from '../ui/styles';
 import CommissionFields from './CommissionFields';
+import PropertyField from './PropertyField';
 
 const MODALITIES = ['FGTS', 'SBPE', 'Pró-Cotista'];
 const TEXTS = ['nome', 'imovel', 'corretor', 'responsavel', 'agencia', 'modalidade', 'observacoes', 'matricula', 'cidade'];
@@ -23,6 +24,7 @@ const startingForm = (client, isAdmin) => ({
   propertyId: client?.propertyId || null,
   ...Object.fromEntries(TEXTS.map(name => [name, client?.[name] || ''])),
   cpf: formatCPF(client?.cpf),
+  telefone: typePhone(client?.telefone),
   valorFinanciado: Number(client?.valorFinanciado) ? moneyFromNumber(client.valorFinanciado) : '',
   venda: Boolean(client?.venda),
   comissaoEstimada: isAdmin ? moneyFromNumber(client?.comissaoEstimada) : '',
@@ -34,18 +36,19 @@ const startingForm = (client, isAdmin) => ({
 
 const Field = ({ id, label, children, className = '' }) => <div className={`min-w-0 ${className}`}><label htmlFor={id} className={formLabelClass}>{label}</label>{children}</div>;
 const Part = ({ title, children }) => <fieldset className="border-t border-slate-200 px-5 py-5 first:border-t-0 first:pt-1"><legend className="sr-only">{title}</legend><p aria-hidden="true" className="font-wide mb-3 text-[15px] font-semibold text-slate-900">{title}</p><div className="grid gap-4 sm:grid-cols-2">{children}</div></fieldset>;
+const Notice = ({ id, className = '', children }) => <p id={id} role="status" className={`flex items-start gap-2 rounded-lg bg-amber-50 px-3 py-2.5 text-[13px] leading-5 text-amber-900 ${className}`}><AlertTriangle size={16} aria-hidden="true" className="mt-0.5 shrink-0" /><span className="min-w-0">{children}</span></p>;
 const Suggestions = ({ id, names }) => <datalist id={id}>{names.map(name => <option key={name} value={name} />)}</datalist>;
 
 /**
  * Cadastro do cliente, para criar ou editar. `onSave` devolve erro (com mensagem) quando não grava, e o que foi digitado fica.
  * `draft`: o começo do cadastro de quem vem de Interessados; ao salvar, o interessado (`leadId`) é encerrado junto.
+ * `onUnsaved` diz se há algo digitado que ainda não foi salvo.
  */
-export default function ClientForm({ client = null, draft = null, clients = [], onSave, onClose, onOpenClient }) {
+export default function ClientForm({ client = null, draft = null, clients = [], onSave, onClose, onOpenClient, onUnsaved }) {
   const { user } = useAuth();
   const isAdmin = user?.role === 'ADM';
   const [form, setForm] = useState(() => startingForm(client || draft, isAdmin));
   const [byMap, setByMap] = useState(!client || Boolean(client.propertyId));
-  const [properties, setProperties] = useState({ list: null, failed: false });
   const [errors, setErrors] = useState({});
   const [failure, setFailure] = useState('');
   const [saving, setSaving] = useState(false);
@@ -53,31 +56,21 @@ export default function ClientForm({ client = null, draft = null, clients = [], 
   const change = fields => { setFailure(''); setForm(current => ({ ...current, ...fields })); };
   const input = (name, more = {}) => ({ id: name, value: form[name], onChange: event => change({ [name]: event.target.value }), autoComplete: 'off', className: controlClass, ...more });
 
-  useEffect(() => {
-    let current = true;
-    fetchProperties()
-      .then(list => { if (current) setProperties({ list: Array.isArray(list) ? list : [], failed: false }); })
-      .catch(() => { if (current) setProperties({ list: [], failed: true }); });
-    return () => { current = false; };
-  }, []);
+  useUnsaved(onUnsaved, form);
 
   const names = useMemo(() => {
     const brokers = filterOptions([{ corretor: 'Vânia' }, ...clients], 'corretor').filter(name => !isVaniaBroker(name));
     return { corretor: ['Vânia', ...brokers], responsavel: filterOptions(clients, 'responsavel'), cidade: filterOptions(clients, 'cidade') };
   }, [clients]);
-  const options = useMemo(() => {
-    const list = (properties.list || []).map(propertyOption);
-    // O imóvel já ligado continua escolhido mesmo que não esteja mais no mapa.
-    if (form.propertyId && !list.some(item => item.value === String(form.propertyId))) list.unshift({ value: String(form.propertyId), label: form.imovel || 'Imóvel ligado a este cliente' });
-    return list;
-  }, [properties.list, form.propertyId, form.imovel]);
-  const pickProperty = value => {
-    const property = properties.list?.find(item => String(item.id) === value);
-    if (property) change({ propertyId: property.id, imovel: clientPropertyLabel(property), cidade: property.city || form.cidade });
-  };
 
   const repeated = sameCpf(clients, form.cpf, client?.id)[0];
   const wrongCpf = form.cpf.length === 14 && !isValidCPF(form.cpf);
+  const phone = phoneDigits(form.telefone);
+  const wrongPhone = Boolean(form.telefone.trim()) && !phone;
+  const [asked, setAsked] = useState(false);
+  // Quem já está no sistema com o nome parecido. Com o CPF repetido, o aviso do CPF já diz quem é.
+  const alike = useMemo(() => (client && clientName(form.nome) === clientName(client.nome) ? [] : similarNames(clients, form.nome, client?.id)), [clients, client, form.nome]).filter(item => item.id !== repeated?.id);
+  const openLink = target => onOpenClient && <button type="button" onClick={() => onOpenClient(target)} className="rounded-sm font-semibold underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">Abrir a ficha</button>;
   const discounts = form.descontosComissao.map(item => ({ descricao: item.descricao.trim(), valor: parseMoney(item.valor) }));
   const breakdown = isAdmin ? getClientCommissionBreakdown({ ...form, comissaoEstimada: parseMoney(form.comissaoEstimada), descontosComissao: discounts }) : null;
   const incomplete = Object.values(errors).some(item => item.descricao || item.valor);
@@ -86,6 +79,8 @@ export default function ClientForm({ client = null, draft = null, clients = [], 
   const submit = async event => {
     event.preventDefault();
     if (saving) return;
+    setAsked(true);
+    if (wrongPhone) { document.getElementById('telefone')?.focus(); return; }
     if (isAdmin) {
       const problems = {};
       form.descontosComissao.forEach((item, index) => {
@@ -108,6 +103,8 @@ export default function ClientForm({ client = null, draft = null, clients = [], 
       await onSave({
         ...(client ? { id: client.id } : { status: 'Documentação Recebida', ...(draft ? { leadId: draft.leadId } : {}) }),
         ...fields,
+        // Vai só quando muda: `undefined` não chega ao servidor.
+        telefone: phone === (client?.telefone || '') ? undefined : phone || null,
         nome: clientName(form.nome),
         corretor: form.corretor.trim(),
         propertyId: byMap ? form.propertyId : null,
@@ -127,20 +124,17 @@ export default function ClientForm({ client = null, draft = null, clients = [], 
     footer={<>{failure && <p role="alert" className="w-full rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{failure}</p>}<div className="ml-auto flex gap-2 max-lg:w-full"><Button variant="ghost" className="max-lg:h-11 max-lg:flex-1" disabled={saving} onClick={onClose}>Cancelar</Button><Button type="submit" className="max-lg:h-11 max-lg:flex-1" disabled={review} loading={saving} loadingLabel="Salvando…">{client ? 'Salvar cliente' : 'Cadastrar cliente'}</Button></div></>}>
     {draft && <p className="mx-5 mb-4 rounded-lg bg-slate-100 px-3.5 py-2.5 text-[13px] leading-5 text-slate-800">Os dados vieram de Interessados. Ao salvar, {draft.nome} passa para Viraram clientes.</p>}
     <Part title="Cliente">
-      <Field id="nome" label="Nome" className="sm:col-span-2"><input {...input('nome', { onBlur: () => { if (clientName(form.nome) !== form.nome) change({ nome: clientName(form.nome) }); } })} required autoCapitalize="words" maxLength={160} autoFocus={!client} /></Field>
+      <Field id="nome" label="Nome" className="sm:col-span-2"><input {...input('nome', { onBlur: () => { if (clientName(form.nome) !== form.nome) change({ nome: clientName(form.nome) }); } })} required autoCapitalize="words" maxLength={160} autoFocus={!client} aria-describedby={alike.length ? `${base}-alike` : undefined} /></Field>
+      {alike.length > 0 && <Notice id={`${base}-alike`} className="sm:col-span-2"><span className="font-semibold">Nome parecido com quem já está no sistema.</span> Confira se não é a mesma pessoa.{alike.slice(0, 3).map(item => <span key={item.id} className="mt-1 block">{item.nome}, em {PLACE[clientTab(item)]} ({[stageName(item), item.imovel].filter(Boolean).join(', ')}). {openLink(item)}</span>)}</Notice>}
       <Field id="cpf" label="CPF"><input {...input('cpf', { onChange: event => change({ cpf: formatCPF(event.target.value) }) })} inputMode="numeric" placeholder="000.000.000-00" aria-describedby={repeated || wrongCpf ? `${base}-cpf` : undefined} /></Field>
-      {(repeated || wrongCpf) && <p id={`${base}-cpf`} role="status" className="flex items-start gap-2 self-end rounded-lg bg-amber-50 px-3 py-2.5 text-[13px] leading-5 text-amber-900"><AlertTriangle size={16} aria-hidden="true" className="mt-0.5 shrink-0" /><span>{repeated
-        ? <>{repeated.nome} já tem este CPF, em {PLACE[clientTab(repeated)]} ({stageName(repeated)}). {onOpenClient && <button type="button" onClick={() => onOpenClient(repeated)} className="rounded-sm font-semibold underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">Abrir a ficha</button>}</>
-        : 'Os números deste CPF não conferem. Vale revisar.'}</span></p>}
+      <Field id="telefone" label="WhatsApp"><input {...input('telefone', { onChange: event => change({ telefone: typePhone(event.target.value) }) })} type="tel" inputMode="tel" placeholder="(19) 99999-0000" aria-describedby={asked && wrongPhone ? `${base}-phone` : undefined} aria-invalid={(asked && wrongPhone) || undefined} /></Field>
+      {(repeated || wrongCpf) && <Notice id={`${base}-cpf`} className="sm:col-span-2">{repeated
+        ? <>{repeated.nome} já tem este CPF, em {PLACE[clientTab(repeated)]} ({stageName(repeated)}). {openLink(repeated)}</>
+        : 'Os números deste CPF não conferem. Vale revisar.'}</Notice>}
+      {asked && wrongPhone && <Notice id={`${base}-phone`} className="sm:col-span-2">Complete o WhatsApp com o DDD.</Notice>}
     </Part>
     <Part title="Imóvel">
-      <div role="group" aria-label="Origem do imóvel" className="flex gap-2 sm:col-span-2">
-        {[[true, 'Escolher do mapa'], [false, 'Digitar']].map(([value, label]) => <button key={label} type="button" aria-pressed={byMap === value} onClick={() => setByMap(value)} className={`${optionClass(byMap === value)} min-h-10 px-3 text-sm max-lg:min-h-11`}>{label}</button>)}
-      </div>
-      <div className="min-w-0 sm:col-span-2">{byMap ? <>
-        <FancySelect searchable ariaLabel="Imóvel do cliente" value={form.propertyId ? String(form.propertyId) : ''} onChange={pickProperty} disabled={!properties.list} placeholder={properties.list ? form.imovel || 'Escolha um imóvel' : 'Carregando imóveis…'} searchPlaceholder="Código, bairro, condomínio, proprietário ou valor" options={options} />
-        {properties.failed && <p role="alert" className="mt-1.5 text-[13px] text-red-600">Não foi possível carregar os imóveis do mapa. Use “Digitar”.</p>}
-      </> : <input {...input('imovel')} aria-label="Imóvel" placeholder="Código, condomínio ou endereço" />}</div>
+      <PropertyField form={form} byMap={byMap} onByMap={setByMap} onChange={change} />
       <Field id="cidade" label="Cidade"><input {...input('cidade')} list={`${base}-cidades`} /><Suggestions id={`${base}-cidades`} names={names.cidade} /></Field>
       <Field id="matricula" label="Matrícula"><input {...input('matricula')} /></Field>
     </Part>

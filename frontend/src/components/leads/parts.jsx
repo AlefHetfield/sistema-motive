@@ -1,6 +1,7 @@
 import { MessageCircle } from 'lucide-react';
-import { contactChoices, whatsappUrl } from '../../utils/leadList';
+import { contactChoices } from '../../utils/leadList';
 import { OPEN_STAGES, STAGE_LABELS } from '../../utils/leadOptions';
+import { whatsappUrl } from '../../utils/phone';
 import { taskToday } from '../../utils/taskDates';
 import { controlClass, formLabelClass, optionClass } from '../ui/styles';
 

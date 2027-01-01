@@ -6,6 +6,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
 import { JSDOM } from 'jsdom';
 import React, { act } from 'react';
+import { historyTools, pageRouter } from './page-router.mjs';
 
 const frontend = fileURLToPath(new URL('../', import.meta.url));
 const RealDate = Date;
@@ -24,6 +25,7 @@ const STUBS = {
     'export const deleteCalendarEvent=id=>page().write("delete",id);',
   ].join(''),
   FancySelect: 'import React from "react";export default function Select({options=[],value,onChange,ariaLabel}){return React.createElement("select",{value,onChange:event=>onChange(event.target.value),"aria-label":ariaLabel},options.map(item=>React.createElement("option",{key:item.value,value:item.value},item.label)));}',
+  AuthContext: 'export const useAuth=()=>({user:{id:1,role:"ADM"}});',
   useMobileLayout: 'export default()=>globalThis.__agendaFixture.mobile;',
   usePropertyCover: 'export default()=>({ref:null,url:"",onError(){}});',
   sonner: 'const add=type=>(message,options={})=>{globalThis.__agendaFixture.toasts.push({type,message,description:options.description,action:options.action});};export const toast={success:add("success"),error:add("error")};',
@@ -47,7 +49,7 @@ const endOf = event => (event.end.dateTime ? new RealDate(event.end.dateTime) : 
 const rect = (left, top, width, height) => ({ left, top, width, height, right: left + width, bottom: top + height, x: left, y: top });
 
 /** `now`: a hora do relógio da página. `held`: as buscas esperam por `release()`. `prepare`: mexe na janela antes de abrir. */
-export async function openAgenda({ events = [], url = '/agenda', now, mobile = false, team = [], properties = [], weather = null, configured = true, held = false, prepare }) {
+export async function openAgenda({ events = [], url = '/agenda', now, mobile = false, team = [], properties = [], weather = null, configured = true, held = false, prepare, before }) {
   const dom = new JSDOM('<!doctype html><html><body><div id="root"></div></body></html>', { url: `http://localhost:5173${url}`, pretendToBeVisual: true });
   const descriptors = new Map();
   const define = (name, value) => {
@@ -56,7 +58,7 @@ export async function openAgenda({ events = [], url = '/agenda', now, mobile = f
   };
   let clock = now.getTime();
   const page = {
-    configured, team, properties, weather, mobile, toasts: [], database: structuredClone(events), writes: [], waiting: [], requests: 0, held, failure: '', refusal: '', location: null,
+    configured, team, properties, weather, mobile, toasts: [], database: structuredClone(events), writes: [], waiting: [], requests: 0, held, failure: '', refusal: '',
     list(from, to) {
       page.requests += 1;
       const answer = () => {
@@ -78,7 +80,7 @@ export async function openAgenda({ events = [], url = '/agenda', now, mobile = f
   };
   for (const [name, value] of Object.entries({
     window: dom.window, document: dom.window.document, navigator: dom.window.navigator, HTMLElement: dom.window.HTMLElement,
-    Element: dom.window.Element, Node: dom.window.Node, Event: dom.window.Event, localStorage: dom.window.localStorage,
+    Element: dom.window.Element, Node: dom.window.Node, Event: dom.window.Event, localStorage: dom.window.localStorage, sessionStorage: dom.window.sessionStorage,
     getComputedStyle: dom.window.getComputedStyle.bind(dom.window), requestAnimationFrame: callback => setTimeout(callback, 0), cancelAnimationFrame: clearTimeout,
     IS_REACT_ACT_ENVIRONMENT: true, __agendaFixture: page,
     Date: class extends RealDate { constructor(...args) { super(...(args.length ? args : [clock])); } static now() { return clock; } },
@@ -103,6 +105,7 @@ export async function openAgenda({ events = [], url = '/agenda', now, mobile = f
   const perform = async action => act(async () => { await action(); await flush(); await flush(); await flush(); });
   const bundlePath = fileURLToPath(new URL(`../.verify-agenda-${randomUUID()}.mjs`, import.meta.url));
   let root;
+  let router;
   const close = async () => {
     if (root) await act(async () => root.unmount());
     await unlink(bundlePath).catch(() => {});
@@ -115,10 +118,10 @@ export async function openAgenda({ events = [], url = '/agenda', now, mobile = f
     await writeFile(bundlePath, await pageBundle());
     const { default: Calendar } = await import(pathToFileURL(bundlePath).href);
     const { createRoot } = await import('react-dom/client');
-    const { MemoryRouter, useLocation } = await import('react-router-dom');
-    const Where = () => { page.location = useLocation(); return null; };
+    const mounted = await pageRouter({ element: React.createElement(Calendar), path: '/agenda', url, before });
+    router = mounted.router;
     root = createRoot(document.getElementById('root'));
-    await perform(() => root.render(React.createElement(MemoryRouter, { initialEntries: [url] }, React.createElement(Calendar), React.createElement(Where))));
+    await perform(() => root.render(mounted.app));
   } catch (failure) { await close(); throw failure; }
 
   const missing = what => { throw new Error(`Não encontrei na tela: ${what}`); };
@@ -130,7 +133,7 @@ export async function openAgenda({ events = [], url = '/agenda', now, mobile = f
     page, all, perform, close, button, labelled, click, copied,
     toasts: page.toasts, writes: page.writes,
     last: () => page.writes.at(-1),
-    place: () => `${page.location.pathname}${page.location.search}`,
+    ...historyTools(router, perform),
     period: () => document.querySelector('[data-period]').textContent,
     count: () => document.querySelector('[data-period-count]').textContent,
     streets: () => all('[data-street]'),

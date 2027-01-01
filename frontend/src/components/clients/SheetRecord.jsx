@@ -1,14 +1,18 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { PauseCircle } from 'lucide-react';
 import { fetchPropertyDetails } from '../../services/api';
 import { formatClientCommission, getClientCommissionBreakdown } from '../../utils/clientCommission';
 import { moment, moneyOrBlank as currency } from '../../utils/clientFormat';
+import { filterOptions, sameCpf } from '../../utils/clientList';
 import { clientTab, formatDay, resumeLabel } from '../../utils/clientPath';
+import { clientCreatedLabel } from '../../utils/clientAvatar';
+import { formatCPF } from '../../utils/cpf';
+import { formatPhone, whatsappUrl } from '../../utils/phone';
 import { taskToday } from '../../utils/taskDates';
 import PropertyShot from '../agenda/PropertyShot';
-import PropertyDetailsModal from '../properties/PropertyDetailsModal';
 import Button from '../ui/Button';
 import { textAreaClass } from '../ui/styles';
+import FillFact from './FillFact';
 import PaymentToggle from './PaymentToggle';
 import { Fact, Section } from './SheetParts';
 
@@ -27,22 +31,18 @@ function Waiting({ client, onResume }) {
 }
 
 // O imóvel ligado ao mapa mostra a foto e abre os dados completos.
-function LinkedProperty({ id }) {
+function LinkedProperty({ id, onOpen }) {
   const [property, setProperty] = useState(null);
-  const [open, setOpen] = useState(false);
   useEffect(() => {
     const controller = new AbortController();
     fetchPropertyDetails(id, { signal: controller.signal }).then(setProperty).catch(() => {});
     return () => controller.abort();
   }, [id]);
   if (!property) return null;
-  return <>
-    <button type="button" aria-haspopup="dialog" onClick={() => setOpen(true)} className="mb-4 flex w-full items-center gap-3 rounded-lg bg-slate-50 p-2 text-left hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
-      <PropertyShot property={property} className="h-16 w-24 shrink-0 rounded-md" />
-      <span className="min-w-0 text-sm leading-5"><span className="block truncate font-semibold text-slate-900">{property.title || property.code}</span><span className="block truncate text-slate-600">{[property.code, currency(property.price), property.status].filter(Boolean).join(', ')}</span><span className="block font-semibold text-primary">Ver o imóvel</span></span>
-    </button>
-    {open && <PropertyDetailsModal propertyId={property.id} onClose={() => setOpen(false)} />}
-  </>;
+  return <button type="button" aria-haspopup="dialog" onClick={() => onOpen(property.id)} className="mb-4 flex w-full items-center gap-3 rounded-lg bg-slate-50 p-2 text-left hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+    <PropertyShot property={property} className="h-16 w-24 shrink-0 rounded-md" />
+    <span className="min-w-0 text-sm leading-5"><span className="block truncate font-semibold text-slate-900">{property.title || property.code}</span><span className="block truncate text-slate-600">{[property.code, currency(property.price), property.status].filter(Boolean).join(', ')}</span><span className="block font-semibold text-primary">Ver o imóvel</span></span>
+  </button>;
 }
 
 // As observações se escrevem aqui mesmo, sem abrir o cadastro.
@@ -73,34 +73,47 @@ function Commission({ client }) {
   </div>;
 }
 
-/** A primeira aba da ficha: o que se consulta todo dia. */
-export default function SheetRecord({ client, showMoney, isAdmin, actions }) {
+/** A primeira aba da ficha: o que se consulta todo dia. O que falta se preenche aqui mesmo. `clients`: de onde vêm os nomes já usados. */
+export default function SheetRecord({ client, clients, mobile, showMoney, isAdmin, actions }) {
   const final = clientTab(client) !== 'active';
+  const names = useMemo(() => Object.fromEntries(['responsavel', 'corretor', 'cidade', 'agencia'].map(key => [key, filterOptions(clients, key)])), [clients]);
+  const fill = patch => actions.fill(client, patch);
+  const fact = (name, label, more) => <FillFact client={client} name={name} label={label} names={names[name]} onSave={fill} {...more}>{more?.children ?? client[name]}</FillFact>;
+  const phone = formatPhone(client.telefone);
+  const cpf = formatCPF(client.cpf);
+  const repeated = value => { const [other] = sameCpf(clients, value, client.id); return other && `${other.nome} já tem este CPF.`; };
+  const created = mobile && clientCreatedLabel(client.createdAt);
   return <div className="divide-y divide-slate-200">
     {client.emEspera && <div className="pb-5"><Waiting client={client} onResume={actions.resume} /></div>}
-    <Section title="Imóvel">
-      {client.propertyId && <LinkedProperty key={client.propertyId} id={client.propertyId} />}
+    <Notes client={client} onSave={actions.notes} />
+    <Section title="Contato" action={mobile && <Button variant="ghost" size="sm" className="-mr-3 max-lg:h-11" onClick={() => actions.send(client)}>Mandar andamento</Button>}>
       <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
-        <Fact label="Imóvel" wide>{client.imovel}</Fact>
-        <Fact label="Cidade">{client.cidade}</Fact>
-        <Fact label="Matrícula" copy={client.matricula}>{client.matricula}</Fact>
+        {fact('telefone', 'WhatsApp', { copy: phone, children: phone && <a href={whatsappUrl(client.telefone)} target="_blank" rel="noreferrer" title="Abrir a conversa" className="whitespace-nowrap rounded-sm text-primary underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">{phone}</a> })}
+        {fact('cpf', 'CPF', { copy: cpf, notice: repeated, children: cpf })}
+      </dl>
+    </Section>
+    <Section title="Imóvel">
+      {client.propertyId && <LinkedProperty key={client.propertyId} id={client.propertyId} onOpen={actions.property} />}
+      <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
+        {fact('imovel', 'Imóvel', { wide: true })}
+        {fact('cidade', 'Cidade')}
+        {fact('matricula', 'Matrícula', { copy: client.matricula })}
       </dl>
     </Section>
     <Section title="Atendimento">
       <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
-        <Fact label="Responsável">{client.responsavel}</Fact>
-        <Fact label="Corretor">{client.corretor}</Fact>
-        <Fact label="Agência" copy={client.agencia}>{client.agencia}</Fact>
-        {!showMoney && <Fact label="Modalidade">{client.modalidade}</Fact>}
+        {fact('responsavel', 'Responsável')}
+        {fact('corretor', 'Corretor')}
+        {fact('agencia', 'Agência', { copy: client.agencia })}
+        {!showMoney && fact('modalidade', 'Modalidade')}
         {(final || client.dataAssinaturaContrato) && <Fact label="Assinatura do contrato">{formatDay(client.dataAssinaturaContrato)}</Fact>}
       </dl>
     </Section>
     {showMoney && <Section title="Financiamento">
-      <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-2"><Fact label="Valor financiado">{currency(client.valorFinanciado)}</Fact><Fact label="Modalidade">{client.modalidade}</Fact></dl>
+      <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-2">{fact('valorFinanciado', 'Valor financiado', { children: Number(client.valorFinanciado) ? currency(client.valorFinanciado) : '' })}{fact('modalidade', 'Modalidade')}</dl>
       <div className="-mx-3 mt-3 flex flex-wrap"><PaymentToggle large client={client} field="remuneracaoPaga" onToggle={actions.pay} /><PaymentToggle large client={client} field="comissaoPaga" onToggle={actions.pay} /></div>
       {isAdmin && client.venda && <Commission client={client} />}
     </Section>}
-    <Notes key={client.id} client={client} onSave={actions.notes} />
-    {client.ultimaAtualizacao && <p className="px-5 py-4 text-[13px] text-slate-600 sm:px-6">Última alteração em {moment(client.ultimaAtualizacao)}{client.ultimoUsuarioAlteracao && `, por ${client.ultimoUsuarioAlteracao}`}</p>}
+    {(created || client.ultimaAtualizacao) && <p className="px-5 py-4 text-[13px] text-slate-600 sm:px-6">{[created && created.replace(' · ', ', em '), client.ultimaAtualizacao && `Última alteração em ${moment(client.ultimaAtualizacao)}${client.ultimoUsuarioAlteracao ? `, por ${client.ultimoUsuarioAlteracao}` : ''}`].filter(Boolean).join('. ')}</p>}
   </div>;
 }

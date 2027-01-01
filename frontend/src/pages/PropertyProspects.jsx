@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Camera, ChevronLeft, ChevronRight, FilePenLine, MapPin, Phone, Plus, Search, Star, Trash2, UserRound, X } from 'lucide-react';
 import { toast } from 'sonner';
@@ -11,10 +11,17 @@ import { useAuth } from '../context/AuthContext';
 import { formatProspectPostalCode, prospectAddress, prospectPhone, prospectStages } from '../components/prospects/prospectFields';
 import useProspectDialog from '../components/prospects/useProspectDialog';
 import { prospectApi, prospectPhotoUrl } from '../services/prospectApi';
+import { loadView, savedChoice, savedText, saveView } from '../utils/savedView';
 
 const initial = { items: [], total: 0, page: 1, pageSize: 24, cities: [], summary: {} };
 const shortDate = value => new Date(value).toLocaleDateString('pt-BR');
 const filterLabels = { SEARCHING: 'A localizar', CONTACT_FOUND: 'Localizados', IN_CONTACT: 'Em contato', CAPTURED: 'Arquivadas', DISCARDED: 'Descartadas' };
+
+const VIEW_KEY = 'motive-prospects-list';
+const cleanView = saved => ({
+  query: savedText(saved.query), stage: savedChoice(saved.stage, ['active', 'all', ...prospectStages.map(item => item.value)], 'active'), city: savedText(saved.city),
+  page: Number.isInteger(saved.page) && saved.page > 0 ? saved.page : 1, favoritesOnly: saved.favoritesOnly === true,
+});
 
 function PhotoPreview({ item, onClose }) {
   const id = useId(), ref = useRef(null);
@@ -54,20 +61,28 @@ function ProspectCard({ item, onEdit, onPreview, onDelete, canDelete, onFavorite
   </article>;
 }
 
-export default function PropertyProspects({ active = true, toolbarTarget }) {
+/** `layers` (useLayers), com as janelas { kind: 'prospect', item, focusContact }, { kind: 'prospect-photo', item } e { kind: 'prospect-delete', item }. */
+export default function PropertyProspects({ active = true, layers, toolbarTarget }) {
+  const { dialog, openDialog, closeDialog } = layers;
   const { user } = useAuth();
-  const [query, setQuery] = useState(''), [search, setSearch] = useState('');
-  const [stage, setStage] = useState('active'), [city, setCity] = useState(''), [page, setPage] = useState(1);
+  // A tela volta como a pessoa a deixou.
+  const [start] = useState(() => loadView(sessionStorage, VIEW_KEY, user?.id, cleanView));
+  const [query, setQuery] = useState(start.query), [search, setSearch] = useState(start.query.trim());
+  const [stage, setStage] = useState(start.stage), [city, setCity] = useState(start.city), [page, setPage] = useState(start.page);
   const [response, setResponse] = useState(initial), [request, setRequest] = useState({ key: null, error: '' });
-  const [revision, setRevision] = useState(0), [editor, setEditor] = useState(null), [preview, setPreview] = useState(null);
-  const [deleting, setDeleting] = useState(null);
-  const [favoritesOnly, setFavoritesOnly] = useState(false);
+  const [revision, setRevision] = useState(0);
+  const [favoritesOnly, setFavoritesOnly] = useState(start.favoritesOnly);
+  useEffect(() => saveView(sessionStorage, VIEW_KEY, user?.id, { query, stage, city, page, favoritesOnly }), [user?.id, query, stage, city, page, favoritesOnly]);
   const [favoritePending, setFavoritePending] = useState(() => new Set());
   const [favoriteRevision, setFavoriteRevision] = useState(0);
   const requestKey = JSON.stringify([search, stage, city, page, revision, favoritesOnly]);
   const loading = request.key !== requestKey;
   const error = loading ? '' : request.error;
-  useEffect(() => { const timer = setTimeout(() => { setSearch(query.trim()); setPage(1); }, 250); return () => clearTimeout(timer); }, [query]);
+  useEffect(() => {
+    if (query.trim() === search) return undefined;
+    const timer = setTimeout(() => { setSearch(query.trim()); setPage(1); }, 250);
+    return () => clearTimeout(timer);
+  }, [query, search]);
   useEffect(() => {
     if (!active) return;
     const controller = new AbortController();
@@ -81,14 +96,11 @@ export default function PropertyProspects({ active = true, toolbarTarget }) {
     }).catch(reason => { if (!controller.signal.aborted) setRequest({ key: requestKey, error: reason.message }); });
     return () => controller.abort();
   }, [active, search, stage, city, page, favoritesOnly, favoriteRevision, requestKey]);
-  const closeEditor = useCallback(() => setEditor(null), []);
-  const closePreview = useCallback(() => setPreview(null), []);
-  const closeDelete = useCallback(() => setDeleting(null), []);
-  const edit = (item, focusContact = false) => setEditor({ item, focusContact });
-  const add = () => setEditor({ item: null, focusContact: false });
+  const edit = (item, focusContact = false) => openDialog({ kind: 'prospect', item, focusContact });
+  const add = () => edit(null);
   const save = item => {
-    const justArchived = item.stage === 'CAPTURED' && editor?.item?.stage !== 'CAPTURED';
-    setEditor(null);
+    const justArchived = item.stage === 'CAPTURED' && dialog?.item?.stage !== 'CAPTURED';
+    closeDialog();
     setRevision(value => value + 1);
     toast.success(justArchived ? 'Captação arquivada. Consulte em Arquivadas.' : 'Captação salva.');
   };
@@ -142,8 +154,8 @@ export default function PropertyProspects({ active = true, toolbarTarget }) {
     <section aria-label="Lista de captações" aria-busy={loading}>
       {loading ? <p role="status" className="py-12 text-center text-sm text-slate-500">Carregando captações…</p> : !error && response.items.length ? (
         <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-          {response.items.map(item => <ProspectCard key={item.id} item={item} onEdit={edit} onPreview={setPreview}
-            onDelete={setDeleting} canDelete={user?.role === 'ADM' || (user?.id != null && item.createdById === user.id)}
+          {response.items.map(item => <ProspectCard key={item.id} item={item} onEdit={edit} onPreview={shown => openDialog({ kind: 'prospect-photo', item: shown })}
+            onDelete={target => openDialog({ kind: 'prospect-delete', item: target })} canDelete={user?.role === 'ADM' || (user?.id != null && item.createdById === user.id)}
             onFavorite={toggleFavorite} favoritePending={favoritePending.has(item.id)} />)}
         </div>
       ) : !error && (
@@ -158,8 +170,8 @@ export default function PropertyProspects({ active = true, toolbarTarget }) {
       )}
     </section>
     {!loading && !error && response.total > 0 && <footer className="flex items-center justify-between gap-3 text-xs text-slate-500"><span>{response.total} registro(s) · Página {page} de {pages}</span><div className="flex gap-2"><Button size="icon" variant="secondary" aria-label="Captações anteriores" disabled={page <= 1} onClick={() => setPage(value => value - 1)}><ChevronLeft size={17} /></Button><Button size="icon" variant="secondary" aria-label="Próximas captações" disabled={page >= pages} onClick={() => setPage(value => value + 1)}><ChevronRight size={17} /></Button></div></footer>}
-    {editor && <ProspectModal key={editor.item?.id || 'new'} item={editor.item} focusContact={editor.focusContact} onClose={closeEditor} onSaved={save} />}
-    {preview && <PhotoPreview item={preview} onClose={closePreview} />}
-    {deleting && <DeleteProspectDialog item={deleting} onClose={closeDelete} onDeleted={() => { setDeleting(null); setRevision(value => value + 1); toast.success('Captação excluída.'); }} />}
+    {active && dialog?.kind === 'prospect' && <ProspectModal key={dialog.item?.id || 'new'} item={dialog.item} focusContact={dialog.focusContact} onClose={closeDialog} onSaved={save} onUnsaved={layers.setUnsaved} />}
+    {active && dialog?.kind === 'prospect-photo' && <PhotoPreview item={dialog.item} onClose={closeDialog} />}
+    {active && dialog?.kind === 'prospect-delete' && <DeleteProspectDialog item={dialog.item} onClose={closeDialog} onDeleted={() => { closeDialog(); setRevision(value => value + 1); toast.success('Captação excluída.'); }} />}
   </div>;
 }

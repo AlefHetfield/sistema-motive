@@ -13,14 +13,14 @@ import { ListState, Section } from './SheetParts';
 
 const Entry = ({ title, lines, children }) => <li className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 py-3 first:pt-0"><div className="min-w-0 flex-1 basis-56"><p className="text-sm font-semibold leading-5 text-slate-900 [overflow-wrap:anywhere]">{title}</p>{lines.filter(Boolean).map((line, index) => <p key={index} className="text-[13px] leading-5 text-slate-600 [overflow-wrap:anywhere]">{line}</p>)}</div><div className="flex shrink-0 items-center gap-1">{children}</div></li>;
 
-/** Contratos e simulações do cliente. Abrir leva à tela que os criou, já preenchida. */
-export default function SheetDocuments({ client, contracts, simulations, onClose }) {
+/** Contratos e simulações do cliente. Abrir leva à tela que os criou, já preenchida; "voltar" traz de volta à ficha. */
+export default function SheetDocuments({ client, contracts, simulations }) {
   const navigate = useNavigate();
   const { user } = useAuth();
   const [downloading, setDownloading] = useState(null);
   const [removing, setRemoving] = useState(null);
   const [deleting, setDeleting] = useState(false);
-  const goTo = (path, state) => { onClose(); navigate(path, { state }); };
+  const goTo = (path, state) => navigate(path, { state });
 
   const download = async contract => {
     setDownloading(contract.id);

@@ -1,11 +1,11 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
 import { Check, Hourglass, LockKeyhole, Plus, Star, Sun, Trash2, X } from 'lucide-react';
 import FancySelect from '../FancySelect';
 import TaskClientPicker from '../TaskClientPicker';
 import TaskPropertyPicker from '../TaskPropertyPicker';
 import Button from '../ui/Button';
 import useDialog from '../ui/useDialog';
+import useUnsaved from '../../hooks/useUnsaved';
 import { taskApi } from '../../services/api';
 import { taskDateLabel, taskDueBadge, taskToday } from '../../utils/taskDates';
 import DayPicker from './DayPicker';
@@ -48,10 +48,9 @@ function useGrowingText(value, min, max) {
 
 /**
  * Detalhes de uma tarefa, em um painel à direita. `task` nulo cria uma nova, começando com `initial`:
- * { title, dueDate, assigneeId, client, listId, property, social }.
+ * { title, dueDate, assigneeId, client, listId, property, social }. `onOpenTask` troca para outra tarefa.
  */
-export default function TaskEditor({ task, options, days, initial = {}, onClose, onSaved, onConflict, onRemove, onListsChanged }) {
-  const navigate = useNavigate();
+export default function TaskEditor({ task, options, days, initial = {}, onClose, onSaved, onConflict, onRemove, onListsChanged, onOpenTask, onUnsaved }) {
   const dialogRef = useRef(null);
   const notesId = useId();
   const [form, setForm] = useState(() => ({
@@ -74,6 +73,7 @@ export default function TaskEditor({ task, options, days, initial = {}, onClose,
   const [lists, setLists] = useState(options.lists);
   const [creatingList, setCreatingList] = useState(false);
   const [stepTitle, setStepTitle] = useState('');
+  useUnsaved(onUnsaved, [form, stepTitle]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const titleRef = useGrowingText(form.title, 1, 4);
@@ -162,7 +162,7 @@ export default function TaskEditor({ task, options, days, initial = {}, onClose,
             {needsDuplicateCheck && checkError && <p role="alert" className="rounded-xl bg-amber-50 p-3 text-sm text-amber-800">Não foi possível verificar a fila: {checkError} Vamos tentar novamente ao salvar.</p>}
             {duplicates.length > 0 && <section aria-label="Publicações já na fila" className="rounded-xl bg-amber-50 p-3">
               <p className="text-sm font-semibold text-amber-800">Este imóvel já tem publicação pendente.</p>
-              <ul className="mt-2 max-h-48 space-y-2 overflow-y-auto">{duplicates.map(item => <li key={item.id}><button type="button" onClick={() => { onClose(); navigate(`/tasks?view=social&task=${item.id}`); }} className="w-full rounded-lg bg-white p-2.5 text-left text-sm text-gray-700 hover:text-primary"><span className="block font-semibold">{item.title}</span><span className="block text-[13px]">{item.assignee.nome}, {item.dueDate ? lower(taskDateLabel(item.dueDate)) : 'sem data prevista'}</span></button></li>)}</ul>
+              <ul className="mt-2 max-h-48 space-y-2 overflow-y-auto">{duplicates.map(item => <li key={item.id}><button type="button" onClick={() => onOpenTask(item.id)} className="w-full rounded-lg bg-white p-2.5 text-left text-sm text-gray-700 hover:text-primary"><span className="block font-semibold">{item.title}</span><span className="block text-[13px]">{item.assignee.nome}, {item.dueDate ? lower(taskDateLabel(item.dueDate)) : 'sem data prevista'}</span></button></li>)}</ul>
               {approvedDuplicates === duplicateSignature(publicationCheck) ? <p className="mt-2 text-[13px] text-amber-800">Você escolheu manter as duas. Salve para confirmar.</p> : <button type="button" onClick={() => setApprovedDuplicates(duplicateSignature(publicationCheck))} className="mt-1 min-h-9 text-sm font-semibold text-amber-800 underline">{task ? 'Manter este imóvel mesmo assim' : 'Criar outra mesmo assim'}</button>}
             </section>}
           </div>

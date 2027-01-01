@@ -349,6 +349,15 @@ test('rotas normais protegem respostas de clientes e cadastro pelo gerador de co
   assert.doesNotMatch(server, /app\.(?:post|put)\('\/api\/clients(?:\/:id)?', requireAuth/);
 });
 
+test('o WhatsApp do cliente é gravado só com os números', () => {
+  const write = telefone => clientWriteData({ telefone }, assistant).telefone;
+  assert.equal(write('(19) 99999-0001'), '19999990001');
+  assert.equal(write('+55 19 3888-0001'), '1938880001');
+  for (const empty of ['', null]) assert.equal(write(empty), null);
+  for (const wrong of ['99999-0001', 'sem número', 19999990001, {}]) assert.throws(() => write(wrong), { status: 400, message: 'WhatsApp: informe o número com DDD.' });
+  assert.ok(!('telefone' in clientWriteData({ cidade: 'Sumaré' }, assistant)), 'quem não manda o campo não o apaga');
+});
+
 test('PostgreSQL local mantém legado null, centavos, privacidade e valor após edição operacional', { skip: process.env.TEST_CLIENT_COMMISSIONS_DB !== '1' }, async t => {
   const target = new URL(process.env.DATABASE_URL);
   assert.ok(['127.0.0.1', 'localhost'].includes(target.hostname));

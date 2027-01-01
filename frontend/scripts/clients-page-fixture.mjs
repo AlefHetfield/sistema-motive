@@ -15,6 +15,7 @@ const API = {
   fetchClients: '()=>page().list()',
   saveClient: 'payload=>page().save(payload)',
   deleteClient: 'id=>page().remove(id)',
+  restoreClient: 'async id=>page().restore(id)',
   fetchProperties: 'async()=>page().properties',
   fetchPropertyDetails: 'async id=>page().properties.find(item=>item.id===id)',
   fetchClientActivities: 'async id=>page().activities[id]||[]',
@@ -54,8 +55,12 @@ const pageBundle = () => {
 
 const rect = (left, top, width, height) => ({ left, top, width, height, right: left + width, bottom: top + height, x: left, y: top });
 
-/** `now`: a hora do relógio da página. `state`: o que a página anterior mandou. `held`: as gravações esperam por `release()`. */
-export async function openClients({ clients = [], url = '/clients', state = null, now, mobile = false, role = 'ADM', properties = [], activities = {}, contracts = {}, simulations = {}, failure = '', view = '' }) {
+/**
+ * `now`: a hora do relógio da página. `state`: o que a página anterior mandou. `held`: as gravações esperam por `release()`.
+ * `before`: as telas por onde a pessoa passou antes (as que não são /clients mostram só "Outra tela"). `saved`: o que ficou
+ * guardado nesta janela do navegador.
+ */
+export async function openClients({ clients = [], url = '/clients', state = null, now, mobile = false, role = 'ADM', properties = [], activities = {}, contracts = {}, simulations = {}, failure = '', view = '', before = [], saved = {} }) {
   const dom = new JSDOM('<!doctype html><html><body><div id="root"></div></body></html>', { url: `http://localhost:5173${url}`, pretendToBeVisual: true });
   const descriptors = new Map();
   const define = (name, value) => {
@@ -65,13 +70,15 @@ export async function openClients({ clients = [], url = '/clients', state = null
   let clock = now.getTime();
   const page = {
     user: { id: 1, name: 'Pessoa de teste', role }, mobile, properties, activities, contracts, simulations, failure, refusal: '',
-    toasts: [], database: structuredClone(clients), writes: [], removed: [], requests: 0, held: false, waiting: [], location: null,
+    toasts: [], trash: [], database: structuredClone(clients), writes: [], removed: [], requests: 0, held: false, waiting: [], location: null,
     async list() {
       page.requests += 1;
       if (page.failure) throw new Error(page.failure);
       return structuredClone(page.database);
     },
-    async save(payload) {
+    async save(sent) {
+      // Como na rede: o que vai `undefined` não chega ao servidor.
+      const payload = JSON.parse(JSON.stringify(sent));
       page.writes.push(structuredClone(payload));
       if (page.held) await new Promise(resolve => { page.waiting.push(resolve); });
       if (page.refusal) throw new Error(page.refusal);
@@ -83,17 +90,19 @@ export async function openClients({ clients = [], url = '/clients', state = null
       page.database = before ? page.database.map(client => (client.id === saved.id ? saved : client)) : [saved, ...page.database];
       return structuredClone(saved);
     },
-    async remove(id) { page.removed.push(id); page.database = page.database.filter(client => client.id !== id); },
+    async remove(id) { page.removed.push(id); page.trash = [...page.trash, ...page.database.filter(client => client.id === id)]; page.database = page.database.filter(client => client.id !== id); },
+    async restore(id) { page.database = [...page.database, ...page.trash.filter(client => client.id === id)]; },
   };
   for (const [name, value] of Object.entries({
     window: dom.window, document: dom.window.document, navigator: dom.window.navigator, HTMLElement: dom.window.HTMLElement,
-    Element: dom.window.Element, Node: dom.window.Node, Event: dom.window.Event, localStorage: dom.window.localStorage,
+    Element: dom.window.Element, Node: dom.window.Node, Event: dom.window.Event, localStorage: dom.window.localStorage, sessionStorage: dom.window.sessionStorage,
     getComputedStyle: dom.window.getComputedStyle.bind(dom.window), requestAnimationFrame: callback => setTimeout(callback, 0), cancelAnimationFrame: clearTimeout,
     IS_REACT_ACT_ENVIRONMENT: true, __clientsFixture: page,
     Date: class extends RealDate { constructor(...args) { super(...(args.length ? args : [clock])); } static now() { return clock; } },
     fetch: () => { throw Error('Nenhuma API real é permitida neste teste'); },
   })) define(name, value);
   if (view) localStorage.setItem('motive-clients-view', view);
+  Object.entries(saved).forEach(([key, value]) => sessionStorage.setItem(key, value));
   const copied = [];
   Object.defineProperty(window.navigator, 'clipboard', { configurable: true, value: { writeText: async text => { copied.push(text); } } });
   window.HTMLElement.prototype.scrollIntoView = () => {};
@@ -108,7 +117,7 @@ export async function openClients({ clients = [], url = '/clients', state = null
 
   const perform = async action => act(async () => { await action(); await flush(); await flush(); await flush(); });
   const bundlePath = fileURLToPath(new URL(`../.verify-clients-${randomUUID()}.mjs`, import.meta.url));
-  let root;
+  let root, router;
   const close = async () => {
     if (root) await act(async () => root.unmount());
     await unlink(bundlePath).catch(() => {});
@@ -121,10 +130,14 @@ export async function openClients({ clients = [], url = '/clients', state = null
     await writeFile(bundlePath, await pageBundle());
     const { default: Clients } = await import(pathToFileURL(bundlePath).href);
     const { createRoot } = await import('react-dom/client');
-    const { MemoryRouter, useLocation } = await import('react-router-dom');
-    const Where = () => { page.location = useLocation(); return null; };
+    const { createMemoryRouter, RouterProvider } = await import('react-router-dom');
+    const target = { pathname: url.split('?')[0], search: url.includes('?') ? url.slice(url.indexOf('?')) : '', state };
+    router = createMemoryRouter([{ path: '/clients', element: React.createElement(Clients) }, { path: '*', element: 'Outra tela' }], { initialEntries: [...before, target] });
+    page.router = router;
+    page.location = router.state.location;
+    router.subscribe(current => { page.location = current.location; });
     root = createRoot(document.getElementById('root'));
-    await perform(() => root.render(React.createElement(MemoryRouter, { initialEntries: [{ pathname: url.split('?')[0], search: url.includes('?') ? url.slice(url.indexOf('?')) : '', state }] }, React.createElement(Clients), React.createElement(Where))));
+    await perform(() => root.render(React.createElement(RouterProvider, { router })));
   } catch (problem) { await close(); throw problem; }
 
   const missing = what => { throw new Error(`Não encontrei na tela: ${what}`); };
@@ -138,6 +151,10 @@ export async function openClients({ clients = [], url = '/clients', state = null
     page, all, perform, close, button, labelled, click, copied, row, tip,
     toasts: page.toasts, writes: page.writes,
     place: () => `${page.location.pathname}${page.location.search}`,
+    // O "voltar" do celular, e a ida para outra tela pelo menu.
+    back: () => perform(() => { router.navigate(-1); }),
+    forward: () => perform(() => { router.navigate(1); }),
+    go: path => perform(() => { router.navigate(path); }),
     names: () => all('[data-client-list] [data-client]').map(element => element.querySelector('button').textContent),
     lane: name => row(name).querySelector('.lane'),
     stage: name => row(name).querySelector('.lane-label button, .lane-label span').textContent,

@@ -258,7 +258,7 @@ try {
   }
 
   const renderCard = async (role, client) => {
-    await act(async () => root.render(React.createElement(SheetRecord, { client, actions: {}, showMoney: role !== 'ASSISTENTE', isAdmin: role === 'ADM' })));
+    await act(async () => root.render(React.createElement(SheetRecord, { clients: [], client, actions: {}, showMoney: role !== 'ASSISTENTE', isAdmin: role === 'ADM' })));
   };
   await renderCard('ADM', { ...base.client, comissaoEstimada: '8500.25' });
   assert.ok(document.body.textContent.includes('Comissão líquida estimada'));

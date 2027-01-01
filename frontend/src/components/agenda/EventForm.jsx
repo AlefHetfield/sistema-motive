@@ -5,6 +5,7 @@ import FancySelect from '../FancySelect';
 import Button from '../ui/Button';
 import { controlClass, formLabelClass, textAreaClass } from '../ui/styles';
 import { fetchCalendarEvents } from '../../services/api';
+import useUnsaved from '../../hooks/useUnsaved';
 import { addDaysKey, atMinutes, clock, dateKey, minutesOfDay, parseDateKey, shortDateLabel } from '../../utils/agendaDates';
 import {
   autoTitle, countLabel, EVENT_TYPES, eventMessage, eventTime, eventType, eventTypeInfo, followTitle, lastDayKey, occursOn, placeInTime, propertyLabel, propertyPlace, propertyPrice, swapTitleType, TITLE_TYPE_PREFIX, titlePeople,
@@ -68,9 +69,10 @@ const startingForm = (event, { day, minutes, broker = '', property, duration = V
 };
 
 /** Cria (`event` nulo, começando com `initial`: { day, minutes, broker, property }) ou edita um compromisso. */
-export default function EventForm({ event, initial = {}, agenda, onClose, onSave }) {
+export default function EventForm({ event, initial = {}, agenda, onClose, onSave, onUnsaved }) {
   const { properties, propertyOf, brokers, team } = agenda;
   const [form, setForm] = useState(() => startingForm(event, initial, propertyOf));
+  useUnsaved(onUnsaved, form);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [moreOpen, setMoreOpen] = useState(() => Boolean(event?.description));
