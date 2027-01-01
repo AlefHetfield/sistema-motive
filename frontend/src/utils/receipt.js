@@ -22,8 +22,10 @@ export function receiptAmounts({ bruto, mes }) {
   const year = yearOf(mes);
   const { salarioMinimo, tetoInss, anoTabela } = getTaxParamsForYear(year);
   const inss = calcularINSS(bruto, year);
-  const ir = calcularIR(bruto - inss.valor, year);
-  return { bruto, inss, ir, descontos: inss.valor + ir.valor, liquido: bruto - inss.valor - ir.valor, salarioMinimo, tetoInss, salarios: (bruto / salarioMinimo).toFixed(1).replace('.', ','), tabelaAno: anoTabela };
+  const ir = calcularIR(bruto, inss.valor, year);
+  // INSS e IR já vêm em centavos; acertar aqui tira só a sobra da conta do computador.
+  const descontos = Number((inss.valor + ir.valor).toFixed(2));
+  return { bruto, inss, ir, descontos, liquido: Number((bruto - descontos).toFixed(2)), salarioMinimo, tetoInss, salarios: (bruto / salarioMinimo).toFixed(1).replace('.', ','), tabelaAno: anoTabela };
 }
 
 /** Muda o mês. Quem está em um salário mínimo, ou no teto do INSS, continua nele com o valor do outro ano. */

@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { maskCnpj, validCnpj } from '../src/utils/cnpj.js';
+import { calcularIR, formatarMoeda } from '../src/utils/taxCalculations.js';
 import { emptyReceipt, hasReceiptContent, monthLabel, monthName, moveMonth, receiptAmounts, receiptFileName, receiptProblems, receiptRows, receiptText, restoreReceipt } from '../src/utils/receipt.js';
 
 const full = (more = {}) => ({ ...emptyReceipt('2026-12'), cnpj: '11.222.333/0001-81', empresa: 'EMPRESA DE TESTE LTDA', endereco: 'Rua Um, 10 - Centro', cidade: 'Sumaré / SP', cep: '13170-000', socio: 'Sócio de Teste', ...more });
@@ -16,10 +17,38 @@ test('cada mês usa o salário mínimo do ano dele; em 2027, teto e IR ainda sã
   assert.deepEqual([january.bruto, cents(january.inss.valor), january.ir.valor, cents(january.liquido), january.salarios], [1743, 191.73, 0, 1551.27, '1,0']);
 });
 
-test('a conta é a de antes: teto do INSS e imposto de renda', () => {
-  const amounts = receiptAmounts(full({ bruto: 8400 }));
-  assert.deepEqual([cents(amounts.inss.valor), cents(amounts.ir.valor), cents(amounts.liquido), amounts.salarios], [924, 1147.17, 6328.83, '5,2']);
-  assert.equal(cents(amounts.descontos), cents(amounts.inss.valor + amounts.ir.valor));
+const account = receipt => { const { inss, ir, descontos, liquido } = receiptAmounts(receipt); return [inss.valor, ir.valor, descontos, liquido]; };
+
+// Os exemplos do Comunica 566295 (Ministério da Gestão, 16/12/2025): bruto, previdência e o imposto final.
+test('IR desde 2026: os exemplos oficiais da Lei 15.270', () => {
+  for (const [bruto, previdencia, imposto] of [[4000, 373.41, 0], [5000, 509.6, 0], [5000.01, 509.6, 0], [5250, 544.6, 89.53], [7350, 838.6, 881.91], [7350.01, 838.6, 881.91], [6482.38, 623.18, 587.03]]) {
+    assert.equal(calcularIR(bruto, previdencia, 2026).valor, imposto, `bruto de ${bruto}`);
+  }
+  // O da Receita, só com o desconto simplificado.
+  assert.equal(calcularIR(6000, 0, 2026).valor, 394.54);
+});
+
+test('a conta inteira: a redução do IR é sobre o bruto e acaba em R$ 7.350,00', () => {
+  assert.deepEqual(account(full({ bruto: 5000 })), [550, 0, 550, 4450]);
+  assert.deepEqual(account(full({ bruto: 5400 })), [594, 149.65, 743.65, 4656.35]);
+  assert.deepEqual(account(full({ bruto: 6000 })), [660, 380.02, 1040.02, 4959.98]);
+  assert.deepEqual(account(full({ bruto: 8000 })), [880, 1049.27, 1929.27, 6070.73]);
+  assert.deepEqual(account(full({ bruto: 8400 })), [924, 1147.17, 2071.17, 6328.83]);
+});
+
+test('2025 continua sem redução e sem desconto simplificado', () => {
+  assert.deepEqual(account(full({ mes: '2025-12', bruto: 3000 })), [330, 18.09, 348.09, 2651.91]);
+  assert.deepEqual(account(full({ mes: '2025-12', bruto: 6000 })), [660, 559.77, 1219.77, 4780.23]);
+});
+
+test('o total impresso é sempre a soma das linhas impressas, em centavos', () => {
+  assert.deepEqual(account(full({ bruto: 10000 })), [932.31, 1584.88, 2517.19, 7482.81]);
+  const printed = value => Number(formatarMoeda(value).replace(/\D/g, ''));
+  for (const mes of ['2025-12', '2026-12', '2027-01']) for (let bruto = 200; bruto < 14000; bruto += 7.37) {
+    const receipt = full({ mes, bruto: cents(bruto) });
+    const [inss, ir, descontos, liquido] = account(receipt).map(printed);
+    assert.deepEqual([inss + ir, printed(receipt.bruto) - descontos], [descontos, liquido], `${mes}, bruto de ${receipt.bruto}`);
+  }
 });
 
 test('o nome do mês, no recibo e na tela', () => {

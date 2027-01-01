@@ -36,17 +36,16 @@ publicados: seguem os de 2026, e a página avisa.
 
 ## O que não muda
 
-O PDF (textos, posições e nome do arquivo), a conta do INSS e do IR, a busca de CNPJ na API, as permissões e o endereço da
+O PDF (textos, posições e nome do arquivo), a busca de CNPJ na API, as permissões e o endereço da
 página (`/receipt-generator`).
 
-## Em aberto: a conta
+## A conta, corrigida com o ok da pessoa (01/01/2027)
 
-
-A redução da Lei 15.270/2025 é calculada aqui sobre o valor já sem o INSS. No exemplo da Receita (R$ 6.000,00) ela é
-calculada sobre o rendimento bruto, e o imposto fica maior. Atinge brutos de R$ 5.000,01 a cerca de R$ 8.258,00; acima de
-R$ 7.350,00 a lei não dá redução nenhuma.
-
-Os descontos não são arredondados antes de somar, e em alguns valores o total sai com 1 centavo de diferença das linhas
-(R$ 10.000,00 em 2026: 932,31 + 1.584,88, total 2.517,20).
-
-As duas correções mudam valor de recibo: dependem do ok da pessoa, de preferência com o contador.
+- **Redução do IR sobre o bruto.** Era calculada sobre o valor já sem o INSS, e o imposto saía menor em brutos de
+  R$ 5.000,01 a cerca de R$ 8.258,00 (até R$ 235,53 a menos). Agora segue os exemplos do Comunica 566295, do Ministério da
+  Gestão, e o da Receita, que estão nos testes: R$ 6.000,00 paga R$ 380,02, não R$ 292,14.
+- **Desconto simplificado (R$ 607,20)** no lugar do INSS quando é maior, como nos mesmos exemplos e no art. 4º, § 2º, da Lei
+  9.250/1995. Muda o imposto só até R$ 5.520,00 de bruto; abaixo de R$ 5.000,00 o IR continua zero, e em alguns valores a
+  alíquota impressa em "Referências" fica menor.
+- **Centavos.** INSS e IR são arredondados antes de somar: o total impresso é sempre a soma das linhas impressas.
+- **2025 fica como estava**, sem o desconto simplificado (fora o centavo), para a segunda via sair igual à emitida.
