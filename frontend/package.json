@@ -27,6 +27,7 @@
     "test:releases": "node scripts/verify-release-announcements.mjs",
     "test:interface-size": "node --test scripts/verify-interface-size.mjs",
     "test:property-map": "node --test scripts/verify-property-map-markers.mjs scripts/verify-property-catalog-rules.mjs scripts/verify-property-map-view.mjs",
+    "test:matriculas": "node --test scripts/verify-matricula-query.mjs scripts/verify-matricula-ui.mjs",
     "test:pdf": "node --test scripts/verify-pdf-desk.mjs scripts/verify-pdf-build.mjs scripts/verify-pdf-ui.mjs",
     "test:leads": "node --test scripts/verify-lead-list.mjs scripts/verify-leads-ui.mjs",
     "test:clients": "node --test scripts/verify-client-path.mjs scripts/verify-client-names.mjs scripts/verify-clients-ui.mjs scripts/verify-fancy-select.mjs",

@@ -1,2 +1,1 @@
-export const quietButton = 'inline-flex min-h-10 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-200/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 disabled:cursor-default disabled:opacity-45 disabled:hover:bg-transparent max-lg:min-h-11';
-export const linkButton = quietButton.replace('text-slate-700', 'text-primary');
+export { linkButton, quietButton } from '../ui/styles';

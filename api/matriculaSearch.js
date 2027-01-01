@@ -1,14 +1,24 @@
 import fs from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { decodeMatriculaData, encodeMatriculaData } from './matriculaData.js';
+import { guessNumber } from '../frontend/src/utils/matriculaPlan.js';
 import { matchesWords, nameWords, normalizeText, parseStreet, streetRelevance } from '../frontend/src/utils/matriculaStreets.js';
 
 const PAGE_SIZE = 24;
 const NEARBY_LIMIT = 6;
+// The plan draws whole blocks while they are few; beyond that it lists neighborhoods and blocks to choose from.
+const PLAN_BLOCKS = 12;
+const PLAN_RECORDS = 900;
+const PLAN_LOOSE = 60;
+const PLAN_PLACES = 60;
+const GUESS_BLOCKS = 60;
 // From 6 digits the start of a fiscal indicator is enough: a lot's indicator finds its units (.01, .02)
 // and a fiscal block ("1.135.1038") its lots. Shorter values must be the whole indicator.
 const FISCAL_PREFIX_MIN = 6;
 const collator = new Intl.Collator('pt-BR', { numeric: true, sensitivity: 'base' });
+// Blocks go 1, 2, 10 and A, B, Z, AA, AB.
+const LETTERS = /^[a-z]+$/i;
+const compareBlocks = (a, b) => (LETTERS.test(a) && LETTERS.test(b) ? a.length - b.length : 0) || collator.compare(a, b);
 // Searches meaning "sem número". The base also records these properties as 0 or blank.
 const WITHOUT_NUMBER_QUERIES = new Set(['sn', 's', 'semnumero', 'semn', 'snumero', 'snr', 'snro']);
 
@@ -44,6 +54,9 @@ function rankIds(count, compare) {
 
 const blankLast = (a, b) => Number(!a) - Number(!b);
 
+// A name in quotes stands for that name only, not for every name with those words.
+const isExact = value => /^".*"$/.test(value);
+
 // A small number per dictionary value (1/0 for a test). A plain loop, because Uint8Array.from(array, fn)
 // walks the iterator protocol and leaves garbage for every one of up to 169 thousand values on each search.
 function byValue(values, compute) {
@@ -69,6 +82,13 @@ export function createMatriculaSearch(dataset) {
   const cityLabels = new Map();
   const streetCatalog = new Map();
   const spellingCounts = new Uint32Array(dictionaries[3].length);
+  // Neighborhood, city and block as small numbers, so a block of the base fits in one integer key.
+  const groupIds = column => { const ids = new Map(); return Uint16Array.from(keys[column], key => { if (!ids.has(key)) ids.set(key, ids.size); return ids.get(key); }); };
+  const [neighborhoodGroup, cityGroup, blockGroup] = [7, 8, 6].map(groupIds);
+  const placeKey = offset => neighborhoodGroup[rows[offset + 7]] * 64 + cityGroup[rows[offset + 8]];
+  const blockKey = offset => placeKey(offset) * 4096 + blockGroup[rows[offset + 6]];
+  const neighborhoodSpellings = new Uint32Array(dictionaries[7].length);
+  const neighborhoodTotals = new Map();
   let unavailable = 0;
   for (let row = 0; row < rowCount; row++) {
     const offset = row * 10;
@@ -87,6 +107,12 @@ export function createMatriculaSearch(dataset) {
       spellingCounts[streetId]++;
     }
     if (city && city !== '0' && !cityLabels.has(city)) cityLabels.set(city, dictionaries[8][cityId]);
+    neighborhoodSpellings[rows[offset + 7]]++;
+    if (keys[7][rows[offset + 7]] && city && city !== '0') {
+      const place = placeKey(offset);
+      const known = neighborhoodTotals.get(place);
+      if (known) known.total++; else neighborhoodTotals.set(place, { group: neighborhoodGroup[rows[offset + 7]], city, total: 1 });
+    }
     const registration = keys[0][rows[offset]];
     if (!registration || registration === '0') unavailable++;
   }
@@ -94,11 +120,17 @@ export function createMatriculaSearch(dataset) {
   // Each street is suggested once, under the spelling most used in the base.
   const displayName = new Map([...streetCatalog].map(([identity, street]) => [identity,
     dictionaries[3][[...street.spellings].reduce((best, id) => spellingCounts[id] > spellingCounts[best] ? id : best)]]));
+  // A neighborhood goes by its most used spelling too.
+  const neighborhoodNames = [];
+  dictionaries[7].forEach((_, id) => { const group = neighborhoodGroup[id], best = neighborhoodNames[group]; if (best === undefined || neighborhoodSpellings[id] > neighborhoodSpellings[best]) neighborhoodNames[group] = id; });
+  const neighborhoodName = group => dictionaries[7][neighborhoodNames[group]].trim();
   const metadata = {
     total: rowCount, source: dataset.source, sheet: dataset.sheet, importedAt: dataset.importedAt,
     cities, unavailable,
     streets: [...streetCatalog].map(([identity, street]) => ({ name: displayName.get(identity), cities: [...street.cities] }))
       .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR')),
+    neighborhoods: [...neighborhoodTotals.values()].map(({ group, city, total }) => ({ name: neighborhoodName(group), city, total }))
+      .sort((a, b) => b.total - a.total || a.name.localeCompare(b.name, 'pt-BR')),
   };
 
   // Rows are scanned in one fixed order: street, city, house number (no number last), block and lot.
@@ -132,9 +164,8 @@ export function createMatriculaSearch(dataset) {
   const matchedGroups = new Uint8Array(rowCount);
   const rankedRows = new Uint32Array(rowCount);
 
-  return {
-    metadata,
-    search(params = {}) {
+  // Finds the rows of a search. `matches` points into the shared buffers and only lasts until the next scan.
+  function scan(params) {
       const get = key => typeof params[key] === 'string' ? params[key].trim().slice(0, 180) : '';
       const q = normalize(get('q'));
       const streetQuery = parseStreet(get('street'));
@@ -147,10 +178,7 @@ export function createMatriculaSearch(dataset) {
       const block = identifier(get('block'));
       const registration = identifier(get('registration'));
       const fiscal = identifier(get('fiscal'));
-      const page = Math.min(100000, Math.max(1, Number.parseInt(get('page'), 10) || 1));
-      const pageSize = PAGE_SIZE;
-      const active = Boolean(q || street || neighborhood || number || lot || block || registration || fiscal);
-      if (!active) return { results: [], total: 0, page: 1, pages: 0, pageSize, suggestions: [], withoutNumberSearch: false, numberContext: null, cityContext: null, needsQuery: true };
+      if (!(q || street || neighborhood || number || lot || block || registration || fiscal)) return null;
       const tokens = [...new Set(q.split(' ').filter(Boolean))];
       // Evaluate filters once per distinct field, then scan integer references.
       // Free-text tokens may match different columns, just as in the original search.
@@ -167,9 +195,13 @@ export function createMatriculaSearch(dataset) {
       // Street and neighborhood match by words, in any order, with abbreviations spelled out.
       if (street) {
         const words = street.split(' ');
-        filters.push([3, byValue(streetWords, name => matchesWords(name, words, true))]);
+        filters.push([3, isExact(get('street'))
+          ? byValue(streets, name => name.key === street && (!streetQuery.type || name.type === streetQuery.type))
+          : byValue(streetWords, name => matchesWords(name, words, true))]);
       }
-      if (neighborhood) filters.push([7, byValue(neighborhoodWords, name => matchesWords(name, neighborhoodQuery, true))]);
+      if (neighborhood) filters.push([7, isExact(get('neighborhood'))
+        ? byValue(keys[7], key => key === neighborhood)
+        : byValue(neighborhoodWords, name => matchesWords(name, neighborhoodQuery, true))]);
       const textMatches = tokens.map(token => normalized.map(values => byValue(values, value => value.includes(token))));
       // A typed number also finds "120-A" or "118 e 120"; "s/n" finds every record without a number.
       const withoutNumberSearch = WITHOUT_NUMBER_QUERIES.has(number);
@@ -223,8 +255,6 @@ export function createMatriculaSearch(dataset) {
         for (let index = 0; index < total; index++) rankedRows[next[matchedGroups[index]]++] = matchedRows[index];
         matches = rankedRows;
       }
-      const pages = Math.ceil(total / pageSize);
-      const currentPage = Math.min(page, pages || 1);
       const suggestions = [];
       const suggested = new Set();
       for (let index = 0; index < total && suggestions.length < 6; index++) {
@@ -235,23 +265,114 @@ export function createMatriculaSearch(dataset) {
         }
       }
       return {
-        total, page: currentPage, pages, pageSize, suggestions, needsQuery: false, withoutNumberSearch,
+        total, matches, suggestions, withoutNumberSearch, number: numericSearch ? Number(number) : 0,
         numberContext: context && {
           total: context.total, withoutNumber: context.withoutNumber, withoutNumberSearch,
           nearby: numericSearch ? nearbyNumbers(context.numbers, acceptedNumbers, Number(number)) : [],
         },
         cityContext: otherCityCounts && otherCities(otherCityCounts),
-        // Past `total` the shared buffers hold rows from earlier searches.
-        results: Array.from(matches.subarray((currentPage - 1) * pageSize, Math.min(currentPage * pageSize, total)), row => {
-          const offset = row * 10;
-          const registration = keys[0][rows[offset]];
-          return {
-            id: row + 2, sourceRow: row + 2,
-            ...Object.fromEntries(columns.map((column, index) => [column, dictionaries[index][rows[offset + index]]])),
-            matriculaDisponivel: Boolean(registration && registration !== '0'),
-          };
-        }),
       };
+  }
+
+  function toRecord(row) {
+    const offset = row * 10;
+    const registration = keys[0][rows[offset]];
+    return {
+      id: row + 2, sourceRow: row + 2,
+      ...Object.fromEntries(columns.map((column, index) => [column, dictionaries[index][rows[offset + index]]])),
+      matriculaDisponivel: Boolean(registration && registration !== '0'),
+    };
+  }
+
+  const placeOf = offset => {
+    const city = keys[8][rows[offset + 8]];
+    return { name: neighborhoodName(neighborhoodGroup[rows[offset + 7]]), city: cityLabels.has(city) ? city : '', cityLabel: cityLabels.get(city) || '' };
+  };
+  // Records without a neighborhood or a block cannot be placed in the plan.
+  const isPlaced = offset => { const block = keys[6][rows[offset + 6]]; return Boolean(keys[7][rows[offset + 7]] && block && block !== '0'); };
+
+  // Whole blocks, with the rows the search found marked. `wanted`: block key -> rows found in it.
+  function drawBlocks(wanted, marked) {
+    const blocks = new Map([...wanted.keys()].map(key => [key, null]));
+    for (let index = 0; index < rowCount; index++) {
+      const row = order[index], offset = row * 10;
+      if (!isPlaced(offset)) continue;
+      const key = blockKey(offset);
+      if (!blocks.has(key)) continue;
+      if (!blocks.get(key)) blocks.set(key, { ...placeOf(offset), block: dictionaries[6][rows[offset + 6]].trim(), records: [] });
+      const record = toRecord(row);
+      if (marked.has(row)) record.match = true;
+      blocks.get(key).records.push(record);
+    }
+    return [...blocks.values()];
+  }
+
+  // Counts found rows by block and by neighborhood, keeping the order of the search.
+  function groupRows(found) {
+    const places = new Map(), blocks = new Map(), loose = [];
+    for (let index = 0; index < found.length; index++) {
+      const row = found[index], offset = row * 10, place = placeKey(offset);
+      if (!places.has(place)) places.set(place, { row, total: 0, blocks: new Map() });
+      const known = places.get(place);
+      known.total++;
+      if (!isPlaced(offset)) { if (loose.length < PLAN_LOOSE) loose.push(row); known.loose = (known.loose || 0) + 1; continue; }
+      const key = blockKey(offset);
+      blocks.set(key, (blocks.get(key) || 0) + 1);
+      known.blocks.set(key, { row, total: (known.blocks.get(key)?.total || 0) + 1 });
+    }
+    return { places, blocks, loose };
+  }
+
+  return {
+    metadata,
+    search(params = {}) {
+      const page = Math.min(100000, Math.max(1, Number.parseInt(typeof params.page === 'string' ? params.page : '', 10) || 1));
+      const pageSize = PAGE_SIZE;
+      const found = scan(params);
+      if (!found) return { results: [], total: 0, page: 1, pages: 0, pageSize, suggestions: [], withoutNumberSearch: false, numberContext: null, cityContext: null, needsQuery: true };
+      const { total, matches, suggestions, withoutNumberSearch, numberContext, cityContext } = found;
+      const pages = Math.ceil(total / pageSize);
+      const currentPage = Math.min(page, pages || 1);
+      return {
+        total, page: currentPage, pages, pageSize, suggestions, needsQuery: false, withoutNumberSearch, numberContext, cityContext,
+        // Past `total` the shared buffers hold rows from earlier searches.
+        results: Array.from(matches.subarray((currentPage - 1) * pageSize, Math.min(currentPage * pageSize, total)), toRecord),
+      };
+    },
+    /**
+     * The same search as a plan: the whole blocks where the records are, or, when there are too many, the neighborhoods
+     * and blocks to choose from. For a house number the base does not have, `guess` holds the blocks where it should be.
+     */
+    plan(params = {}) {
+      const found = scan(params);
+      if (!found) return { total: 0, needsQuery: true, places: [], otherPlaces: 0, blocks: null, loose: [], looseTotal: 0, guess: [], numberContext: null, cityContext: null };
+      const { total, numberContext, cityContext, withoutNumberSearch, number } = found;
+      const rowsFound = found.matches.subarray(0, total);
+      const { places, blocks, loose } = groupRows(rowsFound);
+      const placed = [...blocks.values()].reduce((sum, count) => sum + count, 0);
+      const draw = blocks.size > 0 && blocks.size <= PLAN_BLOCKS && placed <= PLAN_RECORDS;
+      const listed = [...places.values()].sort((a, b) => b.total - a.total);
+      const response = {
+        total, needsQuery: false, withoutNumberSearch, numberContext, cityContext, guess: [],
+        otherPlaces: Math.max(0, listed.length - PLAN_PLACES),
+        places: listed.slice(0, PLAN_PLACES).map(place => ({
+          ...placeOf(place.row * 10), total: place.total, loose: place.loose || 0,
+          blocks: listed.length > 1 && !draw ? [] : [...place.blocks.values()].map(({ row, total: count }) => ({ name: dictionaries[6][rows[row * 10 + 6]].trim(), total: count }))
+            .sort((a, b) => compareBlocks(a.name, b.name)),
+          blockCount: place.blocks.size,
+        })),
+        blocks: draw ? drawBlocks(blocks, new Set(rowsFound)) : null,
+        loose: loose.map(toRecord), looseTotal: total - placed,
+      };
+      // The rest of the search without the number, to see where it would fall. Reuses the buffers, so it comes last.
+      if (!total && number && numberContext?.total) {
+        const around = scan({ ...params, number: '' });
+        const near = around.matches.slice(0, around.total);
+        const nearBlocks = groupRows(near).blocks;
+        if (nearBlocks.size && nearBlocks.size <= GUESS_BLOCKS) response.guess = drawBlocks(nearBlocks, new Set(near))
+          .map(block => ({ ...block, ...guessNumber(block.records, number) })).filter(block => block.between);
+      }
+      return response;
     },
   };
 

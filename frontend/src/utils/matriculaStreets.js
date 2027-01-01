@@ -21,6 +21,23 @@ const ABBREVIATIONS = new Map(Object.entries({
   chac: 'chacara', cond: 'condominio', lot: 'loteamento', nuc: 'nucleo', hab: 'habitacional', ind: 'industrial',
 }));
 
+// The base writes "7 de Setembro" and "Sete de Setembro", "Rua 11" and "Rua Onze": both are read with digits.
+const NUMBER_WORDS = ['um', 'dois', 'tres', 'quatro', 'cinco', 'seis', 'sete', 'oito', 'nove', 'dez', 'onze', 'doze', 'treze', 'quatorze', 'quinze', 'dezesseis', 'dezessete', 'dezoito', 'dezenove', 'vinte'];
+const NUMBERS = new Map([...NUMBER_WORDS.map((word, index) => [word, index + 1]), ['primeiro', 1], ['catorze', 14], ['trinta', 30]]);
+const SPELLED = new Map(NUMBER_WORDS.map((word, index) => [String(index + 1), word]));
+// Months that begin with a number: in "25 de dez", "dez" is not 10.
+const MONTHS = new Map([['7', 'setembro'], ['9', 'novembro'], ['10', 'dezembro']]);
+
+function withDigits(words) {
+  const result = [];
+  for (let index = 0; index < words.length; index += 1) {
+    const value = NUMBERS.get(words[index]);
+    const unit = value >= 20 && words[index + 1] === 'e' ? NUMBERS.get(words[index + 2]) : 0;
+    if (unit && unit < 10) { result.push(String(value + unit)); index += 2; } else result.push(value ? String(value) : words[index]);
+  }
+  return result;
+}
+
 const CONNECTORS = new Set(['de', 'da', 'do', 'das', 'dos']);
 
 export function normalizeText(value) {
@@ -28,9 +45,9 @@ export function normalizeText(value) {
     .replace(/[^a-z0-9]+/g, ' ').trim().replace(/\s+/g, ' ');
 }
 
-// Words in a comparable form: abbreviations spelled out, "de/da/do" dropped and "06" read as "6".
+// Words in a comparable form: abbreviations spelled out, "de/da/do" dropped, "06" and "seis" read as "6".
 export function nameWords(value) {
-  const words = normalizeText(value).split(' ').filter(Boolean)
+  const words = withDigits(normalizeText(value).split(' ').filter(Boolean))
     .map(word => /^\d+$/.test(word) ? word.replace(/^0+(?=\d)/, '') : ABBREVIATIONS.get(word) || word);
   const meaningful = words.filter(word => !CONNECTORS.has(word));
   return meaningful.length ? meaningful : words;
@@ -49,11 +66,13 @@ export function parseStreet(value) {
 }
 
 // Every searched word must begin a word of the name, so "dr" no longer matches "Rodrigues".
-// With exactNumbers, "6" finds "Rua 06" but not "Rua 60".
+// With exactNumbers, "6" finds "Rua 06" but not "Rua 60". Words still being typed count too: "quinz" finds "15" and
+// "25 de dez" finds "25 de Dezembro". In "sete de set", though, "7" answers only for "sete".
 export function matchesWords(words, queryWords, exactNumbers = false) {
-  return queryWords.every(query => {
+  return queryWords.every((query, index) => {
     const whole = exactNumbers && /^\d+$/.test(query);
-    return words.some(word => whole ? word === query : word.startsWith(query));
+    if (index && words.includes(MONTHS.get(query))) return true;
+    return words.some(word => whole ? word === query : word.startsWith(query) || (query.length > 3 && !queryWords.includes(word) && SPELLED.get(word)?.startsWith(query)));
   });
 }
 

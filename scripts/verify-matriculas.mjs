@@ -274,6 +274,48 @@ test('base real: contagem, registro conhecido e distinção por lote', () => {
   console.log(`Base carregada e consultada em ${Math.round(performance.now() - started)} ms; ${index.metadata.unavailable} registros sem matrícula válida.`);
 });
 
+test('número no nome da rua vale por extenso ou em algarismo', () => {
+  assert.deepEqual(['Rua Sete de Modelo', 'Rua 07 de Modelo', 'Rua Vinte e Um', 'Rua 21', 'Rua Trinta e Um', 'Rua Vinte', 'Rua Primeiro de Modelo'].map(name => parseStreet(name).key), ['7 modelo', '7 modelo', '21', '21', '31', '20', '1 modelo']);
+  const service = createMatriculaSearch({ columns, records: ['Rua Sete de Modelo', 'Rua 7 de Modelo', 'Rua 21 de Modelo', 'Rua Modelo'].map((street, index) => [String(index + 1), '', 'Urbano', street, '', '', '', '', 'Sumaré', 'Lote']) });
+  for (const street of ['sete de modelo', '7 de modelo', 'Rua 07 de Modelo']) assert.deepEqual(service.search({ street }).results.map(row => row.matricula).sort(), ['1', '2'], street);
+  assert.equal(service.metadata.streets.length, 3, 'as duas grafias são uma rua só no catálogo');
+  const dates = createMatriculaSearch({ columns, records: ['Rua 07', 'Rua 10', 'Rua 7 de Setembro', 'Rua 15 de Novembro', 'Rua Vinte e Cinco de Dezembro'].map((street, index) => [String(index + 1), '', 'Urbano', street, '', '', '', '', 'Sumaré', 'Lote']) });
+  const catalog = prepareStreetCatalog(dates.metadata.streets);
+  for (const [typed, expected] of [['sete de set', ['Rua 7 de Setembro']], ['quinz', ['Rua 15 de Novembro']], ['15 de nove', ['Rua 15 de Novembro']], ['25 de dez', ['Rua Vinte e Cinco de Dezembro']], ['rua dez', ['Rua 10']]]) {
+    assert.deepEqual(dates.search({ street: typed }).results.map(row => row.endereco), expected, typed);
+    assert.deepEqual(matchStreetSuggestions(catalog, typed, '').map(street => street.name), expected, typed);
+  }
+});
+
+test('nome entre aspas vale só ele, e os bairros vêm nos metadados por tamanho', () => {
+  const service = createMatriculaSearch({ columns, records: [['Rua Modelo', 'JARDIM INVENTADO'], ['Rua Modelo Novo', 'JARDIM INVENTADO II'], ['Av. Modelo', 'JARDIM INVENTADO II']].map(([street, place], index) => [String(index + 1), '', 'Urbano', street, '', '1', '1', place, 'Sumaré', 'Lote']) });
+  assert.equal(service.search({ street: 'rua modelo' }).total, 3);
+  assert.deepEqual(service.search({ street: '"Rua Modelo"' }).results.map(row => row.matricula), ['1']);
+  assert.equal(service.search({ neighborhood: 'jardim inventado' }).total, 3);
+  assert.equal(service.search({ neighborhood: '"Jd. Inventado"' }).total, 1);
+  assert.deepEqual(service.metadata.neighborhoods, [{ name: 'JARDIM INVENTADO II', city: 'sumare', total: 2 }, { name: 'JARDIM INVENTADO', city: 'sumare', total: 1 }]);
+});
+
+test('planta: quadras inteiras com os achados marcados, ou os bairros e quadras para escolher', () => {
+  const row = (matricula, street, number, lot, block, place = 'JARDIM INVENTADO') => [matricula, '', 'Urbano', street, number, lot, block, place, 'Sumaré', 'Lote'];
+  const service = createMatriculaSearch({ columns, records: [
+    row('1', 'Rua Modelo', '100', '1', '01'), row('2', 'Rua 07', '', '2', '01'), row('3', 'Rua Modelo', '120', '3', '1'), row('4', 'Rua Outra', '8', '4', '1'), row('5', 'Rua Modelo', '', '', ''),
+    ...Array.from({ length: 13 }, (_, index) => row(String(100 + index), 'Rua das Peras', '', '1', ['AA', 'B', '10', '9'][index] || String(index + 20), 'PARQUE INVENTADO')),
+  ] });
+  const drawn = service.plan({ street: 'rua modelo' });
+  assert.deepEqual([drawn.total, drawn.looseTotal, drawn.loose.map(record => record.matricula), drawn.blocks.length], [3, 1, ['5'], 1], '"01" e "1" são a mesma quadra');
+  assert.deepEqual(drawn.blocks[0].records.map(record => [record.matricula, Boolean(record.match)]).sort(), [['1', true], ['2', false], ['3', true], ['4', false]]);
+  const guess = service.plan({ street: 'rua modelo', number: '110' });
+  assert.equal(guess.total, 0);
+  assert.deepEqual([guess.guess[0].between, guess.guess[0].numbers], [['1', '3'], [100, 120]]);
+  const choose = service.plan({ neighborhood: 'parque inventado' });
+  assert.equal(choose.blocks, null);
+  assert.equal(choose.places[0].blockCount, 13);
+  assert.deepEqual([...choose.places[0].blocks.slice(0, 2), ...choose.places[0].blocks.slice(-2)].map(block => block.name), ['9', '10', 'B', 'AA']);
+  assert.equal(service.plan({}).needsQuery, true);
+  assert.equal(service.plan({ q: 'nadaparecido' }).total, 0);
+});
+
 test('API exige autenticação e retorna metadados e páginas', async () => {
   const app = express();
   app.use('/api/matriculas', createMatriculaRouter((req, res, next) => {
@@ -286,6 +328,7 @@ test('API exige autenticação e retorna metadados e páginas', async () => {
   try {
     assert.equal((await fetch(base)).status, 401);
     assert.equal((await fetch(`${base}/metadata`)).status, 401);
+    assert.equal((await fetch(`${base}/planta?registration=226740`)).status, 401);
     const headers = { Authorization: 'test-session' };
     const metadata = await (await fetch(`${base}/metadata`, { headers })).json();
     assert.equal(metadata.total, 171239);
@@ -295,5 +338,7 @@ test('API exige autenticação e retorna metadados e páginas', async () => {
     assert.equal(response.headers.get('cache-control'), 'private, no-store');
     const data = await response.json();
     assert.ok(data.results.some(row => row.endereco === 'Rua Jatobá'));
+    const plan = await (await fetch(`${base}/planta?registration=226740`, { headers })).json();
+    assert.ok(plan.blocks.some(block => block.records.some(record => record.match && record.endereco === 'Rua Jatobá')));
   } finally { await new Promise(resolve => server.close(resolve)); }
 });

@@ -8,3 +8,7 @@ export const textAreaClass = 'app-control w-full resize-y rounded-xl border bord
 
 /** Opção em forma de botão (uma entre poucas): a escolhida fica azul, sem depender só do contorno. */
 export const optionClass = selected => `rounded-lg border text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 disabled:cursor-not-allowed disabled:opacity-60 ${selected ? 'border-primary bg-primary/10' : 'border-slate-300 bg-white hover:bg-slate-50'}`;
+
+/** Ação discreta, só com o texto (e às vezes um ícone). */
+export const quietButton = 'inline-flex min-h-10 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-200/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 disabled:cursor-default disabled:opacity-45 disabled:hover:bg-transparent max-lg:min-h-11';
+export const linkButton = quietButton.replace('text-slate-700', 'text-primary');

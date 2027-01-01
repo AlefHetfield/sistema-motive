@@ -19,6 +19,7 @@ COPY --chown=node:node frontend/src/utils/leadOptions.js ./frontend/src/utils/le
 COPY --chown=node:node frontend/src/utils/signedStage.js ./frontend/src/utils/signedStage.js
 COPY --chown=node:node frontend/src/utils/noteContent.js ./frontend/src/utils/noteContent.js
 COPY --chown=node:node frontend/src/utils/matriculaStreets.js ./frontend/src/utils/matriculaStreets.js
+COPY --chown=node:node frontend/src/utils/matriculaPlan.js ./frontend/src/utils/matriculaPlan.js
 COPY --chown=node:node frontend/src/utils/photoEnhance.js ./frontend/src/utils/photoEnhance.js
 COPY --chown=node:node frontend/src/utils/photoDownload.js ./frontend/src/utils/photoDownload.js
 COPY --chown=node:node frontend/src/utils/photoGeometry.js ./frontend/src/utils/photoGeometry.js

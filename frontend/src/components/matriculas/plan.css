@@ -1,0 +1,42 @@
+/* A planta: lotes encostados uns nos outros, de frente para a rua. */
+.lots { display: flex; flex-wrap: wrap; padding: 1px 0 0 1px; }
+.lot { --edge: #aebbc7; position: relative; display: flex; min-width: 2.875rem; max-width: 11rem; height: 3.625rem; margin: -1px 0 0 -1px; flex-direction: column; align-items: center; justify-content: center; border: 1px solid var(--edge); background: var(--color-surface); padding: 0 .375rem; color: var(--color-text-secondary); text-align: center; transition: background-color .12s, color .12s; }
+.lot > b { max-width: 100%; overflow: hidden; font-size: .9375rem; font-weight: 600; line-height: 1.25rem; text-overflow: ellipsis; white-space: nowrap; }
+.lot > small { max-width: 100%; overflow: hidden; font-size: .75rem; line-height: 1rem; text-overflow: ellipsis; white-space: nowrap; }
+.lot:not([aria-pressed="true"]):hover { z-index: 1; background: rgb(var(--primary-rgb) / .08); color: var(--color-text-primary); }
+.lot:focus-visible { z-index: 3; outline: 2px solid var(--color-primary); outline-offset: 1px; }
+
+/* O que a busca achou. */
+.lot[data-match] { z-index: 1; --edge: #6aa4d6; background: #d2e6f8; color: #0b283e; }
+.lot[data-match]:not([aria-pressed="true"]):hover { background: #abceec; }
+/* Onde o número buscado deve ficar. */
+.lot[data-guess] { z-index: 1; border: 2px dashed var(--color-primary); color: var(--color-text-primary); }
+.lot[aria-pressed="true"] { z-index: 2; --edge: var(--color-primary); border-style: solid; background: var(--color-primary); color: #fff; }
+/* Sem matrícula na base: o lote existe, o número não. */
+.lot[data-blank]:not([aria-pressed="true"]) { background-image: repeating-linear-gradient(135deg, transparent 0 5px, rgb(93 113 131 / .2) 5px 6px); }
+/* Mais de uma matrícula no mesmo lote: a dobra no canto, com quantas são. */
+.lot > i { position: absolute; right: 0; top: 0; min-width: 1rem; background: var(--color-text-secondary); padding: 0 .1875rem; color: var(--color-surface); font-size: .6875rem; font-style: normal; font-weight: 600; line-height: .9375rem; }
+.lot[aria-pressed="true"] > i { background: #fff; color: var(--color-primary); }
+
+/* A rua: a faixa em que os lotes encostam, com o nome e o tracejado do meio. */
+.road { display: flex; min-height: 1.875rem; align-items: center; gap: .75rem; background: #cfd7df; padding: .25rem .625rem; color: #232c37; font-size: .8125rem; line-height: 1.25rem; }
+.road::after { min-width: 1.5rem; flex: 1; border-top: 2px dashed #fff; content: ''; }
+.road > span { min-width: 0; }
+.road b { font-weight: 600; }
+.road em { color: #3d4954; font-style: normal; }
+
+.blocks { display: grid; gap: 2rem 1.75rem; grid-template-columns: minmax(0, 1fr); align-items: start; }
+@media (min-width: 1400px) { .blocks[data-many] { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+:root[data-theme="dark"] .lot { --edge: #3d566d; }
+:root[data-theme="dark"] .lot[data-match] { --edge: #6aa4d6; background: #24506f; color: #fff; }
+:root[data-theme="dark"] .lot[data-match]:not([aria-pressed="true"]):hover { background: #2d628a; }
+:root[data-theme="dark"] .lot[data-guess] { border-color: var(--color-link); }
+:root[data-theme="dark"] .lot[aria-pressed="true"] { --edge: #fff; background: #d2e6f8; color: #0b283e; }
+:root[data-theme="dark"] .lot[aria-pressed="true"] > i { background: #0b283e; color: #fff; }
+:root[data-theme="dark"] .road { background: #2b3f51; color: #e9eff6; }
+:root[data-theme="dark"] .road::after { border-color: #5c7389; }
+:root[data-theme="dark"] .road em { color: #b0becb; }
+
+/* As quadras de um bairro, para escolher. */
+.tiles { display: grid; gap: .375rem; grid-template-columns: repeat(auto-fill, minmax(4.25rem, 1fr)); }

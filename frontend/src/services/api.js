@@ -67,9 +67,10 @@ export async function fetchReceiptCompany(cnpj) {
     return company;
 }
 
-export async function searchMatriculas(filters, signal) {
+// A busca como planta: as quadras dos achados ou, se forem muitas, os bairros e quadras para escolher.
+export async function fetchMatriculaPlan(filters, signal) {
     const params = new URLSearchParams(Object.entries(filters).filter(([, value]) => String(value).trim()));
-    const response = await fetch(`${API_BASE_URL}/api/matriculas?${params}`, { credentials: 'include', signal });
+    const response = await fetch(`${API_BASE_URL}/api/matriculas/planta?${params}`, { credentials: 'include', signal });
     if (!response.ok) throw await apiError(response, 'Não foi possível buscar as matrículas.');
     return response.json();
 }
