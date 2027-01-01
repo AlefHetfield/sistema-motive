@@ -206,32 +206,6 @@ tbody tr:hover {
     box-shadow: 0 0 0 3px rgb(var(--primary-rgb) / 0.22);
 }
 
-/* Estilos para o Gerador de Recibos */
-.form-section {
-    background-color: var(--color-surface-muted);
-    border: 1px solid var(--color-border);
-}
-
-.display-field {
-    background-color: var(--color-background); /* Usa o fundo principal da página */
-    color: var(--color-text-secondary);
-    cursor: not-allowed;
-    border-color: var(--color-border);
-}
-
-/* Ajuste para o botão de busca de CNPJ para alinhar com o input */
-#buscar-cnpj-btn {
-    height: 38px; /* Mesma altura padrão dos form-input do tailwind */
-}
-
-/* Estilo para o botão de gerar PDF para dar mais destaque */
-#generate-pdf-btn {
-    transition: all 0.3s ease-in-out;
-}
-#generate-pdf-btn:hover {
-    background-color: var(--color-primary-hover);
-}
-
 /* Estilos para o container de filtros */
 .filter-container {
     background-color: var(--color-surface);

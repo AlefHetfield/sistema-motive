@@ -1,0 +1,87 @@
+/* Recibos: um talão. O canhoto (os campos) e o recibo são a mesma folha, presos por um picote. */
+:root {
+    --stub: #f5f8f9;
+    --slip: var(--color-surface);
+}
+:root[data-theme="dark"] { --stub: var(--color-surface-muted); }
+
+/* Meses, na faixa do topo ------------------------------------------------------ */
+.receipt-months { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; margin-top: 2px; }
+.receipt-months button { min-height: 2.75rem; border-radius: 8px; color: #d2e6f8; font-size: .875rem; font-weight: 500; transition: background-color 150ms ease, color 150ms ease; }
+.receipt-months button:hover:not(:disabled, [aria-pressed="true"]) { background: rgb(255 255 255 / .1); color: #fff; }
+.receipt-months button[aria-pressed="true"] { background: #d2e6f8; color: #103552; font-weight: 650; }
+.receipt-months button:disabled { opacity: .4; cursor: not-allowed; }
+.receipt-months button:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
+
+/* A folha ------------------------------------------------------------------------ */
+.receipt-stub, .receipt-slip { position: relative; min-width: 0; }
+.receipt-stub { padding: 1.5rem 1rem 1.75rem; background: var(--stub); }
+.receipt-part + .receipt-part { margin-top: 1.75rem; }
+.receipt-gross input { height: 3.5rem; padding-left: 3rem !important; font-size: 1.625rem !important; letter-spacing: -.01em; }
+.receipt-gross span > span { font-size: 1rem; }
+.receipt-piece { display: grid; grid-template-columns: 15px minmax(0, 1fr) auto; align-items: baseline; gap: 0 10px; color: var(--color-text-secondary); font-variant-numeric: tabular-nums; }
+.receipt-piece[data-main] { color: var(--color-text-primary); font-size: 1rem; font-weight: 600; }
+.receipt-piece .pay-swatch { align-self: center; }
+[data-piece="liquido"] { background: var(--pay-financiamento); }
+[data-piece="inss"] { background: var(--pay-fgts); }
+[data-piece="ir"] { background: var(--pay-sinal); }
+
+.receipt-slip { padding: 2.25rem 1.25rem 2.5rem; background: var(--slip); color: var(--deed-ink); font-family: Arial, Helvetica, sans-serif; font-size: .9375rem; line-height: 1.5; container-type: inline-size; transition: transform 420ms cubic-bezier(.2, .8, .2, 1); }
+.slip-text { max-width: 46rem; margin-inline: auto; overflow-wrap: anywhere; }
+
+/* O picote: metade dos furos fica na borda de cada lado. Juntos são furos; separados, a borda recortada. */
+.receipt-stub::after, .receipt-slip::before { content: ''; position: absolute; right: 0; left: 0; height: 7px; }
+.receipt-stub::after { top: 100%; z-index: 1; background: radial-gradient(circle at 50% 100%, transparent 3px, var(--stub) 3.5px) 50% 0 / 12px 7px repeat-x; }
+.receipt-slip::before { bottom: 100%; background: radial-gradient(circle at 50% 0, transparent 3px, var(--slip) 3.5px) 50% 0 / 12px 7px repeat-x; }
+.receipt-slip { margin-top: 14px; }
+.receipt-book { padding-bottom: 2rem; }
+.receipt-book[data-torn] .receipt-slip { transform: translateY(14px); }
+
+/* O recibo ------------------------------------------------------------------------- */
+.slip-title { margin-bottom: 1.5rem; font-size: 1.125rem; font-weight: 700; line-height: 1.4; text-align: center; }
+.slip-head { display: grid; gap: .75rem; }
+.slip-month { font-weight: 700; }
+.slip-place > :last-child { margin-left: .5em; }
+.slip-person { margin-top: 1.25rem; padding-bottom: 1.25rem; border-bottom: 1px solid var(--deed-edge); }
+.slip-table { width: 100%; margin-top: 1.25rem; border-collapse: collapse; }
+.slip-table { margin-bottom: 2rem; }
+.slip-table th { padding: 6px 4px; font-weight: 700; text-align: left; }
+.slip-table thead th { background: var(--color-surface-muted); font-size: .6875rem; }
+.slip-table tbody tr:last-child td { padding-bottom: 1.25rem; }
+.slip-table tfoot :is(th, td):not(.slip-wide) { border-block: 1px solid var(--deed-edge); padding-block: 7px; }
+.slip-table tfoot tr:first-child th { font-weight: 400; }
+.slip-net { font-weight: 700; }
+.slip-table td { padding: 5px 4px; vertical-align: top; }
+.slip-table tbody tr:hover { background: none; }
+.slip-table .slip-number { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.slip-table .slip-wide { display: none; }
+.slip-narrow { display: block; color: var(--color-text-secondary); font-size: .8125rem; }
+.slip-signature { width: 17rem; max-width: 100%; margin: 4.5rem auto 0; padding-top: 6px; border-top: 1px solid var(--deed-ink); text-align: center; }
+
+/* Endereço, cidade e CEP em branco não impedem de gerar: nada de laranja. */
+[data-slot][data-state="optional"] { border-bottom: 1.5px dashed var(--deed-edge); color: var(--color-text-muted); }
+[data-slot="bruto"][data-state="filled"], [data-slot="socio"][data-state="filled"] { font-weight: inherit; }
+
+@container (min-width: 34rem) {
+    .slip-head { grid-template-columns: minmax(0, 1fr) auto; }
+    .slip-month { text-align: right; }
+    .slip-table thead th { font-size: .75rem; }
+    .slip-table .slip-wide { display: table-cell; }
+    .slip-narrow { display: none; }
+}
+
+@media (min-width: 1024px) {
+    .receipt-months { grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 6px; margin-top: .75rem; }
+    .receipt-months button { min-height: 2.25rem; }
+    .receipt-book { display: grid; grid-template-columns: minmax(21rem, 27rem) minmax(0, 1fr); gap: 0 14px; align-items: stretch; max-width: 1600px; margin-inline: auto; padding: 1.5rem 1.75rem 2.5rem; }
+    .receipt-stub { padding: 2rem 2rem 2.25rem; }
+    .receipt-slip { margin-top: 0; padding: 3.25rem 2.5rem 3.5rem; }
+    .receipt-stub::after, .receipt-slip::before { top: 0; bottom: 0; width: 7px; height: auto; }
+    .receipt-stub::after { right: auto; left: 100%; background: radial-gradient(circle at 100% 50%, transparent 3px, var(--stub) 3.5px) 0 50% / 7px 12px repeat-y; }
+    .receipt-slip::before { right: 100%; left: auto; background: radial-gradient(circle at 0 50%, transparent 3px, var(--slip) 3.5px) 0 50% / 7px 12px repeat-y; }
+    .receipt-book[data-torn] .receipt-slip { transform: translateX(.75rem); }
+}
+@media (min-width: 1024px) { html[data-density="compact"] .receipt-book { padding-inline: 1rem; } }
+@media (prefers-reduced-motion: reduce) { .receipt-slip { transition: none; } .receipt-months button { transition: none; } }
+/* O tema escuro listra as tabelas do sistema; o recibo não. */
+:root[data-theme="dark"] .receipt-slip .slip-table tbody tr { background: none; }

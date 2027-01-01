@@ -16,7 +16,7 @@ export const NAV_ITEMS = [
   { to: '/interessados', label: 'Interessados', icon: UserRoundSearch, group: 'Operação', ownHeader: true, description: 'Quem está procurando imóvel e com quem falar hoje.' },
   { to: '/notes', label: 'Notas', icon: StickyNote, group: 'Operação', ownHeader: true, description: 'Guarde ideias, organize anotações e compartilhe com sua equipe.' },
   { to: '/contract-generator', label: 'Contratos', icon: FileSignature, group: 'Ferramentas comerciais', ownHeader: true, description: 'Contratos de compra e venda em Word, e os que já foram gerados.' },
-  { to: '/receipt-generator', label: 'Gerador de Recibos', menuLabel: 'Recibos', icon: Receipt, group: 'Ferramentas comerciais', description: 'Calcule valores e gere recibos de pró-labore em PDF.' },
+  { to: '/receipt-generator', label: 'Recibos', icon: Receipt, group: 'Ferramentas comerciais', ownHeader: true, description: 'Recibos de pró-labore em PDF, com INSS e imposto de renda calculados.' },
   { to: '/capa-post', label: 'Capa de Post', menuLabel: 'Capas de post', icon: ImagePlus, group: 'Ferramentas comerciais', ownHeader: true, description: 'Monte a capa das publicações com a foto e os dados do imóvel.' },
   { to: '/editor-fotos', label: 'Editor de Fotos', menuLabel: 'Editor de fotos', icon: WandSparkles, group: 'Ferramentas comerciais', ownHeader: true, description: 'Clareie, corrija a cor e endireite as fotos do imóvel para o anúncio.' },
   { to: '/pdf-editor', label: 'Editor de PDF', icon: FileText, group: 'Documentos', ownHeader: true, description: 'Junte, vire e separe páginas de PDFs e fotos.' },

@@ -1,17 +1,8 @@
-import { useContext } from 'react';
 import { PERSON_LABELS, PROPERTY_LABELS, dateLine, paymentLines, personTitle, reserveLine } from '../../utils/contractForm';
 import { hasAmount, moneyToWords, personParts, propertyParts } from '../../utils/contractText';
-import { ContractFormContext } from './formState';
+import Slot from './Slot';
 
 const SHORT = { orgaoEmissor: 'órgão', ufRg: 'UF', matricula: 'matrícula', endereco: 'endereço', categoria: 'tipo' };
-
-// O pedaço do texto que um campo escreve. Clicar nele leva ao campo.
-function Slot({ field, text, label }) {
-  const { problems, active } = useContext(ContractFormContext);
-  const filled = String(text ?? '').trim();
-  const state = !filled ? 'missing' : problems.has(field) ? 'wrong' : 'filled';
-  return <span data-slot={field} data-state={state} data-active={active === field || undefined}>{filled || label}</span>;
-}
 
 const Line = ({ parts, prefix, labels = {} }) => parts.map((part, index) => (typeof part === 'string'
   ? part

@@ -1051,7 +1051,7 @@
 :root[data-theme="dark"] :where(.ui-button--primarySoft):not(:where([data-theme-surface="paper"], [data-theme-surface="paper"] *, .gm-style, .gm-style *)):hover:not(:disabled) {
   background-color: rgba(137, 188, 231, .2);
 }
-:root[data-theme="dark"] :where(.form-input, .form-select, .display-field):not(:where([data-theme-surface="paper"], [data-theme-surface="paper"] *, .gm-style, .gm-style *)) {
+:root[data-theme="dark"] :where(.form-input, .form-select):not(:where([data-theme-surface="paper"], [data-theme-surface="paper"] *, .gm-style, .gm-style *)) {
   background-color: var(--color-control);
   border-color: var(--color-border);
   color: var(--color-text-primary);
@@ -1070,7 +1070,6 @@
 /* Legacy status buttons and table rows share the same semantic palette. */
 :root[data-theme="dark"] tbody tr:nth-child(even):not(:where([data-theme-surface="paper"], [data-theme-surface="paper"] *, .gm-style, .gm-style *)) { background-color: #182c3d; }
 :root[data-theme="dark"] tbody tr:hover:not(:where([data-theme-surface="paper"], [data-theme-surface="paper"] *, .gm-style, .gm-style *)) { background-color: #254158; }
-:root[data-theme="dark"] .form-section:not(:where([data-theme-surface="paper"], [data-theme-surface="paper"] *, .gm-style, .gm-style *)) { background-color: var(--color-surface); border-color: var(--color-border); }
 :root[data-theme="dark"] :where(button, a, input, textarea, select):not(:where([data-theme-surface="paper"], [data-theme-surface="paper"] *, .gm-style, .gm-style *)) { --tw-ring-offset-color: var(--color-surface); }
 :root[data-theme="dark"] :where(button, a):not(:where([data-theme-surface="paper"], [data-theme-surface="paper"] *, .gm-style, .gm-style *)):focus-visible { --tw-ring-color: rgba(168, 205, 237, .65); }
 

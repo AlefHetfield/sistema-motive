@@ -142,6 +142,7 @@ await prisma.activityLog.create({
 - **Editor de PDF** (`/pdf-editor`)
 - **Dashboard** (`/dashboard`): Métricas, gráficos (apenas ADM)
 - **Clientes** (`/clients`): régua das etapas, quadro, ficha e cadastro; `?client=<id>` abre a ficha, `?new=1` o cadastro
+- **Recibos** (`/receipt-generator`): recibo de pró-labore em PDF. A tela e o PDF usam as mesmas palavras, de [receipt.js](frontend/src/utils/receipt.js). Salário mínimo, teto do INSS e tabela de IR de cada ano ficam em [taxCalculations.js](frontend/src/utils/taxCalculations.js); `anoTabela` diz de que ano são o teto e a tabela, e a página avisa quando são de um ano anterior
 - **Usuários** (`/settings?tab=users`): Gerenciamento de perfis (apenas ADM)
 - **Configurações** (`/settings`): Troca senha, preferências
 

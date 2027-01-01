@@ -14,6 +14,7 @@
     "test:palette": "node --test scripts/verify-palette.mjs",
     "test:navigation": "node --test scripts/verify-navigation.mjs",
     "test:theme": "node scripts/verify-theme.mjs && node scripts/verify-theme-exceptions.mjs",
+    "test:receipts": "node --test scripts/verify-receipt-rules.mjs scripts/verify-receipt-pdf.mjs scripts/verify-receipts-ui.mjs",
     "test:forms-navigation": "node --test scripts/verify-contracts-form-ui.mjs scripts/verify-contracts-made-ui.mjs && node scripts/verify-simulator-navigation.mjs",
     "test:notes-ui": "node --test scripts/verify-note-autosave.mjs scripts/verify-note-formatting.mjs scripts/verify-note-snapshots.mjs scripts/verify-note-workspace.mjs scripts/verify-note-queue.mjs",
     "test:auth": "node --test scripts/verify-auth-recovery.mjs",

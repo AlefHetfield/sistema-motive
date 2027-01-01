@@ -39,7 +39,14 @@ publicados: seguem os de 2026, e a página avisa.
 O PDF (textos, posições e nome do arquivo), a conta do INSS e do IR, a busca de CNPJ na API, as permissões e o endereço da
 página (`/receipt-generator`).
 
-## Em aberto: IR acima de R$ 5.000
+## Em aberto: a conta
+
 
 A redução da Lei 15.270/2025 é calculada aqui sobre o valor já sem o INSS. No exemplo da Receita (R$ 6.000,00) ela é
-calculada sobre o rendimento bruto, e o imposto fica maior. Depende do ok da pessoa, de preferência com o contador.
+calculada sobre o rendimento bruto, e o imposto fica maior. Atinge brutos de R$ 5.000,01 a cerca de R$ 8.258,00; acima de
+R$ 7.350,00 a lei não dá redução nenhuma.
+
+Os descontos não são arredondados antes de somar, e em alguns valores o total sai com 1 centavo de diferença das linhas
+(R$ 10.000,00 em 2026: 932,31 + 1.584,88, total 2.517,20).
+
+As duas correções mudam valor de recibo: dependem do ok da pessoa, de preferência com o contador.

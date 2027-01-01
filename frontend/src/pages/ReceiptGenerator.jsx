@@ -1,456 +1,74 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
-import jsPDF from 'jspdf';
-import {
-    calcularINSS,
-    calcularIR,
-    formatarMoeda,
-    getTaxParamsForYear
-} from '../utils/taxCalculations';
-import { Building, Building2, User, Calendar, ChevronDown, FileDown, Search, MapPin, AlertCircle } from 'lucide-react';
-import ReceiptPreview from '../components/ReceiptPreview';
-import { ModernInput } from '../components/ModernInput';
-import { useToast } from '../hooks/useToast';
+import { useMemo, useState } from 'react';
+import { FilePlus2 } from 'lucide-react';
+import { toast } from 'sonner';
+import { ContractFormContext } from '../components/contracts/formState';
+import focusField from '../components/contracts/focusField';
+import MonthStrip, { YearStepper } from '../components/receipts/MonthStrip';
+import ReceiptBar from '../components/receipts/ReceiptBar';
+import ReceiptPaper from '../components/receipts/ReceiptPaper';
+import { AmountPart, CompanyPart, PartnerPart } from '../components/receipts/Stub';
+import Band, { BandTitle } from '../components/ui/Band';
 import Button from '../components/ui/Button';
-import FormSection from '../components/ui/FormSection';
-import { fetchReceiptCompany } from '../services/api';
+import { useAuth } from '../context/AuthContext';
+import useReceipt from '../hooks/useReceipt';
+import { hasReceiptContent, receiptAmounts, receiptProblems } from '../utils/receipt';
+import '../components/contracts/contracts.css';
+import '../components/receipts/receipts.css';
 
+const COMPANY = ['empresa', 'endereco', 'cidade', 'cep'];
 
-const initialTaxes = {
-    inss: { valor: 0, aliquotaEfetiva: 0 },
-    ir: { valor: 0, aliquota: 0 },
-    liquido: 0,
-};
+/** Um talão: no canhoto a pessoa preenche; ao lado, o recibo se escreve com as palavras do PDF. */
+export default function ReceiptGenerator() {
+  const { user } = useAuth();
+  const book = useReceipt({ userId: user.id });
+  const { receipt, companyOpen, done } = book;
+  const [active, setActive] = useState('');
+  const [revealed, setRevealed] = useState(false);
+  const [generating, setGenerating] = useState(false);
 
-// Função para obter o mês/ano atual formatado
-const getMesReferenciaAtual = () => {
-    const meses = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
-    const data = new Date();
-    return `${meses[data.getMonth()]}/${data.getFullYear()}`;
-};
+  const problems = useMemo(() => receiptProblems(receipt), [receipt]);
+  const amounts = useMemo(() => receiptAmounts(receipt), [receipt]);
+  const form = useMemo(() => ({ problems: new Map(problems.map(problem => [problem.field, problem])), revealed, active }), [problems, revealed, active]);
 
-const getAnoFromMesReferencia = (mesReferencia) => {
-    const match = String(mesReferencia || '').match(/(\d{4})/);
-    if (match) return Number(match[1]);
-    return new Date().getFullYear();
-};
-
-
-
-const ReceiptGenerator = () => {
-    
-    // Estados para os dados da empresa e sócio
-        const [empresaNome, setEmpresaNome] = useState('');
-        const [empresaCnpj, setEmpresaCnpj] = useState('');
-        const [empresaEndereco, setEmpresaEndereco] = useState('');
-        const [empresaCidade, setEmpresaCidade] = useState('');
-        const [empresaCep, setEmpresaCep] = useState('');
-        const [socioNome, setSocioNome] = useState('');
-    const [socioFuncao, setSocioFuncao] = useState('Sócio Administrador');
-    const [mesReferencia, setMesReferencia] = useState(getMesReferenciaAtual());
-
-    // Estados para o cálculo
-    const { salarioMinimo: salarioMinimoAtual } = getTaxParamsForYear(new Date().getFullYear());
-    const [prolaboreBruto, setProlaboreBruto] = useState(salarioMinimoAtual.toFixed(2));
-    const [calculatedTaxes, setCalculatedTaxes] = useState(initialTaxes);
-    const [inputError, setInputError] = useState('');
-    const [isEditingEmitter, setIsEditingEmitter] = useState(false);
-    
-    const notify = useToast();
-
-
-    const isFormValid = prolaboreBruto > 0 && !inputError && empresaNome && empresaCnpj && socioNome && mesReferencia;
-
-    const [isCnpjLoading, setIsCnpjLoading] = useState(false);
-    const [cnpjSearchError, setCnpjSearchError] = useState('');
-    // Quando a busca via CNPJ preencher o endereço, travamos os campos para evitar edições manuais
-    const [foundAddress, setFoundAddress] = useState(null);
-    // Ref para o input principal do pró-labore (para focar quando o usuário clicar em editar)
-    const prolaboreInputRef = useRef(null);
-
-    // Stable handlers to prevent recreating functions each render (helps preserve caret)
-    const handleEmpresaNomeChange = useCallback((e) => setEmpresaNome(e.target.value), []);
-    const handleEmpresaCnpjChange = useCallback((e) => {
-        setEmpresaCnpj(e.target.value);
-        setFoundAddress(null);
-        setCnpjSearchError('');
-    }, []);
-    const handleEmpresaEnderecoChange = useCallback((e) => setEmpresaEndereco(e.target.value), []);
-    const handleEmpresaCepChange = useCallback((e) => setEmpresaCep(e.target.value), []);
-    const handleEmpresaCidadeChange = useCallback((e) => setEmpresaCidade(e.target.value), []);
-    const handleSocioNomeChange = useCallback((e) => setSocioNome(e.target.value), []);
-    const handleSocioFuncaoChange = useCallback((e) => setSocioFuncao(e.target.value), []);
-    const handleMesReferenciaChange = useCallback((e) => setMesReferencia(e.target.value), []);
-
-
-    const handleCnpjSearch = async () => {
-        if (isCnpjLoading) return;
-        if (!empresaCnpj.trim()) {
-            setCnpjSearchError('Informe o CNPJ para buscar os dados da empresa.');
-            return;
-        }
-
-        setCnpjSearchError('');
-        setIsCnpjLoading(true);
-        try {
-            const company = await fetchReceiptCompany(empresaCnpj);
-            setEmpresaNome(company.nome);
-            setEmpresaEndereco(company.endereco);
-            setEmpresaCidade(company.cidade);
-            setEmpresaCep(company.cep);
-            setFoundAddress(company);
-        } catch (error) {
-            setCnpjSearchError(error.message || 'Não foi possível consultar o CNPJ.');
-            setFoundAddress(null);
-        } finally {
-            setIsCnpjLoading(false);
-        }
-    };
-    
-    // Efeito para calcular os impostos
-    useEffect(() => {
-        const brutoValue = parseFloat(prolaboreBruto) || 0;
-
-        // If brutoValue is invalid or there's an input error, reset taxes and stop calculations
-        if (brutoValue <= 0 || inputError) {
-            setCalculatedTaxes(initialTaxes);
-            return;
-        }
-
-        const anoReferencia = getAnoFromMesReferencia(mesReferencia);
-        const inssResult = calcularINSS(brutoValue, anoReferencia);
-        const baseCalculoIR = brutoValue - inssResult.valor;
-        const irResult = calcularIR(baseCalculoIR, anoReferencia);
-        const liquidoResult = brutoValue - inssResult.valor - irResult.valor;
-
-        setCalculatedTaxes({
-            inss: inssResult,
-            ir: irResult,
-            liquido: liquidoResult,
-        });
-
-    }, [prolaboreBruto, inputError, mesReferencia]); // Depend on inputError to recalculate or reset when validation changes
-
-    const handleProlaboreChange = (e) => {
-        const value = e.target.value;
-        if (parseFloat(value) < 0) {
-            setInputError('O valor não pode ser negativo.');
-        } else {
-            setInputError('');
-        }
-        setProlaboreBruto(value);
-    };
-
-    const handleSuggestionClick = (value) => {
-        setProlaboreBruto(value);
-        setInputError('');
-    };
-
-    const handleGeneratePdf = () => {
-        try {
-            const doc = new jsPDF({ orientation: 'p', unit: 'mm', format: 'a4' });
-            
-            const brutoProlabore = parseFloat(prolaboreBruto);
-            const inss = calculatedTaxes.inss;
-            const ir = calculatedTaxes.ir;
-            const totalDescontos = inss.valor + ir.valor;
-            const liquido = calculatedTaxes.liquido;
-            const anoReferencia = getAnoFromMesReferencia(mesReferencia);
-            const { salarioMinimo: salarioMinimoRef } = getTaxParamsForYear(anoReferencia);
-            const salariosMinimos = (brutoProlabore / salarioMinimoRef).toFixed(1).replace('.', ',');
-            
-            // --- INÍCIO DA RENDERIZAÇÃO DO LAYOUT DO PDF ---
-            const pageW = doc.internal.pageSize.getWidth();
-            const margin = 15;
-            let y = 20;
-        
-            // Título
-            doc.setFont('helvetica', 'bold').setFontSize(14);
-            doc.text("Recibo de Pagamento de Pró-Labore", pageW / 2, y, { align: 'center' });
-            y += 10;
-
-            // Dados da Empresa
-            doc.setFont('helvetica', 'bold').setFontSize(10);
-            doc.text(empresaNome, margin, y); y += 4;
-            doc.setFont('helvetica', 'normal').setFontSize(9);
-            doc.text(empresaEndereco, margin, y); y += 4;
-            doc.text(`${empresaCep}   ${empresaCidade}`, margin, y); y += 4;
-            doc.text(`CNPJ: ${empresaCnpj}`, margin, y);
-            
-            // Mês de referência
-            doc.setFont('helvetica', 'bold').setFontSize(9).text(`Referente ao mês: ${mesReferencia}`, pageW - margin, 30, { align: 'right' });
-            
-            y += 12;
-        
-            // Dados do Sócio
-            doc.setFont('helvetica', 'bold').setFontSize(10).text(`Nome: ${socioNome}`, margin, y);
-        doc.setFont('helvetica', 'normal').setFontSize(9).text(`Função: ${socioFuncao}`, margin, y + 5);
-        y += 12;
-        
-        // Linha divisória
-        doc.setDrawColor(200).setLineWidth(0.2);
-        doc.line(margin, y, pageW - margin, y); y += 5;
-    
-        // Cabeçalho da Tabela
-        doc.setFillColor(240, 240, 240);
-        doc.rect(margin, y - 4, pageW - (margin * 2), 7, 'F');
-        doc.setFont('helvetica', 'bold');
-        doc.setTextColor(50);
-        doc.text("CÓDIGO", margin, y);
-        doc.text("DESCRIÇÕES", 35, y);
-        doc.text("REFERÊNCIAS", 110, y);
-        doc.text("VENCIMENTOS", 145, y);
-        doc.text("DESCONTOS", pageW - margin, y, { align: 'right' });
-        y += 6;
-    
-        // Corpo da Tabela
-        doc.setFont('helvetica', 'normal');
-        doc.setTextColor(0);
-        doc.text("35", margin, y);
-        doc.text("Honorário pro-labore", 35, y);
-        doc.text(formatarMoeda(brutoProlabore), 160, y, { align: 'right' }); y += 5;
-    
-        doc.text("91006", margin, y);
-        doc.text("INSS pro-labore", 35, y);
-        doc.text(`${formatarMoeda(inss.aliquotaEfetiva)}%`, 128, y, { align: 'right' });
-        doc.text(formatarMoeda(inss.valor), pageW - margin, y, { align: 'right' }); y += 5;
-    
-        doc.text("91506", margin, y);
-        doc.text("IR pro-labore", 35, y);
-        doc.text(`${formatarMoeda(ir.aliquota)}%`, 128, y, { align: 'right' });
-        doc.text(formatarMoeda(ir.valor), pageW - margin, y, { align: 'right' }); y += 10;
-        
-        // Seção de Totais
-        const boxStartX = 115;
-        doc.setDrawColor(200);
-        doc.line(boxStartX, y, pageW - margin, y); y += 4;
-    
-        doc.setFontSize(9).setFont('helvetica', 'normal');
-        doc.text("Total", boxStartX + 2, y);
-        doc.text(formatarMoeda(brutoProlabore), 160, y, { align: 'right' });
-        doc.text(formatarMoeda(totalDescontos), pageW - margin, y, { align: 'right' }); y += 2;
-        doc.line(boxStartX, y, pageW - margin, y); y += 4;
-    
-        doc.setFont('helvetica', 'bold');
-        doc.text("VALOR LÍQUIDO", boxStartX + 2, y);
-        doc.text(`R$ ${formatarMoeda(liquido)}`, pageW - margin, y, { align: 'right' }); y += 2;
-        doc.line(boxStartX, y, pageW - margin, y); y += 15;
-        
-        // Texto do Recibo
-        doc.setFont('helvetica', 'normal').setFontSize(10);
-        const textBody = `Recebi de ${empresaNome} a importância de R$ ${formatarMoeda(liquido)}, referente ao meu PRO LABORE de ${mesReferencia}, com os descontos exigidos em Lei. Declaro, outrossim, que meu salário base para fins de desconto das contribuições ao INSS é equivalente a ${salariosMinimos} salário(s) mínimo(s).\nSalário mínimo vigente: R$ ${formatarMoeda(salarioMinimoRef)}`;
-        const splitText = doc.splitTextToSize(textBody, pageW - (margin * 2));
-        doc.text(splitText, margin, y); y += splitText.length * 4 + 20;
-    
-        // Assinatura
-        const signatureLineWidth = 70;
-        const signatureLineX = (pageW - signatureLineWidth) / 2;
-        doc.line(signatureLineX, y, signatureLineX + signatureLineWidth, y); y += 4;
-        
-        doc.text(socioNome, pageW / 2, y, { align: 'center' });
-    
-        doc.save(`recibo_prolabore_${socioNome.split(' ')[0]}_${mesReferencia.replace('/', '-')}.pdf`);
-        
-        // Mostrar toast de sucesso
-        notify.success(`Recibo de ${socioNome} gerado com sucesso! 📄`);
+  const goTo = field => {
+    if (!COMPANY.includes(field) || companyOpen) { focusField(field); return; }
+    book.openCompany();
+    setTimeout(() => focusField(field));
+  };
+  const generate = async () => {
+    if (problems.length) { setRevealed(true); goTo(problems[0].field); return; }
+    setGenerating(true);
+    try {
+      const { saveReceiptPdf } = await import('../utils/receiptPdf');
+      saveReceiptPdf(receipt);
+      book.finish();
+      setRevealed(false);
     } catch (error) {
-        console.error('Erro ao gerar PDF:', error);
-        notify.error(`Erro ao gerar PDF: ${error.message || 'Tente novamente'}`);
-    }
-    };
+      console.error('Erro ao gerar o recibo:', error);
+      toast.error('Não foi possível gerar o PDF. Tente de novo.');
+    } finally { setGenerating(false); }
+  };
+  const startOver = () => { setRevealed(false); book.startOver(); };
+  const track = event => setActive(event.type === 'blur' ? '' : event.target.closest('[data-field]')?.dataset.field || '');
+  const pickSlot = event => { const slot = event.target.closest('[data-slot]'); if (slot) goTo(slot.dataset.slot); };
 
-    const brutoValue = parseFloat(prolaboreBruto) || 0;
-    const totalDescontos = calculatedTaxes.inss.valor + calculatedTaxes.ir.valor;
-    const liquidoValue = calculatedTaxes.liquido;
-
-    const percentualDescontos = brutoValue > 0 ? (totalDescontos / brutoValue) * 100 : 0;
-    const percentualLiquido = brutoValue > 0 ? (liquidoValue / brutoValue) * 100 : 0;
-    
-    const anoReferencia = getAnoFromMesReferencia(mesReferencia);
-    const { salarioMinimo: salarioMinimoRef, tetoInss: tetoInssRef } = getTaxParamsForYear(anoReferencia);
-
-    const suggestions = [
-        { label: '1 Salário Mínimo', value: salarioMinimoRef.toFixed(2) },
-        { label: 'R$ 2.000', value: '2000.00' },
-        { label: 'R$ 5.000', value: '5000.00' },
-        { label: 'Teto INSS', value: tetoInssRef.toFixed(2) },
-    ];
-
-    // Calcular campos preenchidos
-    const filledFields = [
-        empresaNome,
-        empresaCnpj,
-        socioNome,
-        prolaboreBruto > 0,
-        empresaEndereco,
-        empresaCidade,
-        empresaCep
-    ].filter(Boolean).length;
-    const totalFields = 7;
-    const progressPercentage = (filledFields / totalFields) * 100;
-
-    return (
-        <div id="receipt-view" className="mx-auto max-w-[1600px] px-3 pb-6 pt-3 lg:px-7 lg:pb-7 lg:pt-4 compact:px-4 compact:pt-3">
-                <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1.7fr)_minmax(20rem,1fr)]">
-                    {/* Coluna Principal - Inputs e Resultados */}
-                    <main className="min-w-0 overflow-hidden rounded-xl bg-white">
-                        <FormSection title="Entrada" description="Valor bruto do pró-labore" columns={1}>
-                            <div>
-                                <label htmlFor="prolabore-bruto" className="mb-1.5 block text-[13px] font-medium text-slate-700">Pró-labore Bruto</label>
-                                <div className="relative max-w-md">
-                                    <span className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-4 text-xl text-slate-500">R$</span>
-                                    <input
-                                        type="number"
-                                        step="0.01"
-                                        id="prolabore-bruto"
-                                        ref={prolaboreInputRef}
-                                        className={`app-control block w-full rounded-lg border bg-white py-3 pl-14 pr-4 text-3xl font-semibold tabular-nums text-slate-900 outline-none transition ${inputError ? 'border-red-400 focus:ring-2 focus:ring-red-200' : 'border-slate-300 focus:border-primary focus:ring-2 focus:ring-primary/20'}`}
-                                        value={prolaboreBruto}
-                                        onChange={handleProlaboreChange}
-                                        placeholder="3000.00"
-                                    />
-                                </div>
-                                {inputError && (
-                                    <div className="mt-2 flex items-center gap-2 text-sm text-red-700">
-                                        <AlertCircle size={14} aria-hidden="true" />
-                                        <p>{inputError}</p>
-                                    </div>
-                                )}
-                            </div>
-                            <div>
-                                <p className="mb-1.5 text-[13px] font-medium text-slate-700">Sugestões Rápidas</p>
-                                <div className="flex flex-wrap gap-2">
-                                    {suggestions.map(s => <Button key={s.label} size="sm" variant="secondary" onClick={() => handleSuggestionClick(s.value)}>{s.label}</Button>)}
-                                </div>
-                            </div>
-                        </FormSection>
-
-                        <FormSection title="Cálculos" description="Resultado líquido" columns={1}>
-                            <div>
-                                <p className="text-sm text-slate-600">Líquido a Receber</p>
-                                <p className="mt-0.5 break-words text-4xl font-semibold tabular-nums tracking-[-0.02em] text-primary font-wide">R$ {formatarMoeda(liquidoValue)}</p>
-
-                                {/* Barra: impostos e líquido */}
-                                <div className="mt-4 flex h-2 gap-0.5 overflow-hidden rounded bg-slate-100">
-                                    <div className="h-full bg-primary transition-all duration-300" style={{ width: `${percentualLiquido}%` }} />
-                                    <div className="h-full bg-slate-400 transition-all duration-300" style={{ width: `${percentualDescontos}%` }} />
-                                </div>
-                                <div className="mt-2 flex justify-between text-xs tabular-nums text-slate-600">
-                                    <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-sm bg-primary" /> Líquido {percentualLiquido.toFixed(1)}%</span>
-                                    <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-sm bg-slate-400" /> Impostos {percentualDescontos.toFixed(1)}%</span>
-                                </div>
-                            </div>
-
-                            {brutoValue > 0 && !inputError && (
-                                <dl className="divide-y divide-slate-100 text-sm">
-                                    {[[`INSS (${calculatedTaxes.inss.aliquotaEfetiva.toFixed(2)}%)`, calculatedTaxes.inss.valor], [`IRRF (${calculatedTaxes.ir.aliquota.toFixed(2)}%)`, calculatedTaxes.ir.valor]].map(([label, value]) => (
-                                        <div key={label} className="flex justify-between gap-4 py-2"><dt className="text-slate-600">{label}</dt><dd className="tabular-nums text-slate-900">{formatarMoeda(value)}</dd></div>
-                                    ))}
-                                    <div className="flex justify-between gap-4 py-2 font-semibold text-slate-900"><dt>Total de Descontos</dt><dd className="tabular-nums">{formatarMoeda(totalDescontos)}</dd></div>
-                                </dl>
-                            )}
-                        </FormSection>
-
-                        {/* Dados adicionais */}
-                        <details open={isEditingEmitter} onToggle={(e) => setIsEditingEmitter(e.currentTarget.open)} className="group border-t border-slate-100">
-                                <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-3 px-4 text-base font-semibold text-slate-900 font-wide focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/40 sm:px-6 [&::-webkit-details-marker]:hidden">
-                                    Dados do Emissor e Sócio
-                                    <span className="flex items-center gap-1.5 text-sm text-primary [font-stretch:100%]">{isEditingEmitter ? 'Fechar' : 'Editar'}<ChevronDown size={16} aria-hidden="true" className="transition-transform group-open:rotate-180" /></span>
-                                </summary>
-                                <div className="px-4 pb-6 pt-2 sm:px-6">
-                                        <div>
-                                        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                                            <div className="md:col-span-2">
-                                                <ModernInput id="empresa-nome" label="Nome da Empresa" Icon={Building} value={empresaNome} onChange={handleEmpresaNomeChange} placeholder="Razão Social" />
-                                            </div>
-                                            <div>
-                                                <label htmlFor="empresa-cnpj" className="mb-1.5 block text-[13px] font-medium text-slate-700">CNPJ</label>
-                                                <div className="flex gap-2">
-                                                    <ModernInput id="empresa-cnpj" Icon={Building} value={empresaCnpj} onChange={handleEmpresaCnpjChange} placeholder="00.000.000/0000-00" disabled={isCnpjLoading} maxLength={24}
-                                                        aria-describedby={cnpjSearchError ? 'empresa-cnpj-erro' : undefined} className="min-w-0 flex-1" />
-                                                    <Button
-                                                        onClick={handleCnpjSearch}
-                                                        loading={isCnpjLoading}
-                                                        loadingLabel="Buscando…"
-                                                        aria-label="Buscar CNPJ"
-                                                        variant="primarySoft"
-                                                        className="h-11"
-                                                    >
-                                                        <Search size={16} aria-hidden="true" /> Buscar
-                                                    </Button>
-                                                </div>
-                                                {cnpjSearchError && <p id="empresa-cnpj-erro" role="alert" className="mt-2 text-xs leading-5 text-red-700">{cnpjSearchError}</p>}
-                                            </div>
-                                             <div>
-                                                <ModernInput id="socio-nome" label="Nome do Sócio" Icon={User} value={socioNome} onChange={handleSocioNomeChange} placeholder="Nome completo" />
-                                            </div>
-                                            <div>
-                                                <ModernInput id="socio-funcao" label="Função" Icon={User} value={socioFuncao} onChange={handleSocioFuncaoChange} placeholder="Sócio Administrador" />
-                                            </div>
-                                            <div>
-                                                <ModernInput id="mes-referencia" label="Mês de Referência" Icon={Calendar} value={mesReferencia} onChange={handleMesReferenciaChange} placeholder="Janeiro/2025" />
-                                            </div>
-                                            <div className="md:col-span-2">
-                                                <ModernInput id="empresa-endereco" label="Endereço" Icon={MapPin} value={empresaEndereco} onChange={handleEmpresaEnderecoChange} disabled={Boolean(foundAddress?.endereco)} placeholder="Rua, número" />
-                                                {foundAddress?.endereco && <p className="mt-1 text-xs text-slate-500">Preenchido automaticamente</p>}
-                                            </div>
-                                            <div>
-                                                <ModernInput id="empresa-cep" label="CEP" Icon={MapPin} value={empresaCep} onChange={handleEmpresaCepChange} disabled={Boolean(foundAddress?.cep)} placeholder="00000-000" />
-                                                {foundAddress?.cep && <p className="mt-1 text-xs text-slate-500">Preenchido automaticamente</p>}
-                                            </div>
-                                            <div>
-                                                <ModernInput id="empresa-cidade" label="Cidade/UF" Icon={Building2} value={empresaCidade} onChange={handleEmpresaCidadeChange} disabled={Boolean(foundAddress?.cidade)} placeholder="São Paulo / SP" />
-                                                {foundAddress?.cidade && <p className="mt-1 text-xs text-slate-500">Preenchido automaticamente</p>}
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
-                        </details>
-
-                        <footer className="flex flex-col gap-4 border-t border-slate-100 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
-                            {/* Quanto falta para liberar o recibo */}
-                            {filledFields < totalFields ? (
-                                <div className="min-w-0 flex-1 sm:max-w-sm">
-                                    <div className="mb-1.5 flex items-center justify-between text-xs text-slate-600">
-                                        <span>Progresso do Formulário</span>
-                                        <span className="font-semibold tabular-nums text-slate-900">{filledFields}/{totalFields} campos</span>
-                                    </div>
-                                    <div className="h-1.5 w-full overflow-hidden rounded bg-slate-200">
-                                        <div className="h-full bg-primary transition-all duration-500" style={{ width: `${progressPercentage}%` }} />
-                                    </div>
-                                </div>
-                            ) : <p className="text-sm text-slate-600">Todos os campos preenchidos.</p>}
-                            <Button id="generate-pdf-btn" onClick={handleGeneratePdf} disabled={!isFormValid} size="lg">
-                                <FileDown size={18} aria-hidden="true" />
-                                Gerar Recibo em PDF
-                            </Button>
-                        </footer>
-                    </main>
-
-                    {/* Prévia: aparece quando já há dados para mostrar */}
-                    <aside className="min-w-0 lg:sticky lg:top-4" aria-label="Prévia do recibo">
-                        {filledFields >= 3 ? (
-                            <div>
-                                <p className="mb-2 text-xs text-slate-600">Atualizado em tempo real</p>
-                                <ReceiptPreview
-                                    empresaNome={empresaNome}
-                                    empresaCnpj={empresaCnpj}
-                                    empresaEndereco={empresaEndereco}
-                                    empresaCidade={empresaCidade}
-                                    empresaCep={empresaCep}
-                                    socioNome={socioNome}
-                                    socioFuncao={socioFuncao}
-                                    mesReferencia={mesReferencia}
-                                    calculatedTaxes={calculatedTaxes}
-                                    prolaboreBruto={prolaboreBruto}
-                                />
-                            </div>
-                        ) : (
-                            <p className="rounded-xl border border-dashed border-slate-300 px-6 py-10 text-center text-sm leading-6 text-slate-600">A prévia do recibo aparece aqui conforme você preenche os dados do emissor e do sócio.</p>
-                        )}
-                    </aside>
-                </div>
-        </div>
-    );
-};
-
-export default ReceiptGenerator;
+  return <ContractFormContext.Provider value={form}>
+    <Band tabs={<BandTitle title="Recibos" description="Pró-labore em PDF, com INSS e imposto de renda calculados." />}
+      actions={<>
+        <YearStepper value={receipt.mes} onChange={book.setMonth} />
+        {hasReceiptContent(receipt) && <Button variant="bandSoft" onClick={startOver} aria-label="Começar outro recibo" className="max-lg:ml-auto max-lg:h-11 max-lg:w-11 max-lg:px-0 lg:order-first"><FilePlus2 size={17} aria-hidden="true" /><span className="max-lg:hidden">Começar outro</span></Button>}
+      </>}>
+      <MonthStrip value={receipt.mes} onChange={book.setMonth} />
+    </Band>
+    <div className="receipt-book" data-torn={done || undefined}>
+      <div className="receipt-stub" onFocus={track} onBlur={() => setActive('')}>
+        <CompanyPart receipt={receipt} lookup={book.lookup} open={companyOpen} onOpen={() => goTo('empresa')} onChange={book.change} onCnpj={book.setCnpj} onFind={book.findCompany} />
+        <PartnerPart receipt={receipt} onChange={book.change} />
+        <AmountPart receipt={receipt} amounts={amounts} onChange={book.change} />
+        {book.draftFailed && <p role="alert" className="mt-5 text-[13px] leading-5 text-amber-700">Este navegador não deixou guardar o recibo: gere o PDF antes de sair.</p>}
+      </div>
+      <section aria-label="Recibo" className="receipt-slip" onClick={pickSlot}><div className="slip-text"><ReceiptPaper receipt={receipt} amounts={amounts} /></div></section>
+    </div>
+    <ReceiptBar problems={problems} month={receipt.mes} done={done} generating={generating} onNext={() => goTo(problems[0].field)} onGenerate={generate} />
+  </ContractFormContext.Provider>;
+}
