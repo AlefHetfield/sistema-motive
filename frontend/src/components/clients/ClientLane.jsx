@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ChevronRight } from 'lucide-react';
 import { NO_SIGNED_STAGE_LABEL } from '../../utils/signedStage';
-import { clientTab, daysLabel, doneSegments, nextStage, pathState, pathStep, SCALES, stageDays } from '../../utils/clientPath';
+import { clientTab, daysLabel, daysMatter, doneSegments, nextStage, pathState, pathStep, SCALES, stageDays } from '../../utils/clientPath';
 import StageButton from './StageButton';
 import StageMenu from './StageMenu';
 
@@ -17,9 +17,10 @@ export function MiniLane({ client }) {
 
 /**
  * A barra de um cliente na escala da régua. A ponta é a etapa atual: arrastar muda de etapa, clicar mostra todas. Depois da
- * ponta fica a próxima etapa (um clique avança) ou, quando falta só assinar, "Concluir".
+ * ponta fica a próxima etapa (um clique avança) ou, quando falta só assinar, "Concluir". `allDays`: o tempo na etapa à vista em
+ * todas as linhas; sem isso, o que é recente só aparece com o mouse.
  */
-export default function ClientLane({ client, onStage, onFinish, note = null }) {
+export default function ClientLane({ client, onStage, onFinish, note = null, allDays = false }) {
   const scale = SCALES[clientTab(client)];
   const step = pathStep(client);
   const state = pathState(client);
@@ -75,8 +76,7 @@ export default function ClientLane({ client, onStage, onFinish, note = null }) {
 
   const label = dragging ? (shown === scale.end ? 'Concluir o processo' : scale.steps[shown] || NO_SIGNED_STAGE_LABEL) : null;
   return <div ref={laneRef} className="lane" data-state={state} data-dragging={dragging || undefined} style={{ '--units': scale.units }}>
-    {scale.phases.map(phase => <i key={phase.label} aria-hidden="true" className="lane-line" style={{ '--at': phase.from }} />)}
-    {scale.end !== null && <i aria-hidden="true" className="lane-line" style={{ '--at': scale.end }} />}
+    {[...scale.phases.map(phase => phase.from), scale.end].filter(at => at !== null && at > shown + 1).map(at => <i key={at} aria-hidden="true" className="lane-mark" style={{ '--at': at }} />)}
     {doneSegments(clientTab(client), shown).map(({ from, to }) => <span key={from} aria-hidden="true" className="lane-done" style={span(from, to)} />)}
     {shown >= 0 && (movable
       ? <button ref={tipRef} type="button" tabIndex={-1} aria-hidden="true" title="Arraste para mudar de etapa" className="lane-tip" style={span(shown, shown === scale.end ? scale.units : shown + 1)} onPointerDown={down} onPointerMove={move} onPointerUp={drop} onPointerCancel={() => { grab.current = null; setTarget(null); }} onClick={click} />
@@ -87,7 +87,7 @@ export default function ClientLane({ client, onStage, onFinish, note = null }) {
     <div className="lane-label" data-side={shown >= scale.steps.length / 2 ? 'end' : 'start'} style={span(Math.max(0, shown), Math.min(scale.units, Math.max(0, shown) + 1))}>
       {dragging ? <strong className="font-semibold text-primary">{label}</strong> : <>
         <StageButton client={client} onStage={onStage} />
-        {note || (days !== null && <span className={state === 'alert' ? 'font-semibold text-amber-700' : 'text-slate-600'}>{daysLabel(days)}</span>)}
+        {note || (days !== null && <span data-quiet={allDays || daysMatter(client) ? undefined : ''} className={`lane-days ${state === 'alert' ? 'font-semibold text-amber-700' : 'text-slate-600'}`}>{daysLabel(days)}</span>)}
       </>}
     </div>
   </div>;

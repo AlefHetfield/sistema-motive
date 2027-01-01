@@ -169,6 +169,7 @@ export default function Clients() {
   const moveGroup = (client, status, place) => ({ kind: 'confirm', title: place.title, message: place.message, confirmText: place.action, confirmColor: 'orange', onConfirm: () => change(client, { status }, { message: place.done, failure: 'Não deu certo' }) });
   const actions = {
     open: client => layers.open(client.id),
+    inform: (client, field) => layers.open(client.id, field),
     edit: client => layers.edit(client.id),
     property: id => layers.openDialog({ kind: 'property', propertyId: id }),
     stage: moveTo, pay, notes, fill, resume,
@@ -243,7 +244,7 @@ export default function Clients() {
       action={filtering ? <Button variant="secondary" onClick={clear}>Limpar tudo</Button> : tab === 'active' && <Button onClick={layers.create}>Novo cliente</Button>} />}
     {loaded && order.length > 0 && <><div className="flex-1" /><ClientTotals shown={order.length} total={shown.total} totals={totals} commission={commission} onReport={report} onPending={filters.venda === NEEDS_COMMISSION ? undefined : () => { settle(); setFilters(current => ({ ...current, venda: NEEDS_COMMISSION })); }} /></>}
 
-    {openClient && <ClientSheet client={openClient} clients={list} place={place} tab={layers.part} onTab={layers.showPart} mobile={mobile} showMoney={showMoney} isAdmin={isAdmin} actions={actions} onClose={layers.closeClient} />}
+    {openClient && <ClientSheet client={openClient} clients={list} place={place} tab={layers.part} field={layers.field} onTab={layers.showPart} mobile={mobile} showMoney={showMoney} isAdmin={isAdmin} actions={actions} onClose={layers.closeClient} />}
     {loaded && (layers.isNew || editing) && <ClientForm key={editing?.id || 'new'} client={editing} draft={editing ? null : layers.lead} clients={list} onSave={submit} onClose={layers.closeForm} onUnsaved={layers.setUnsaved} onOpenClient={client => layers.formToClient(client.id)} />}
     {dialog?.kind === 'finish' && <CompleteProcessModal client={dialog.client} onClose={layers.closeDialog} onConfirm={finish} />}
     {dialog?.kind === 'pause' && <PauseClientModal client={dialog.client} onClose={layers.closeDialog} onConfirm={pause} />}

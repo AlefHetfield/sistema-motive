@@ -5,7 +5,7 @@ import { shortMoney as money } from '../../utils/clientFormat';
 import { CLIENT_STATUS_PHASES } from '../../utils/clientStatus';
 import { daysLabel, pathState, stageDays } from '../../utils/clientPath';
 import ClientMenu from './ClientMenu';
-import { NewBadge, WaitNote } from './ClientRows';
+import { NewBadge, Place, WaitNote } from './ClientRows';
 
 const SIGN = '__assinar';
 
@@ -17,8 +17,8 @@ function CardFace({ client, showMoney, actions, dragged = false }) {
       <div className="min-w-0 flex-1">
         <p className="flex min-w-0 items-center gap-2">{actions
           ? <button type="button" onClick={() => actions.open(client)} className="min-w-0 truncate rounded text-left text-sm font-semibold leading-5 text-slate-900 after:absolute after:inset-0 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">{client.nome || 'Cliente sem nome'}</button>
-          : <span className="truncate text-sm font-semibold leading-5 text-slate-900">{client.nome}</span>}<NewBadge client={client} /></p>
-        <p className="truncate text-[13px] leading-5 text-slate-600">{client.imovel || 'Imóvel não informado'}</p>
+          : <span className="truncate text-sm font-semibold leading-5 text-slate-900">{client.nome}</span>}</p>
+        <p className="flex min-w-0 items-center gap-2 text-[13px] leading-5 text-slate-600"><Place client={client} actions={actions} className="z-10" /><NewBadge client={client} /></p>
       </div>
       {actions && <div className="relative z-10 -my-1.5"><ClientMenu client={client} actions={actions} /></div>}
     </div>

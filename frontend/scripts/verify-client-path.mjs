@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { ACTIVE_CLIENT_STATUSES } from '../src/utils/clientStatus.js';
 import { stalledCount } from '../src/utils/clientStatusAge.js';
 import { SIGNED_STAGES } from '../src/utils/signedStage.js';
-import { clientTab, daysLabel, doneSegments, nextStage, pathState, pathStep, phaseAt, resumeLabel, SCALES, stageDays, stageFields, stageName, stagePatch, stageStays } from '../src/utils/clientPath.js';
+import { clientTab, daysLabel, daysMatter, doneSegments, nextStage, pathState, pathStep, phaseAt, resumeLabel, SCALES, stageDays, stageFields, stageName, stagePatch, stageStays } from '../src/utils/clientPath.js';
 import { clientTotals, clientView, EMPTY_FILTERS, filterOptions, groupByMonth, NEEDS_COMMISSION, NO_STAGE, paymentText, sameCpf, sortClients, sortsFor, tabCounts } from '../src/utils/clientList.js';
 import { isValidCPF } from '../src/utils/cpf.js';
 import { maskMoney, moneyFromNumber, parseMoney } from '../src/utils/moneyInput.js';
@@ -90,6 +90,14 @@ test('a retomada avisa quando chega o dia', () => {
   assert.deepEqual(label('2026-12-31'), { text: 'Retomar hoje', due: true });
   assert.deepEqual(label('2026-12-20'), { text: 'Retomada atrasada, era 20/12/2026', due: true });
   assert.equal(label(null).due, false);
+});
+
+test('os dias na etapa só se mostram sozinhos a partir do terceiro, ou quando o cliente pede atenção', () => {
+  const shown = (status, days, more) => daysMatter(client(status, { statusSince: ago(days), ...more }), now);
+  assert.deepEqual([0, 1, 2, 3, 9].map(days => shown('Aprovado', days)), [false, false, false, true, true]);
+  assert.equal(shown('Inconforme', 0), true);
+  assert.equal(shown('Assinado-Movido', 0, { etapaPosAssinatura: 'Exigência', etapaPosAssinaturaEm: ago(0) }), true);
+  assert.equal(daysMatter({ status: 'Aprovado' }, now), false, 'sem data, não há o que mostrar');
 });
 
 test('o histórico diz quanto tempo o cliente ficou em cada etapa', () => {

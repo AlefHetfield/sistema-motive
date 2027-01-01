@@ -68,6 +68,11 @@ export function pathState(client, now = new Date()) {
   return isStalledClient(client, now) || SETBACKS[client.status] ? 'alert' : 'moving';
 }
 
+// Um ou dois dias na etapa é o normal: dito em toda linha, esconde quem está parado.
+const DAYS_THAT_MATTER = 3;
+/** Se a lista mostra o tempo na etapa sem ninguém pedir. */
+export const daysMatter = (client, now = new Date()) => pathState(client, now) === 'alert' || stageDays(client, now) >= DAYS_THAT_MATTER;
+
 /** Os trechos já percorridos, um por fase, até a etapa atual (que fica de fora: ela é a ponta da barra). */
 export const doneSegments = (tab, step) => SCALES[tab].phases
   .filter(phase => phase.from < step)

@@ -1,7 +1,7 @@
 // Os nomes dos clientes no padrão, na API de verdade: ao salvar e, uma vez, nos que já estavam cadastrados.
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
-import { nameFixes, standardizeClientNames } from '../api/clientNames.js';
+import { clientFixes, standardizeClientNames } from '../api/clientNames.js';
 import { startLocalApi } from './support/localApi.mjs';
 
 let api;
@@ -24,7 +24,7 @@ after(() => api?.stop());
 
 test('a lista de correções traz só quem muda', () => {
   const list = [{ id: 1, nome: 'ZECA EXEMPLO' }, { id: 2, nome: 'Ana Exemplo' }, { id: 3, nome: 'bia exemplo' }, { id: 4, nome: null }, { id: 5, nome: 'Caio  Exemplo ' }];
-  assert.deepEqual(nameFixes(list), [{ id: 1, from: 'ZECA EXEMPLO', to: 'Zeca Exemplo' }, { id: 3, from: 'bia exemplo', to: 'Bia Exemplo' }], 'Espaço a mais, que ninguém vê, não vira correção');
+  assert.deepEqual(clientFixes(list, 'nome'), [{ id: 1, from: 'ZECA EXEMPLO', to: 'Zeca Exemplo' }, { id: 3, from: 'bia exemplo', to: 'Bia Exemplo' }], 'Espaço a mais, que ninguém vê, não vira correção');
 });
 
 test('quem já estava cadastrado é acertado sem mexer na última alteração nem nos dias na etapa', async () => {

@@ -42,9 +42,9 @@ function Neighbours({ place }) {
 
 /**
  * A ficha. `place`: a posição na lista de onde ela foi aberta, para passar de um cliente a outro sem fechar. `tab`: a parte
- * aberta. No celular, só o nome e as ações ficam presos no alto; a régua e a etapa rolam junto com o resto.
+ * aberta; `field`: o campo que já abre para preencher. No celular, só o nome e as ações ficam presos no alto; a régua e a etapa rolam junto com o resto.
  */
-export default function ClientSheet({ client, clients, place, tab, onTab, mobile, showMoney, isAdmin, actions, onClose }) {
+export default function ClientSheet({ client, clients, place, tab, field, onTab, mobile, showMoney, isAdmin, actions, onClose }) {
   const topRef = useRef(null);
   // Outro cliente começa do alto.
   useEffect(() => { if (mobile) topRef.current?.parentElement?.scrollTo?.({ top: 0 }); }, [mobile, client.id]);
@@ -86,7 +86,7 @@ export default function ClientSheet({ client, clients, place, tab, onTab, mobile
       {tabs.map(([value, label, count]) => <button key={value} id={`client-tab-${value}`} type="button" role="tab" aria-selected={tab === value} aria-controls="client-panel" onClick={() => onTab(value)} className={`min-h-12 shrink-0 border-b-[3px] px-2 pt-[3px] text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary ${tab === value ? 'border-primary text-primary' : 'border-transparent text-slate-600 hover:text-slate-900'}`}>{label}{count > 0 && <span className="ml-1.5 font-normal tabular-nums">{count}</span>}</button>)}
     </div>
     <div id="client-panel" role="tabpanel" aria-labelledby={`client-tab-${tab}`}>
-      {tab === 'record' && <SheetRecord key={client.id} client={client} clients={clients} mobile={mobile} showMoney={showMoney} isAdmin={isAdmin} actions={actions} />}
+      {tab === 'record' && <SheetRecord key={client.id} client={client} clients={clients} field={field} mobile={mobile} showMoney={showMoney} isAdmin={isAdmin} actions={actions} />}
       {tab === 'documents' && <SheetDocuments key={client.id} client={client} contracts={contracts} simulations={simulations} />}
       {tab === 'tasks' && <div className="p-5 sm:px-6"><ClientTasks key={client.id} clientId={client.id} clientName={client.nome} /></div>}
       {tab === 'history' && <SheetHistory activities={activities} />}

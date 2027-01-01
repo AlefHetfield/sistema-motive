@@ -1,5 +1,7 @@
 import { NOT_IN_TRASH } from './clientTrash.js';
+import { cityName } from '../frontend/src/utils/cityName.js';
 import { clientName } from '../frontend/src/utils/clientName.js';
+import { propertyName } from '../frontend/src/utils/clientPlace.js';
 import { phoneDigits } from '../frontend/src/utils/leadOptions.js';
 import { formatClientCommission, getClientCommissionBreakdown, summarizeClientCommissions } from '../frontend/src/utils/clientCommission.js';
 
@@ -26,6 +28,8 @@ export function clientWriteData(body, user, current = {}) {
   delete data.excluidoEm;
   delete data.excluidoPor;
   if (typeof data.nome === 'string') data.nome = clientName(data.nome);
+  if (typeof data.imovel === 'string') data.imovel = propertyName(data.imovel);
+  if (typeof data.cidade === 'string') data.cidade = cityName(data.cidade);
   if (Object.hasOwn(data, 'telefone')) {
     const digits = typeof data.telefone === 'string' ? phoneDigits(data.telefone) : '';
     if (!digits && data.telefone !== null && data.telefone !== '') throw fail('WhatsApp: informe o número com DDD.');

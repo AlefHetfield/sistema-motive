@@ -23,14 +23,16 @@ import { createMarketRouter } from './marketOverview.js';
 import { createWeatherRouter } from './weather.js';
 import { lookupReceiptCompany } from './receiptCompany.js';
 import { createAuth, createSession, destroySession } from './auth.js';
-import { standardizeClientNames } from './clientNames.js';
+import { STANDARD_ACTIONS, standardizeClientNames, standardizeClientPlaces } from './clientNames.js';
 import { createClientTrashRouter, NOT_IN_TRASH, purgeExpiredClients, reportClients } from './clientTrash.js';
 import { withClientStatusSince } from './clientStatusAge.js';
 import { createContractListRouter } from './contractList.js';
 import { clientWriteData, presentClient, currentClientUser, createCommissionReportHandler, canAccessClients, requireClientAccess } from './clientCommission.js';
 import { withSignedStage } from './clientSignedStage.js';
 import { userLookupCache } from './userLookupCache.js';
+import { cityName } from '../frontend/src/utils/cityName.js';
 import { clientName } from '../frontend/src/utils/clientName.js';
+import { propertyName } from '../frontend/src/utils/clientPlace.js';
 
 // Configurar Prisma com pool de conexões para Vercel
 const prisma = new PrismaClient({
@@ -395,8 +397,8 @@ app.get('/api/activities/recent', requireRole('ADM', 'ASSISTENTE'), async (req, 
   try {
     const limit = parseInt(req.query.limit) || 9;
     const activities = await prisma.activityLog.findMany({
-      // Padronizar os nomes de muitos clientes de uma vez não pode tomar a lista inteira.
-      where: { action: { not: 'renamed' } },
+      // Padronizar muitos clientes de uma vez não pode tomar a lista inteira.
+      where: { action: { notIn: STANDARD_ACTIONS } },
       take: limit,
       orderBy: {
         createdAt: 'desc'
@@ -679,9 +681,9 @@ app.post('/api/contracts/from-new-client', requireAuth, resolveClientUser, requi
         data: {
           nome: clientName(buyer.nome),
           cpf: cpfFormatted,
-          imovel: contractData.imovel.endereco || contractData.imovel.descricao,
+          imovel: propertyName(contractData.imovel.endereco || contractData.imovel.descricao),
           matricula: contractData.imovel.matricula || null,
-          cidade: contractData.contrato.cidade,
+          cidade: cityName(contractData.contrato.cidade),
           valorFinanciado: contractData.valores.financiamento,
           status: 'Documentação Recebida',
           ultimoUsuarioAlteracao: req.user.nome,
@@ -1270,10 +1272,13 @@ app.listen(PORT, () => {
   } else {
     console.log('⏸️ Relatórios automáticos desligados neste servidor (DISABLE_REPORT_CRONS=true).');
   }
-  // Clientes cadastrados antes do padrão dos nomes. Depois da primeira vez, não há o que mudar.
+  // Clientes cadastrados antes do padrão dos nomes, dos imóveis e das cidades. Depois da primeira vez, não há o que mudar.
   if (process.env.NODE_ENV !== 'test') {
     standardizeClientNames(prisma)
       .then(count => { if (count) console.log(`Nomes de clientes postos no padrão: ${count}`); })
       .catch(err => console.error('Erro ao padronizar os nomes dos clientes:', err.code || err.name));
+    standardizeClientPlaces(prisma)
+      .then(count => { if (count) console.log(`Imóveis e cidades de clientes postos no padrão: ${count}`); })
+      .catch(err => console.error('Erro ao padronizar os imóveis e as cidades dos clientes:', err.code || err.name));
   }
 });

@@ -73,12 +73,12 @@ function Commission({ client }) {
   </div>;
 }
 
-/** A primeira aba da ficha: o que se consulta todo dia. O que falta se preenche aqui mesmo. `clients`: de onde vêm os nomes já usados. */
-export default function SheetRecord({ client, clients, mobile, showMoney, isAdmin, actions }) {
+/** A primeira aba da ficha: o que se consulta todo dia. O que falta se preenche aqui mesmo. `clients`: de onde vêm os nomes já usados; `field`: o campo que já começa aberto. */
+export default function SheetRecord({ client, clients, field, mobile, showMoney, isAdmin, actions }) {
   const final = clientTab(client) !== 'active';
   const names = useMemo(() => Object.fromEntries(['responsavel', 'corretor', 'cidade', 'agencia'].map(key => [key, filterOptions(clients, key)])), [clients]);
   const fill = patch => actions.fill(client, patch);
-  const fact = (name, label, more) => <FillFact client={client} name={name} label={label} names={names[name]} onSave={fill} {...more}>{more?.children ?? client[name]}</FillFact>;
+  const fact = (name, label, more) => <FillFact client={client} name={name} label={label} names={names[name]} start={field === name} onSave={fill} {...more}>{more?.children ?? client[name]}</FillFact>;
   const phone = formatPhone(client.telefone);
   const cpf = formatCPF(client.cpf);
   const repeated = value => { const [other] = sameCpf(clients, value, client.id); return other && `${other.nome} já tem este CPF.`; };

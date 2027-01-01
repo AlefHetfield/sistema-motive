@@ -5,13 +5,13 @@ const NUMERALS = ['ii', 'iii', 'iv'];
 const WORDS = /[\p{L}\p{M}]+/gu;
 const HAS_LETTER = /\p{L}/u;
 // "Ana" já está certa, e "McDonald" fica como alguém escreveu.
-const CHOSEN = /^\p{Lu}\p{M}*\p{Ll}/u;
+export const CHOSEN = /^\p{Lu}\p{M}*\p{Ll}/u;
 
-const lower = text => text.toLocaleLowerCase('pt-BR');
-const upper = text => text.toLocaleUpperCase('pt-BR');
+export const lower = text => text.toLocaleLowerCase('pt-BR');
+export const upper = text => text.toLocaleUpperCase('pt-BR');
 
 // Uma palavra sozinha no meio do nome: "MARIA E SILVA" tem o "e", mas "MARIA E. SILVA" e "D'ÁVILA" não.
-const inTheMiddle = (text, start, end) => /\s/.test(text[start - 1] || '') && /\s/.test(text[end] || '') && HAS_LETTER.test(text.slice(0, start)) && HAS_LETTER.test(text.slice(end));
+export const inTheMiddle = (text, start, end) => /\s/.test(text[start - 1] || '') && /\s/.test(text[end] || '') && HAS_LETTER.test(text.slice(0, start)) && HAS_LETTER.test(text.slice(end));
 
 /** O nome no padrão. Cada palavra é vista sozinha: "ana EXEMPLO de Souza" vira "Ana Exemplo de Souza". */
 export function clientName(value) {

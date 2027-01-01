@@ -28,11 +28,13 @@ Este é um CRM imobiliário full-stack com:
 ## Fluxo de Dados Cliente
 
 **Criar/Editar Cliente:**
-1. Formulário em [ClientForm.jsx](frontend/src/components/clients/ClientForm.jsx), aberto pela página [Clients.jsx](frontend/src/pages/Clients.jsx); o que falta também se preenche na ficha ([FillFact.jsx](frontend/src/components/clients/FillFact.jsx)), que grava só aquele campo
+1. Formulário em [ClientForm.jsx](frontend/src/components/clients/ClientForm.jsx), aberto pela página [Clients.jsx](frontend/src/pages/Clients.jsx); o que falta também se preenche na ficha ([FillFact.jsx](frontend/src/components/clients/FillFact.jsx)), que grava só aquele campo. "Informar valor" e "Informar imóvel", na lista, abrem a ficha nesse campo (`field`, em [useClientLayers.js](frontend/src/hooks/useClientLayers.js))
 2. POST/PUT em `/api/clients` ou `/api/clients/:id` (veja [api/server.js](api/server.js))
 3. Grava `ultimoUsuarioAlteracao` do user logado
 4. Cria `ActivityLog` automático (action: `created`/`updated`/`status_changed`)
 5. A lista muda na hora e volta atrás se o servidor recusar ([useClients.js](frontend/src/hooks/useClients.js))
+
+**Nome, imóvel e cidade do cliente no padrão:** o servidor acerta ao salvar (`clientWriteData`), e o formulário já mostra ao sair do campo: [clientName.js](frontend/src/utils/clientName.js), [clientPlace.js](frontend/src/utils/clientPlace.js) (códigos, siglas e blocos ficam em maiúsculas; textos com mais de 120 letras não mudam) e [cityName.js](frontend/src/utils/cityName.js) (acentos da lista de municípios do Simulador, sem "/SP"). Quem já estava cadastrado é acertado quando a API inicia ([clientNames.js](api/clientNames.js)), com o valor de antes no histórico.
 
 **WhatsApp do cliente:** `telefone`, só os números com DDD (`phoneDigits`, em [leadOptions.js](frontend/src/utils/leadOptions.js)); o servidor recusa número sem DDD. Quem vem de Interessados já chega com ele. Na ficha, tocar no número abre a conversa.
 

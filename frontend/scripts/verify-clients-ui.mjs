@@ -256,6 +256,65 @@ run('no toque, abrir um menu não mexe no foco, para o teclado não abrir nem fe
   assert.ok(!menu() && page.drawer('client-sheet'));
 });
 
+// O tempo na etapa que só aparece com o mouse na linha.
+const quiet = (page, name) => page.lane(name).querySelector('[data-quiet]')?.textContent;
+
+run('o tempo na etapa fica discreto até o segundo dia, menos na ordem por tempo', {}, async page => {
+  assert.equal(quiet(page, 'Ana'), 'há 1 dia');
+  assert.equal(quiet(page, 'Bento'), undefined);
+  await page.click('Ordenar: Mais perto da assinatura');
+  await page.click('Há mais tempo na etapa');
+  assert.equal(quiet(page, 'Ana'), undefined);
+  assert.match(page.lane('Ana').textContent, /há 1 dia/);
+});
+
+run('no celular, a lista só diz o tempo que importa, e a ficha diz sempre', { mobile: true }, async page => {
+  assert.doesNotMatch(page.row('Ana').textContent, /há 1 dia/);
+  assert.match(page.row('Bento').textContent, /há 18 dias/);
+  await page.click('Ana Exemplo');
+  assert.match(page.drawer('client-sheet').textContent, /há 1 dia/);
+});
+
+run('"Informar valor" abre a ficha já no campo, e a lista mostra o que foi salvo', { clients: [client('Ana Exemplo', 'Aprovado', { valorFinanciado: null, imovel: 'CA0001' })], before: ['/dashboard'] }, async page => {
+  const input = () => page.drawer('client-sheet').querySelector('input[aria-label="Valor financiado"]');
+  await page.click('Informar valor de Ana Exemplo');
+  assert.equal(page.place(), '/clients?client=' + page.page.database[0].id);
+  assert.ok(document.activeElement === input());
+  await page.type(input(), '25000000');
+  await page.submit(input().closest('form'));
+  assert.equal(page.writes.at(-1).valorFinanciado, 250000);
+  assert.match(page.row('Ana').textContent, /R\$\s250\.000/);
+  await page.click(page.tab('Documentos'));
+  await page.click(page.tab('Ficha'));
+  assert.equal(input(), null, 'preenchido, o campo não abre de novo');
+  await page.back();
+  assert.equal(page.place(), '/clients');
+  await page.click('Ana Exemplo');
+  assert.equal(input(), null);
+});
+
+run('"Informar imóvel" abre a escolha do imóvel; outro cliente da ficha abre sem campo nenhum', {}, async page => {
+  const choice = () => page.drawer('client-sheet').querySelector('[aria-label="Origem do imóvel"]');
+  assert.match(page.row('Ana').textContent, /Informar imóvel\s*em Sumaré/);
+  assert.equal(page.labelled('Informar imóvel de Bento Exemplo'), undefined, 'quem já tem imóvel não precisa');
+  await page.click('Informar imóvel de Caio Exemplo');
+  assert.ok(choice());
+  await page.click('Próximo cliente');
+  await page.click('Próximo cliente');
+  assert.equal(document.querySelector('#client-sheet-title').textContent, 'Ana Exemplo');
+  assert.equal(choice(), null);
+});
+
+run('quem não vê valores não é chamado a informar o valor', { role: 'ASSISTENTE', clients: [client('Ana Exemplo', 'Aprovado', { valorFinanciado: null })] }, async page => {
+  assert.equal(page.labelled('Informar valor de Ana Exemplo'), undefined);
+  assert.ok(page.labelled('Informar imóvel de Ana Exemplo'));
+});
+
+run('no Quadro, "Informar imóvel" também abre a ficha no campo', { view: 'board' }, async page => {
+  await page.click('Informar imóvel de Ana Exemplo');
+  assert.ok(page.drawer('client-sheet').querySelector('[aria-label="Origem do imóvel"]'));
+});
+
 run('as observações se escrevem na ficha', {}, async page => {
   await page.click('Ana Exemplo');
   await page.click('Escrever');

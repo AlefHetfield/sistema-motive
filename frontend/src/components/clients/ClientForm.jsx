@@ -58,6 +58,14 @@ export default function ClientForm({ client = null, draft = null, clients = [], 
 
   useUnsaved(onUnsaved, form);
 
+  // A lista de municípios é grande e só é baixada aqui. Sem ela, o servidor acerta a cidade ao salvar.
+  const fixCity = async () => {
+    if (!form.cidade.trim()) return;
+    const { cityName } = await import('../../utils/cityName').catch(() => ({}));
+    const city = cityName?.(form.cidade) || form.cidade;
+    if (city !== form.cidade) setForm(current => (current.cidade === form.cidade ? { ...current, cidade: city } : current));
+  };
+
   const names = useMemo(() => {
     const brokers = filterOptions([{ corretor: 'Vânia' }, ...clients], 'corretor').filter(name => !isVaniaBroker(name));
     return { corretor: ['Vânia', ...brokers], responsavel: filterOptions(clients, 'responsavel'), cidade: filterOptions(clients, 'cidade') };
@@ -135,7 +143,7 @@ export default function ClientForm({ client = null, draft = null, clients = [], 
     </Part>
     <Part title="Imóvel">
       <PropertyField form={form} byMap={byMap} onByMap={setByMap} onChange={change} />
-      <Field id="cidade" label="Cidade"><input {...input('cidade')} list={`${base}-cidades`} /><Suggestions id={`${base}-cidades`} names={names.cidade} /></Field>
+      <Field id="cidade" label="Cidade"><input {...input('cidade', { onBlur: fixCity })} list={`${base}-cidades`} /><Suggestions id={`${base}-cidades`} names={names.cidade} /></Field>
       <Field id="matricula" label="Matrícula"><input {...input('matricula')} /></Field>
     </Part>
     <Part title="Equipe e agência">

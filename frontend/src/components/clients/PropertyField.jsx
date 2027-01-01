@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { fetchProperties } from '../../services/api';
+import { propertyName } from '../../utils/clientPlace';
 import { clientPropertyLabel, propertyOption } from '../../utils/clientProperty';
 import FancySelect from '../FancySelect';
 import { controlClass, optionClass } from '../ui/styles';
@@ -35,6 +36,6 @@ export default function PropertyField({ form, byMap, onByMap, onChange }) {
     <div className="min-w-0 sm:col-span-2">{byMap ? <>
       <FancySelect searchable ariaLabel="Imóvel do cliente" value={form.propertyId ? String(form.propertyId) : ''} onChange={pick} disabled={!properties.list} placeholder={properties.list ? form.imovel || 'Escolha um imóvel' : 'Carregando imóveis…'} searchPlaceholder="Código, bairro, condomínio, proprietário ou valor" options={options} />
       {properties.failed && <p role="alert" className="mt-1.5 text-[13px] text-red-600">Não foi possível carregar os imóveis do mapa. Use “Digitar”.</p>}
-    </> : <input id="imovel" value={form.imovel} onChange={event => onChange({ imovel: event.target.value })} autoComplete="off" className={controlClass} aria-label="Imóvel" placeholder="Código, condomínio ou endereço" />}</div>
+    </> : <input id="imovel" value={form.imovel} onChange={event => onChange({ imovel: event.target.value })} onBlur={() => { if (propertyName(form.imovel) !== form.imovel) onChange({ imovel: propertyName(form.imovel) }); }} autoComplete="off" className={controlClass} aria-label="Imóvel" placeholder="Código, condomínio ou endereço" />}</div>
   </>;
 }
