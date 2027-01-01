@@ -4,18 +4,18 @@ import { SIMULATOR_BRADESCO_ENABLED } from '../config/features.js';
 
 // `label` é o título da página; `menuLabel`, quando existe, é o nome curto no menu. `roles` limita a página a
 // alguns perfis; sem ele, todos veem. `ownHeader`: a página traz o próprio topo e dispensa o título padrão.
-// `mobileOrder` é a prioridade na barra de baixo do celular, onde cabem quatro páginas.
+// A ordem da lista é a ordem dos menus, no computador e no celular, onde as quatro primeiras ficam na barra de baixo.
 export const NAV_ITEMS = [
-  { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard, group: 'Operação', roles: ['ADM'], mobileOrder: 1, ownHeader: true, description: 'Acompanhe os principais indicadores e atividades da operação.' },
-  { to: '/interessados', label: 'Interessados', icon: UserRoundSearch, group: 'Operação', mobileOrder: 5.5, ownHeader: true, description: 'Quem está procurando imóvel e com quem falar hoje.' },
-  { to: '/clients', label: 'Clientes', icon: Users, group: 'Operação', roles: ['ADM', 'ASSISTENTE'], mobileOrder: 2, ownHeader: true, description: 'Visualize e gerencie o progresso dos financiamentos em tempo real.' },
-  { to: '/tasks', label: 'Tarefas', icon: ListTodo, group: 'Operação', mobileOrder: 4, ownHeader: true, description: 'Organize tarefas, responsáveis e pendências dos clientes.' },
-  { to: '/notes', label: 'Notas', icon: StickyNote, group: 'Operação', ownHeader: true, description: 'Guarde ideias, organize anotações e compartilhe com sua equipe.' },
-  { to: '/agenda', label: 'Agenda', icon: CalendarDays, group: 'Operação', roles: ['ADM', 'ASSISTENTE'], mobileOrder: 5, ownHeader: true, description: 'Organize visitas e compromissos sincronizados com o Google Agenda.' },
+  { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard, group: 'Operação', roles: ['ADM'], ownHeader: true, description: 'Acompanhe os principais indicadores e atividades da operação.' },
+  { to: '/clients', label: 'Clientes', icon: Users, group: 'Operação', roles: ['ADM', 'ASSISTENTE'], ownHeader: true, description: 'Visualize e gerencie o progresso dos financiamentos em tempo real.' },
+  { to: '/simulador', label: 'Simulador Habitacional', menuLabel: 'Simulador', icon: Landmark, group: 'Operação', ownHeader: true, description: SIMULATOR_BRADESCO_ENABLED ? 'Compare condições de financiamento e gere propostas para seus clientes.' : 'Simule financiamentos da CAIXA e gere propostas para seus clientes.' },
   // O corretor não acessa a captação: a descrição fala só do que ele vê.
-  { to: '/properties-map', label: 'Imóveis', icon: MapPinned, group: 'Operação', mobileOrder: 3, ownHeader: true, description: 'Consulte os imóveis e acompanhe captações e engenharias.', descriptionFor: { CORRETOR: 'Consulte os imóveis e acompanhe as engenharias.' } },
-  { to: '/simulador', label: 'Simulador Habitacional', menuLabel: 'Simulador', icon: Landmark, group: 'Ferramentas comerciais', mobileOrder: 6, ownHeader: true, description: SIMULATOR_BRADESCO_ENABLED ? 'Compare condições de financiamento e gere propostas para seus clientes.' : 'Simule financiamentos da CAIXA e gere propostas para seus clientes.' },
-  { to: '/contract-generator', label: 'Contratos', icon: FileSignature, group: 'Ferramentas comerciais', mobileOrder: 7, ownHeader: true, description: 'Contratos de compra e venda em Word, e os que já foram gerados.' },
+  { to: '/properties-map', label: 'Imóveis', icon: MapPinned, group: 'Operação', ownHeader: true, description: 'Consulte os imóveis e acompanhe captações e engenharias.', descriptionFor: { CORRETOR: 'Consulte os imóveis e acompanhe as engenharias.' } },
+  { to: '/agenda', label: 'Agenda', icon: CalendarDays, group: 'Operação', roles: ['ADM', 'ASSISTENTE'], ownHeader: true, description: 'Organize visitas e compromissos sincronizados com o Google Agenda.' },
+  { to: '/tasks', label: 'Tarefas', icon: ListTodo, group: 'Operação', ownHeader: true, description: 'Organize tarefas, responsáveis e pendências dos clientes.' },
+  { to: '/interessados', label: 'Interessados', icon: UserRoundSearch, group: 'Operação', ownHeader: true, description: 'Quem está procurando imóvel e com quem falar hoje.' },
+  { to: '/notes', label: 'Notas', icon: StickyNote, group: 'Operação', ownHeader: true, description: 'Guarde ideias, organize anotações e compartilhe com sua equipe.' },
+  { to: '/contract-generator', label: 'Contratos', icon: FileSignature, group: 'Ferramentas comerciais', ownHeader: true, description: 'Contratos de compra e venda em Word, e os que já foram gerados.' },
   { to: '/receipt-generator', label: 'Gerador de Recibos', menuLabel: 'Recibos', icon: Receipt, group: 'Ferramentas comerciais', description: 'Calcule valores e gere recibos de pró-labore em PDF.' },
   { to: '/capa-post', label: 'Capa de Post', menuLabel: 'Capas de post', icon: ImagePlus, group: 'Ferramentas comerciais', ownHeader: true, description: 'Monte a capa das publicações com a foto e os dados do imóvel.' },
   { to: '/editor-fotos', label: 'Editor de Fotos', menuLabel: 'Editor de fotos', icon: WandSparkles, group: 'Ferramentas comerciais', ownHeader: true, description: 'Clareie, corrija a cor e endireite as fotos do imóvel para o anúncio.' },
@@ -41,10 +41,9 @@ export function splitDesktop(items, limit) {
   return { direct: pages.slice(0, Math.max(0, cut)), more: pages.slice(Math.max(0, cut)), account };
 }
 
-// Celular: quatro páginas na barra de baixo e o resto em "Menu".
+// Celular: as quatro primeiras páginas na barra de baixo e o resto em "Menu".
 export function splitMobile(items) {
-  const tabs = items.filter(item => item.mobileOrder).sort((a, b) => a.mobileOrder - b.mobileOrder).slice(0, MOBILE_TABS);
-  return { tabs, rest: items.filter(item => !tabs.includes(item)) };
+  return { tabs: items.slice(0, MOBILE_TABS), rest: items.slice(MOBILE_TABS) };
 }
 
 export function groupItems(items) {

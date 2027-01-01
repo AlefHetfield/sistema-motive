@@ -42,11 +42,25 @@ test('perfil desconhecido não vê páginas restritas', () => {
   assert.deepEqual(paths(navItemsFor(undefined, { notes: false })).sort(), [...everyone].sort());
 });
 
-test('o celular mostra primeiro o que cada perfil mais usa', () => {
+test('o menu segue a ordem escolhida, no computador e no celular', () => {
+  const order = ['/dashboard', '/clients', '/simulador', '/properties-map', '/agenda', '/tasks', '/interessados'];
+  for (const role of Object.keys(EXPECTED)) {
+    const items = navItemsFor(role, { notes: false });
+    const wanted = order.filter(to => EXPECTED[role].includes(to));
+    assert.deepEqual(paths(items).slice(0, wanted.length), wanted, role);
+    // Em "Ferramentas" e em "Menu" os grupos não podem desfazer a ordem.
+    for (const limit of [0, 2, 4, 6]) {
+      const { direct, more } = splitDesktop(items, limit);
+      assert.deepEqual(paths([...direct, ...groupItems(more).flatMap(group => group.items)]).slice(0, wanted.length), wanted, `${role}, limite ${limit}`);
+    }
+    const { tabs, rest } = splitMobile(items);
+    assert.deepEqual(paths([...tabs, ...groupItems(rest).flatMap(group => group.items)]).slice(0, wanted.length), wanted, `${role}, celular`);
+  }
+
   const tabs = role => paths(splitMobile(navItemsFor(role, { notes: true })).tabs);
-  assert.deepEqual(tabs('ADM'), ['/dashboard', '/clients', '/properties-map', '/tasks']);
-  assert.deepEqual(tabs('ASSISTENTE'), ['/clients', '/properties-map', '/tasks', '/agenda']);
-  assert.deepEqual(tabs('CORRETOR'), ['/properties-map', '/tasks', '/interessados', '/simulador']);
+  assert.deepEqual(tabs('ADM'), ['/dashboard', '/clients', '/simulador', '/properties-map']);
+  assert.deepEqual(tabs('ASSISTENTE'), ['/clients', '/simulador', '/properties-map', '/agenda']);
+  assert.deepEqual(tabs('CORRETOR'), ['/simulador', '/properties-map', '/tasks', '/interessados']);
 });
 
 test('grupos mantêm a ordem e não ficam vazios', () => {
