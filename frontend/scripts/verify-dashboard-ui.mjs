@@ -42,6 +42,8 @@ await unlink(bundlePath);
 const { createRoot } = await import('react-dom/client');
 
 const ago = days => new Date(Date.now() - days * 86400000).toISOString();
+// O dia de hoje em São Paulo, como o sistema grava a assinatura: depois das 21h, em UTC, já é amanhã.
+const today = () => `${new Date().toLocaleDateString('sv', { timeZone: 'America/Sao_Paulo' })}T00:00:00.000Z`;
 const client = (id, nome, status, days, more) => ({ id, nome, status, statusSince: days === null ? null : ago(days), ...more });
 const task = (id, title, more) => ({ id, title, version: 1, status: 'TODO', dueDate: null, ...more });
 let root;
@@ -56,7 +58,7 @@ beforeEach(() => {
     fetchClients: () => [
       client(1, 'Ana Martins', 'Inconforme', 40), client(2, 'Bruno Carvalho', 'Aprovado', 9), client(3, 'Camila Souza', 'Aprovado', 2),
       client(4, 'Davi Rocha', 'Baixando FGTS', 20, { emEspera: true, valorFinanciado: 200000 }),
-      client(5, 'Elisa Prado', 'Assinado', 60, { etapaPosAssinatura: 'Exigência', etapaPosAssinaturaEm: ago(5), dataAssinaturaContrato: new Date().toISOString(), venda: true, comissaoEstimada: '5000.00' }),
+      client(5, 'Elisa Prado', 'Assinado', 60, { etapaPosAssinatura: 'Exigência', etapaPosAssinaturaEm: ago(5), dataAssinaturaContrato: today(), venda: true, comissaoEstimada: '5000.00' }),
     ],
     fetchProperties: () => [{ id: 1, status: 'Disponível', lastAvailabilityCheck: null }, { id: 2, status: 'Disponível', lastAvailabilityCheck: ago(1) }],
     activities: () => [{ id: 1, clientId: 2, userName: 'Marcos', clientNome: 'Bruno Carvalho', action: 'status_changed', statusAntes: 'Documentação Recebida', statusDepois: 'Aprovado', createdAt: ago(9) }],
